@@ -42,7 +42,7 @@ $('#count').textContent=rows.length;
 $('#average').textContent=rows.length?Math.round(100*sum/rows.length)+'%':'—';
 $('#departures').textContent=rows.reduce((a,b)=>a+Number(b.screen_departures||0),0);
 $('#below').textContent=rows.filter(r=>Number(r.score)/Number(r.total)<.7).length;
-$('#records').innerHTML=rows.length?rows.map(r=>'<tr><td><code>'+esc(r.student_code)+'</code></td><td>'+esc(r.block)+'</td><td>'+esc(r.review_day)+'</td><td>'+esc(r.score)+'/'+esc(r.total)+'</td><td>'+Math.round(100*r.score/r.total)+'%</td><td>'+esc(r.screen_departures)+'</td><td>'+esc(new Date(r.received_at).toLocaleString())+'</td><td><details><summary>View</summary><code>'+esc((r.answers||[]).map((a,i)=>'Q'+(i+1)+': '+String.fromCharCode(65+a)).join(' | '))+'</code></details></td></tr>').join(''):'<tr><td colspan="8">No submissions for this selection.</td></tr>';
+$('#records').innerHTML=rows.length?rows.map(r=>'<tr><td><code>'+esc(r.student_code)+'</code></td><td>'+(Number(r.block)===5?'TCT':'Block '+esc(r.block))+'</td><td>'+esc(r.review_day)+'</td><td>'+esc(r.score)+'/'+esc(r.total)+'</td><td>'+Math.round(100*r.score/r.total)+'%</td><td>'+esc(r.screen_departures)+'</td><td>'+esc(new Date(r.received_at).toLocaleString())+'</td><td><details><summary>View</summary><code>'+esc((r.answers||[]).map((a,i)=>'Q'+(i+1)+': '+String.fromCharCode(65+a)).join(' | '))+'</code></details></td></tr>').join(''):'<tr><td colspan="8">No submissions for this selection.</td></tr>';
 }
 async function refresh(){
 if(!key)return;
