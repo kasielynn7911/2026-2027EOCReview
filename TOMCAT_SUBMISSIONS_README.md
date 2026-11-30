@@ -25,3 +25,11 @@
 - If the student sees *Saved to your teacher dashboard*, the server acknowledged receipt. If it says *Saved on this device — waiting to sync*, do not treat that as submitted; retain that browser session and retry.
 - If two students use the same code in the same block on the same day, the second submission will be rejected. Never use one common code for all students.
 - Results are accessible through the private teacher key, not via the public GitHub Pages source code.
+
+## TCT review links
+TCT uses `block=5` for distinct score grouping; students reuse their Block 1 teacher-issued codes. All five days contain alternate-number questions. Friday has 14 questions in both versions.
+- Day 1: https://kasielynn7911.github.io/2026-2027EOCReview/?day=1&block=5
+- Day 2: https://kasielynn7911.github.io/2026-2027EOCReview/?day=2&block=5
+- Day 3: https://kasielynn7911.github.io/2026-2027EOCReview/?day=3&block=5
+- Day 4: https://kasielynn7911.github.io/2026-2027EOCReview/?day=4&block=5
+- Day 5: https://kasielynn7911.github.io/2026-2027EOCReview/?day=5&block=5
