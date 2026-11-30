@@ -8,7 +8,7 @@ const readQueue=()=>{try{const q=JSON.parse(localStorage.getItem(queueKey)||'[]'
 const saveQueue=q=>localStorage.setItem(queueKey,JSON.stringify(q));
 const show=msg=>{const el=document.querySelector('#sync-status');if(el)el.textContent=msg};
 function start({day,block}){
- if(![1,2,3,4,5].includes(Number(day))||![1,3,4].includes(Number(block)))return false;
+ if(![1,2,3,4,5].includes(Number(day))||![1,3,4,5].includes(Number(block)))return false;
  const raw=prompt('Enter your teacher-issued Tomcat code. Do not enter your name, school ID, or email.');
  if(raw===null)return false;
  const code=String(raw).trim().toUpperCase();
