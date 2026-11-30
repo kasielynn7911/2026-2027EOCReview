@@ -15,6 +15,19 @@ function start({day,block}){
  if(!/^[A-Z0-9-]{4,24}$/.test(code)){alert('Use your 4–24 character teacher-issued code (letters, numbers, hyphens).');return false}
  activeCode=code;flush().catch(()=>{});return true;
 }
+async function sessionRequest(action,{day,block,leaves}){
+ if(!activeCode)throw Error('No check-in code');
+ const payload={action,studentCode:activeCode,day:Number(day),block:Number(block)};
+ if(action==='pause')payload.leaves=Number(leaves)||0;
+ const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ if(!r.ok)throw Error('Session connection unavailable ('+r.status+')');
+ const response=await r.json();
+ if(!response.ok)throw Error('Session connection not confirmed');
+ return response;
+}
+function sessionStart(v){return sessionRequest('session_start',v)}
+function sessionPause(v){return sessionRequest('pause',v)}
+function sessionStatus(v){return sessionRequest('session_status',v)}
 function code(){return activeCode}
 function clear(){activeCode=''}
 async function send(item){
@@ -41,5 +54,5 @@ async function submit({day,block,answers,leaves}){
 }
 addEventListener('online',()=>flush().catch(()=>{}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush().catch(()=>{})});
-window.TomcatSync={start,code,clear,submit,flush};
+window.TomcatSync={start,code,clear,submit,flush,sessionStart,sessionPause,sessionStatus};
 })();
