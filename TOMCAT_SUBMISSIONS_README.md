@@ -33,3 +33,12 @@ TCT uses `block=5` for distinct score grouping; students reuse their Block 1 tea
 - Day 3: https://kasielynn7911.github.io/2026-2027EOCReview/?day=3&block=5
 - Day 4: https://kasielynn7911.github.io/2026-2027EOCReview/?day=4&block=5
 - Day 5: https://kasielynn7911.github.io/2026-2027EOCReview/?day=5&block=5
+
+## Teacher-controlled pause and unlock (Nov 30)
+
+- If a student leaves an active assignment tab, the page pauses and saves an associated **paused session** under their teacher-issued code, class and day.
+- The student cannot click Resume to clear the pause. The teacher visits `teacher.html`, enters the private teacher access key, selects the class and day, and selects **Unlock** beside that student code.
+- The student page checks authorization approximately every three seconds and resumes without clearing browser-session answers once the teacher unlocks it. The dashboard refreshes about every five seconds.
+- Students already running an old cached page must **refresh their original assignment tab**, re-enter the same code and resume their preserved browser-session work. Do **not** click Start new student session; closing the session may lose unsynced work.
+- Remote unlocking depends on both pages having working internet access; offline student pages remain paused until they can verify an unlock.
+- Pseudonymous student codes do not verify real identities. Use unique codes per student within each class/day.
