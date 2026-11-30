@@ -24,16 +24,16 @@ a{color:#09646c}#access{max-width:700px}
 <section id="access" class="panel"><h2>Teacher-only access</h2><p>This dashboard shows student codes—not names. Keep your private teacher access key secure. Never share it with students.</p><label for="teacher-key">Teacher access key</label><input id="teacher-key" type="password" autocomplete="off" placeholder="Paste your private teacher key"><div style="margin-top:12px"><button id="login">Unlock dashboard</button></div><p id="login-error" class="error" role="alert"></p></section>
 <section id="app" hidden>
 <div class="panel row"><div><label for="block">Class block</label><select id="block"><option value="all">All blocks</option><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></div><div><label for="day">Review day</label><select id="day"><option value="all">All days</option><option value="1">Mon Nov 30</option><option value="2">Tue Dec 1</option><option value="3">Wed Dec 2</option><option value="4">Thu Dec 3</option><option value="5">Fri Dec 4</option></select></div><div><button id="refresh" class="secondary">Refresh scores</button></div><div><button id="export">Export CSV</button></div><div><button id="lock">Lock dashboard</button></div></div>
-<div class="metrics" aria-live="polite">
+<div class="panel"><h2>Paused students — teacher unlock</h2><p class="muted">Select a class, then click Unlock beside the student's code. Students cannot unlock themselves.</p><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student code</th><th>Class</th><th>Day</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></div><div class="metrics" aria-live="polite">
 <div class="metric">Submissions<strong id="count">0</strong></div><div class="metric">Average score<strong id="average">—</strong></div><div class="metric">Screen departures<strong id="departures">0</strong></div><div class="metric">Below 70%<strong id="below">0</strong></div>
 </div>
-<div class="panel"><h2>Submitted assignments</h2><p class="muted">Updates automatically about every 20 seconds while this page is open. Submitted codes are not verified Clever identities.</p><p id="status" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student code</th><th>Block</th><th>Day</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></div>
+<div class="panel"><h2>Submitted assignments</h2><p class="muted">Updates automatically about every 5 seconds while this page is open. Submitted codes are not verified Clever identities.</p><p id="status" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student code</th><th>Block</th><th>Day</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></div>
 </section>
 </main>
 <script>
 (()=>{'use strict';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-eoc-api';
-const $=s=>document.querySelector(s);let key='',results=[];
+const $=s=>document.querySelector(s);let key='',results=[],sessions=[];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function visible(){return results.filter(r=>($('#block').value==='all'||Number(r.block)===Number($('#block').value))&&($('#day').value==='all'||Number(r.review_day)===Number($('#day').value)))}
 function render(){
@@ -42,6 +42,8 @@ $('#count').textContent=rows.length;
 $('#average').textContent=rows.length?Math.round(100*sum/rows.length)+'%':'—';
 $('#departures').textContent=rows.reduce((a,b)=>a+Number(b.screen_departures||0),0);
 $('#below').textContent=rows.filter(r=>Number(r.score)/Number(r.total)<.7).length;
+const pausedRows=sessions.filter(s=>s.paused&&($('#block').value==='all'||Number(s.block)===Number($('#block').value))&&($('#day').value==='all'||Number(s.review_day)===Number($('#day').value)));
+$('#paused-list').innerHTML=pausedRows.length?pausedRows.map(s=>'<tr><td><code>'+esc(s.student_code)+'</code></td><td>'+(Number(s.block)===5?'TCT':'Block '+esc(s.block))+'</td><td>'+esc(s.review_day)+'</td><td>'+esc(s.screen_departures)+'</td><td>'+esc(new Date(s.updated_at).toLocaleTimeString())+'</td><td><button class="unlock-button" data-code="'+esc(s.student_code)+'" data-block="'+esc(s.block)+'" data-day="'+esc(s.review_day)+'">Unlock</button></td></tr>').join(''):'<tr><td colspan="6">No paused students in this selection.</td></tr>';
 $('#records').innerHTML=rows.length?rows.map(r=>'<tr><td><code>'+esc(r.student_code)+'</code></td><td>'+(Number(r.block)===5?'TCT':'Block '+esc(r.block))+'</td><td>'+esc(r.review_day)+'</td><td>'+esc(r.score)+'/'+esc(r.total)+'</td><td>'+Math.round(100*r.score/r.total)+'%</td><td>'+esc(r.screen_departures)+'</td><td>'+esc(new Date(r.received_at).toLocaleString())+'</td><td><details><summary>View</summary><code>'+esc((r.answers||[]).map((a,i)=>'Q'+(i+1)+': '+String.fromCharCode(65+a)).join(' | '))+'</code></details></td></tr>').join(''):'<tr><td colspan="8">No submissions for this selection.</td></tr>';
 }
 async function refresh(){
@@ -52,17 +54,28 @@ const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application
 if(r.status===401){key='';$('#app').hidden=true;$('#access').hidden=false;$('#login-error').textContent='Teacher key was not accepted.';return}
 if(!r.ok)throw Error('Dashboard could not reach the results server.');
 const body=await r.json();if(!Array.isArray(body.results))throw Error('Invalid server response');
-results=body.results;render();$('#status').textContent='Last updated '+new Date().toLocaleTimeString();
+results=body.results;sessions=Array.isArray(body.sessions)?body.sessions:[];render();$('#status').textContent='Last updated '+new Date().toLocaleTimeString();
 }catch(e){$('#status').textContent=String(e.message||e)}
 }
 $('#login').onclick=async()=>{key=$('#teacher-key').value.trim();$('#teacher-key').value='';if(!key)return;$('#login-error').textContent='';$('#access').hidden=true;$('#app').hidden=false;await refresh()};
 $('#lock').onclick=()=>{key='';results=[];$('#app').hidden=true;$('#access').hidden=false;$('#records').textContent=''};
+$('#paused-list').addEventListener('click',async e=>{
+ const button=e.target.closest('button.unlock-button');if(!button||!key)return;
+ button.disabled=true;$('#unlock-message').textContent='Unlocking '+button.dataset.code+'…';
+ try{
+  const r=await fetch(endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-teacher-key':key},body:JSON.stringify({action:'unlock',studentCode:button.dataset.code,block:Number(button.dataset.block),day:Number(button.dataset.day)})});
+  const body=await r.json();
+  if(!r.ok||!body.ok)throw Error(body.error||'Unlock failed');
+  $('#unlock-message').textContent='Unlocked '+button.dataset.code+' — their assignment will resume when connected.';
+  await refresh();
+ }catch(err){$('#unlock-message').textContent=String(err.message||err);button.disabled=false}
+});
 $('#refresh').onclick=refresh;$('#block').onchange=render;$('#day').onchange=render;
 $('#export').onclick=()=>{
 const records=visible();const cols=['student_code','block','review_day','score','total','screen_departures','received_at','answers'];
 const clean=x=>{const v=String(x??'');return '"'+(/^[=+\-@]/.test(v)?"'":"")+v.replaceAll('"','""')+'"'};
 const csv=[cols.join(','),...records.map(r=>cols.map(c=>clean(c==='answers'?(r.answers||[]).join('|'):r[c])).join(','))].join('\r\n');
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='tomcat_eoc_results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
-setInterval(()=>{if(key)refresh()},20000);
+setInterval(()=>{if(key)refresh()},5000);
 })();
 </script></body></html>
