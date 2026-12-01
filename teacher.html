@@ -23,17 +23,17 @@ a{color:#09646c}#access{max-width:700px}
 <main>
 <section id="access" class="panel"><h2>Teacher-only access</h2><p>Sign in with your private teacher access key.</p><label for="teacher-key">Teacher access key</label><input id="teacher-key" type="password" autocomplete="off" placeholder="Paste your private teacher key"><div style="margin-top:12px"><button id="login">Unlock dashboard</button></div><p id="login-error" class="error" role="alert"></p></section>
 <section id="app" hidden>
-<div class="panel row"><div><label for="block">Class block</label><select id="block"><option value="all">All blocks</option><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></div><div><label for="day">Review day</label><select id="day"><option value="all">All days</option><option value="1">Mon Nov 30</option><option value="2">Tue Dec 1</option><option value="3">Wed Dec 2</option><option value="4">Thu Dec 3</option><option value="5">Fri Dec 4</option></select></div><div><button id="refresh" class="secondary">Refresh dashboard</button></div><div><button id="export">Export CSV</button></div><div><button id="lock">Lock dashboard</button></div></div>
+<div class="panel row"><div><label for="block">Class block</label><select id="block"><option value="all">All blocks</option><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></div><div><label for="day">Review day</label><select id="day"><option value="all">All days</option><option value="1">Mon Nov 30</option><option value="2">Tue Dec 1</option><option value="3">Wed Dec 2</option><option value="4">Thu Dec 3</option><option value="5">Fri Dec 4</option><option value="6">20-question anchor chart packet</option></select></div><div><button id="refresh" class="secondary">Refresh dashboard</button></div><div><button id="export">Export CSV</button></div><div><button id="lock">Lock dashboard</button></div></div>
 <section class="panel" aria-labelledby="live-heading">
   <h2 id="live-heading">Live student activity</h2>
   <p class="muted">Shows activity inside this assignment. The dashboard checks for updates about every five seconds.</p>
   <p id="status" class="muted" role="status"></p>
-  <div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Day</th><th>Status</th><th>On question</th><th>Answered</th><th>Last activity</th></tr></thead><tbody id="live-list"></tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Status</th><th>On question</th><th>Answered</th><th>Last activity</th></tr></thead><tbody id="live-list"></tbody></table></div>
 </section>
-<div class="panel"><h2>Paused students — teacher unlock</h2><p class="muted">Select a class and day, then click Unlock beside the student.</p><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Day</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></div><div class="metrics" aria-live="polite">
+<div class="panel"><h2>Paused students — teacher unlock</h2><p class="muted">Select a class and day, then click Unlock beside the student.</p><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></div><div class="metrics" aria-live="polite">
 <div class="metric">Submissions<strong id="count">0</strong></div><div class="metric">Average score<strong id="average">—</strong></div><div class="metric">Screen departures<strong id="departures">0</strong></div><div class="metric">Below 70%<strong id="below">0</strong></div>
 </div>
-<div class="panel"><h2>Submitted assignments</h2><p class="muted">Automatically graded submissions for the selected class and day.</p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Block</th><th>Day</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></div>
+<div class="panel"><h2>Submitted assignments</h2><p class="muted">The anchor chart packet score covers 12 auto-graded questions. Open Responses to review the eight written questions and students’ work.</p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Block</th><th>Assignment</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></div>
 </section>
 </main>
 <script>
@@ -48,6 +48,17 @@ function selected(row){
 }
 function visible(){return results.filter(selected)}
 function sessionId(code,block,day){return JSON.stringify([code,Number(block),Number(day)])}
+function assignmentLabel(day){return Number(day)===6?'Anchor chart packet':'Day '+esc(day)}
+function renderResponses(row){
+ if(Number(row.review_day)!==6)return '<code>'+esc((row.answers||[]).map((a,i)=>'Q'+(i+1)+': '+String.fromCharCode(65+a)).join(' | '))+'</code>';
+ const written=new Set([5,7,10,11,14,15,18,19]);
+ const multiple=new Set([0,1,2,3,4,6,8,9,13]);
+ return '<ol>'+row.answers.map(({answer,work},i)=>{
+  const value=multiple.has(i)?[answer].flat().map(v=>String.fromCharCode(65+Number(v))).join(', '):[answer].flat().join(', ');
+  return '<li><strong>'+(written.has(i)?'Teacher review':'Answer')+'</strong><p>'+esc(written.has(i)?work:value)+'</p>'
+    +(!written.has(i)&&work?'<p>Work: '+esc(work)+'</p>':'')+'</li>';
+ }).join('')+'</ol>';
+}
 function blockLabel(block){return Number(block)===5?'TCT':'Block '+esc(block)}
 let namesBySession=new Map();
 function displayName(code,block,day){return namesBySession.get(sessionId(code,block,day))}
@@ -68,10 +79,10 @@ function renderActivity(){
    const progressSeen=Number.isInteger(row.questions_answered);
    const active=progressSeen&&now-Date.parse(row.last_seen_at)<35000;
    const status=finished?'Submitted':row.paused?'Frozen':active?'Working':progressSeen?'No recent activity':'Checked in';
-   const answered=finished?finished.total+'/'+finished.total:progressSeen?row.questions_answered+'/'+total:'—';
+   const answered=finished?total+'/'+total:progressSeen?row.questions_answered+'/'+total:'—';
    const question=!finished&&Number.isInteger(row.current_question)?row.current_question:'—';
    const last=finished?.received_at||row.last_seen_at;
-   return '<tr><td>'+studentLabel(row)+'</td><td>'+blockLabel(row.block)+'</td><td>'+esc(row.review_day)
+   return '<tr><td>'+studentLabel(row)+'</td><td>'+blockLabel(row.block)+'</td><td>'+assignmentLabel(row.review_day)
      +'</td><td><span class="pill">'+status+'</span></td><td>'+question+'</td><td>'+esc(answered)
      +'</td><td>'+esc(new Date(last).toLocaleTimeString())+'</td></tr>';
  }).join(''):'<tr><td colspan="7">No recent check-ins for this selection.</td></tr>';
@@ -84,8 +95,8 @@ $('#average').textContent=rows.length?Math.round(100*sum/rows.length)+'%':'—';
 $('#departures').textContent=rows.reduce((a,b)=>a+Number(b.screen_departures||0),0);
 $('#below').textContent=rows.filter(r=>Number(r.score)/Number(r.total)<.7).length;
 const pausedRows=sessions.filter(s=>s.paused&&($('#block').value==='all'||Number(s.block)===Number($('#block').value))&&($('#day').value==='all'||Number(s.review_day)===Number($('#day').value)));
-$('#paused-list').innerHTML=pausedRows.length?pausedRows.map(s=>'<tr><td>'+studentLabel(s)+'</td><td>'+blockLabel(s.block)+'</td><td>'+esc(s.review_day)+'</td><td>'+esc(s.screen_departures)+'</td><td>'+esc(new Date(s.updated_at).toLocaleTimeString())+'</td><td><button class="unlock-button" data-code="'+esc(s.student_code)+'" data-block="'+esc(s.block)+'" data-day="'+esc(s.review_day)+'"'+(pendingUnlocks.has(sessionId(s.student_code,s.block,s.review_day))?' disabled':'')+'>Unlock</button></td></tr>').join(''):'<tr><td colspan="6">No paused students in this selection.</td></tr>';
-$('#records').innerHTML=rows.length?rows.map(r=>'<tr><td>'+studentLabel(r)+'</td><td>'+blockLabel(r.block)+'</td><td>'+esc(r.review_day)+'</td><td>'+esc(r.score)+'/'+esc(r.total)+'</td><td>'+Math.round(100*r.score/r.total)+'%</td><td>'+esc(r.screen_departures)+'</td><td>'+esc(new Date(r.received_at).toLocaleString())+'</td><td><details><summary>View</summary><code>'+esc((r.answers||[]).map((a,i)=>'Q'+(i+1)+': '+String.fromCharCode(65+a)).join(' | '))+'</code></details></td></tr>').join(''):'<tr><td colspan="8">No submissions for this selection.</td></tr>';
+$('#paused-list').innerHTML=pausedRows.length?pausedRows.map(s=>'<tr><td>'+studentLabel(s)+'</td><td>'+blockLabel(s.block)+'</td><td>'+assignmentLabel(s.review_day)+'</td><td>'+esc(s.screen_departures)+'</td><td>'+esc(new Date(s.updated_at).toLocaleTimeString())+'</td><td><button class="unlock-button" data-code="'+esc(s.student_code)+'" data-block="'+esc(s.block)+'" data-day="'+assignmentLabel(s.review_day)+'"'+(pendingUnlocks.has(sessionId(s.student_code,s.block,s.review_day))?' disabled':'')+'>Unlock</button></td></tr>').join(''):'<tr><td colspan="6">No paused students in this selection.</td></tr>';
+$('#records').innerHTML=rows.length?rows.map(r=>'<tr><td>'+studentLabel(r)+'</td><td>'+blockLabel(r.block)+'</td><td>'+assignmentLabel(r.review_day)+'</td><td>'+esc(r.score)+'/'+esc(r.total)+'</td><td>'+Math.round(100*r.score/r.total)+'%</td><td>'+esc(r.screen_departures)+'</td><td>'+esc(new Date(r.received_at).toLocaleString())+'</td><td><details><summary>View</summary>'+renderResponses(r)+'</details></td></tr>').join(''):'<tr><td colspan="8">No submissions for this selection.</td></tr>';
 }
 function refresh(){
  if(!key)return;
@@ -163,7 +174,7 @@ $('#refresh').onclick=refresh;$('#block').onchange=render;$('#day').onchange=ren
 $('#export').onclick=()=>{
 const records=visible();const cols=['student_code','block','review_day','score','total','screen_departures','received_at','answers'];
 const clean=x=>{const v=String(x??'');return '"'+(/^[=+\-@]/.test(v)?"'":"")+v.replaceAll('"','""')+'"'};
-const csv=[cols.join(','),...records.map(r=>cols.map(c=>clean(c==='answers'?(r.answers||[]).join('|'):r[c])).join(','))].join('\r\n');
+const csv=[cols.join(','),...records.map(r=>cols.map(c=>clean(c==='answers'?(Number(r.review_day)===6?JSON.stringify(r.answers||[]):(r.answers||[]).join('|')):r[c])).join(','))].join('\r\n');
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='tomcat_eoc_results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 setInterval(()=>{if(key)refresh()},5000);
 })();

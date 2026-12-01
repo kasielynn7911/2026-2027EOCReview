@@ -47,3 +47,7 @@ TCT uses `block=5` for distinct score grouping. All five days contain alternate-
 
 - The teacher dashboard refreshes about every five seconds. Active assignment tabs report the approximate visible question, answered count and last activity, including a heartbeat about every ten seconds. Individual answers continue to be transmitted on submission.
 - The live view uses the same day and class filters as the scores and freeze controls.
+
+## 20-question anchor chart packet
+
+Use `?day=6&block=1`, `?day=6&block=3`, `?day=6&block=4`, or `?day=6&block=5`. The packet has its own dashboard filter and the same first-name check-in, live activity and teacher unlock. Twelve objective items receive an automatic score. The eight written responses and all submitted work are available under Responses. The printable packet is separate from the online submission flow.

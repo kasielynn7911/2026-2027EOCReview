@@ -9,7 +9,7 @@ const readQueue=()=>{try{const q=JSON.parse(localStorage.getItem(queueKey)||'[]'
 const saveQueue=q=>localStorage.setItem(queueKey,JSON.stringify(q));
 const show=msg=>{const el=document.querySelector('#sync-status');if(el)el.textContent=msg};
 function start({day,block}){
- if(![1,2,3,4,5].includes(Number(day))||![1,3,4,5].includes(Number(block)))return false;
+ if(![1,2,3,4,5,6].includes(Number(day))||![1,3,4,5].includes(Number(block)))return false;
  const identityKey='tomcat-first-name-'+day+'-'+block;
  let identity;
  try{identity=JSON.parse(sessionStorage.getItem(identityKey)||'null')}catch{}
@@ -62,7 +62,7 @@ async function activity({day,block,answered,question}){
 function code(){return activeCode}
 function firstName(){return activeFirstName}
 async function send(item){
- const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'submit',...item})});
+ const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({...item,action:Number(item.day)===6?'submit_packet':'submit'})});
  if(!r.ok){if(r.status===409)throw Error('This code already has a submission for this day and class.');throw Error('Submission server unavailable ('+r.status+').')}
  const z=await r.json();if(!z.ok||z.submissionId!==item.submissionId)throw Error('Submission not confirmed');
 }
@@ -76,7 +76,7 @@ async function flush(){
 }
 async function submit({day,block,answers,leaves}){
  if(!activeCode)throw Error('Check in with your first name first');
- if(!Array.isArray(answers)||answers.some(x=>!Number.isInteger(x)))throw Error('Complete all answers first');
+ if(!Array.isArray(answers)||(Number(day)!==6&&answers.some(x=>!Number.isInteger(x))))throw Error('Complete all answers first');
  const item={submissionId:crypto.randomUUID(),studentCode:activeCode,day:Number(day),block:Number(block),answers,leaves:Number(leaves)||0};
  const q=readQueue();q.push(item);saveQueue(q);await flush();
  const confirmed=!readQueue().some(x=>x.submissionId===item.submissionId);
