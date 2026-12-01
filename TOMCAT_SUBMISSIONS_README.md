@@ -10,7 +10,7 @@
 - The question answers are scored server-side (answer index zero is the correct option in the underlying question data).
 - Scores, pseudonymous code, class block, date, individual answers, and screen departures are sent over HTTPS to the standalone Tomcat Supabase project. Browser retries unsent data when back online; a pending receipt is not a saved submission.
 - The separate password-protected teacher dashboard displays live results and exports CSV. It refreshes approximately every 20 seconds.
-- The assignment has a Pause → Resume button when students leave their tab; leaving the tab increments departures.
+- Leaving an active assignment freezes the page and increments departures. The teacher must unlock the student from the dashboard.
 - Previously completed assignments that were never transmitted cannot be retrospectively recovered from the server.
 
 ## Privacy and operations

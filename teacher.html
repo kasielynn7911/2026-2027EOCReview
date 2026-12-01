@@ -33,9 +33,11 @@ a{color:#09646c}#access{max-width:700px}
 <script>
 (()=>{'use strict';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-eoc-api';
-const $=s=>document.querySelector(s);let key='',results=[],sessions=[];
+const $=s=>document.querySelector(s);let key='',results=[],sessions=[],refreshing=null,refreshVersion=0;
+const pendingUnlocks=new Set();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function visible(){return results.filter(r=>($('#block').value==='all'||Number(r.block)===Number($('#block').value))&&($('#day').value==='all'||Number(r.review_day)===Number($('#day').value)))}
+function sessionId(code,block,day){return JSON.stringify([code,Number(block),Number(day)])}
 function render(){
 const rows=visible(),sum=rows.reduce((a,b)=>a+Number(b.score)/Number(b.total),0);
 $('#count').textContent=rows.length;
@@ -43,32 +45,60 @@ $('#average').textContent=rows.length?Math.round(100*sum/rows.length)+'%':'—';
 $('#departures').textContent=rows.reduce((a,b)=>a+Number(b.screen_departures||0),0);
 $('#below').textContent=rows.filter(r=>Number(r.score)/Number(r.total)<.7).length;
 const pausedRows=sessions.filter(s=>s.paused&&($('#block').value==='all'||Number(s.block)===Number($('#block').value))&&($('#day').value==='all'||Number(s.review_day)===Number($('#day').value)));
-$('#paused-list').innerHTML=pausedRows.length?pausedRows.map(s=>'<tr><td><code>'+esc(s.student_code)+'</code></td><td>'+(Number(s.block)===5?'TCT':'Block '+esc(s.block))+'</td><td>'+esc(s.review_day)+'</td><td>'+esc(s.screen_departures)+'</td><td>'+esc(new Date(s.updated_at).toLocaleTimeString())+'</td><td><button class="unlock-button" data-code="'+esc(s.student_code)+'" data-block="'+esc(s.block)+'" data-day="'+esc(s.review_day)+'">Unlock</button></td></tr>').join(''):'<tr><td colspan="6">No paused students in this selection.</td></tr>';
+$('#paused-list').innerHTML=pausedRows.length?pausedRows.map(s=>'<tr><td><code>'+esc(s.student_code)+'</code></td><td>'+(Number(s.block)===5?'TCT':'Block '+esc(s.block))+'</td><td>'+esc(s.review_day)+'</td><td>'+esc(s.screen_departures)+'</td><td>'+esc(new Date(s.updated_at).toLocaleTimeString())+'</td><td><button class="unlock-button" data-code="'+esc(s.student_code)+'" data-block="'+esc(s.block)+'" data-day="'+esc(s.review_day)+'"'+(pendingUnlocks.has(sessionId(s.student_code,s.block,s.review_day))?' disabled':'')+'>Unlock</button></td></tr>').join(''):'<tr><td colspan="6">No paused students in this selection.</td></tr>';
 $('#records').innerHTML=rows.length?rows.map(r=>'<tr><td><code>'+esc(r.student_code)+'</code></td><td>'+(Number(r.block)===5?'TCT':'Block '+esc(r.block))+'</td><td>'+esc(r.review_day)+'</td><td>'+esc(r.score)+'/'+esc(r.total)+'</td><td>'+Math.round(100*r.score/r.total)+'%</td><td>'+esc(r.screen_departures)+'</td><td>'+esc(new Date(r.received_at).toLocaleString())+'</td><td><details><summary>View</summary><code>'+esc((r.answers||[]).map((a,i)=>'Q'+(i+1)+': '+String.fromCharCode(65+a)).join(' | '))+'</code></details></td></tr>').join(''):'<tr><td colspan="8">No submissions for this selection.</td></tr>';
 }
-async function refresh(){
-if(!key)return;
-$('#status').textContent='Checking submissions…';
-try{
-const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-teacher-key':key},body:JSON.stringify({action:'results'}),cache:'no-store'});
-if(r.status===401){key='';$('#app').hidden=true;$('#access').hidden=false;$('#login-error').textContent='Teacher key was not accepted.';return}
-if(!r.ok)throw Error('Dashboard could not reach the results server.');
-const body=await r.json();if(!Array.isArray(body.results))throw Error('Invalid server response');
-results=body.results;sessions=Array.isArray(body.sessions)?body.sessions:[];render();$('#status').textContent='Last updated '+new Date().toLocaleTimeString();
-}catch(e){$('#status').textContent=String(e.message||e)}
+function refresh(){
+ if(!key)return;
+ if(refreshing)return refreshing;
+ const version=refreshVersion, accessKey=key;
+ refreshing=(async()=>{
+  try{
+   const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-teacher-key':accessKey},body:JSON.stringify({action:'results'}),cache:'no-store',signal:AbortSignal.timeout(8000)});
+   if(version!==refreshVersion)return;
+   if(r.status===401){key='';$('#app').hidden=true;$('#access').hidden=false;$('#login-error').textContent='Teacher key was not accepted.';return}
+   if(!r.ok)throw Error('Dashboard could not reach the results server.');
+   const body=await r.json();
+   if(version!==refreshVersion)return;
+   if(!Array.isArray(body.results)||!Array.isArray(body.sessions))throw Error('Invalid server response');
+   if(JSON.stringify([results,sessions])!==JSON.stringify([body.results,body.sessions])||!$('#records').children.length){
+    results=body.results;sessions=body.sessions;render();
+   }
+   $('#status').textContent='Last updated '+new Date().toLocaleTimeString();
+  }catch(e){
+   if(version===refreshVersion)$('#status').textContent=String(e.message||e);
+  }finally{refreshing=null}
+ })();
+ return refreshing;
 }
-$('#login').onclick=async()=>{key=$('#teacher-key').value.trim();$('#teacher-key').value='';if(!key)return;$('#login-error').textContent='';$('#access').hidden=true;$('#app').hidden=false;await refresh()};
-$('#lock').onclick=()=>{key='';results=[];$('#app').hidden=true;$('#access').hidden=false;$('#records').textContent=''};
+$('#login').onclick=async()=>{refreshVersion++;key=$('#teacher-key').value.trim();$('#teacher-key').value='';if(!key)return;$('#login-error').textContent='';$('#access').hidden=true;$('#app').hidden=false;await refresh()};
+$('#lock').onclick=()=>{refreshVersion++;key='';results=[];sessions=[];$('#paused-list').textContent='';$('#app').hidden=true;$('#access').hidden=false;$('#records').textContent=''};
 $('#paused-list').addEventListener('click',async e=>{
  const button=e.target.closest('button.unlock-button');if(!button||!key)return;
- button.disabled=true;$('#unlock-message').textContent='Unlocking '+button.dataset.code+'…';
+ const {code,block,day}=button.dataset;
+ const id=sessionId(code,block,day),accessKey=key;
+ if(pendingUnlocks.has(id))return;
+ pendingUnlocks.add(id);
+ button.disabled=true;$('#unlock-message').textContent='Unlocking '+code+'…';
  try{
-  const r=await fetch(endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-teacher-key':key},body:JSON.stringify({action:'unlock',studentCode:button.dataset.code,block:Number(button.dataset.block),day:Number(button.dataset.day)})});
+  const r=await fetch(endpoint,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json','x-teacher-key':accessKey},body:JSON.stringify({action:'unlock',studentCode:code,block:Number(block),day:Number(day)})});
   const body=await r.json();
   if(!r.ok||!body.ok)throw Error(body.error||'Unlock failed');
-  $('#unlock-message').textContent='Unlocked '+button.dataset.code+' — their assignment will resume when connected.';
+  if(key!==accessKey)return;
+  refreshVersion++;
+  sessions=sessions.filter(s=>sessionId(s.student_code,s.block,s.review_day)!==id);
+  render();
+  $('#unlock-message').textContent='Unlocked '+code+' — their assignment will resume when connected.';
+  await refreshing;
   await refresh();
- }catch(err){$('#unlock-message').textContent=String(err.message||err);button.disabled=false}
+ }catch(err){
+  if(key===accessKey)$('#unlock-message').textContent=String(err.message||err);
+ }finally{
+  pendingUnlocks.delete(id);
+  for(const current of document.querySelectorAll('.unlock-button')){
+   if(sessionId(current.dataset.code,current.dataset.block,current.dataset.day)===id)current.disabled=false;
+  }
+ }
 });
 $('#refresh').onclick=refresh;$('#block').onchange=render;$('#day').onchange=render;
 $('#export').onclick=()=>{

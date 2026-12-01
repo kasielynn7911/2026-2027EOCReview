@@ -19,10 +19,10 @@ async function sessionRequest(action,{day,block,leaves}){
  if(!activeCode)throw Error('No check-in code');
  const payload={action,studentCode:activeCode,day:Number(day),block:Number(block)};
  if(action==='pause')payload.leaves=Number(leaves)||0;
- const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',keepalive:action==='pause',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  if(!r.ok)throw Error('Session connection unavailable ('+r.status+')');
  const response=await r.json();
- if(!response.ok)throw Error('Session connection not confirmed');
+ if(!response.ok||typeof response.paused!=='boolean'||!Number.isSafeInteger(response.unlockCount)||response.unlockCount<0)throw Error('Session connection not confirmed');
  return response;
 }
 function sessionStart(v){return sessionRequest('session_start',v)}
