@@ -42,3 +42,8 @@ TCT uses `block=5` for distinct score grouping; students reuse their Block 1 tea
 - Students already running an old cached page must **refresh their original assignment tab**, re-enter the same code and resume their preserved browser-session work. Do **not** click Start new student session; closing the session may lose unsynced work.
 - Remote unlocking depends on both pages having working internet access; offline student pages remain paused until they can verify an unlock.
 - Pseudonymous student codes do not verify real identities. Use unique codes per student within each class/day.
+
+## Live assignment activity
+
+- The teacher dashboard refreshes about every five seconds. Active assignment tabs report the approximate visible question, answered count and last activity, including a heartbeat about every ten seconds. Individual answers continue to be transmitted on submission.
+- The live view uses the same day and class filters as the scores and freeze controls.

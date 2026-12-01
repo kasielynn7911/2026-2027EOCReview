@@ -28,6 +28,13 @@ async function sessionRequest(action,{day,block,leaves}){
 function sessionStart(v){return sessionRequest('session_start',v)}
 function sessionPause(v){return sessionRequest('pause',v)}
 function sessionStatus(v){return sessionRequest('session_status',v)}
+async function activity({day,block,answered,question}){
+ if(!activeCode)return;
+ const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',
+   signal:AbortSignal.timeout(6000),headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({action:'activity',studentCode:activeCode,day,block,answered,question})});
+ if(!r.ok)throw Error('Progress could not be sent');
+}
 function code(){return activeCode}
 function clear(){activeCode=''}
 async function send(item){
@@ -54,5 +61,5 @@ async function submit({day,block,answers,leaves}){
 }
 addEventListener('online',()=>flush().catch(()=>{}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush().catch(()=>{})});
-window.TomcatSync={start,code,clear,submit,flush,sessionStart,sessionPause,sessionStatus};
+window.TomcatSync={start,code,clear,submit,flush,sessionStart,sessionPause,sessionStatus,activity};
 })();
