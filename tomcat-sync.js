@@ -1,24 +1,48 @@
-/* Tomcat EOC private score sync; no student names, emails, or Clever identity are collected. */
+/* Tomcat EOC private score sync; student check-in uses a first name and a browser-generated ID. */
 (function(){
 'use strict';
 const url='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-eoc-api';
 const queueKey='tomcat-eoc-private-outbox-v1';
-let activeCode='',flushing=null;
+const firstNamePattern=/^\p{L}[\p{L}\p{M}]*(?:[-'’]\p{L}[\p{L}\p{M}]*)*$/u;
+let activeCode='',activeFirstName='',flushing=null;
 const readQueue=()=>{try{const q=JSON.parse(localStorage.getItem(queueKey)||'[]');return Array.isArray(q)?q:[]}catch{return []}};
 const saveQueue=q=>localStorage.setItem(queueKey,JSON.stringify(q));
 const show=msg=>{const el=document.querySelector('#sync-status');if(el)el.textContent=msg};
 function start({day,block}){
  if(![1,2,3,4,5].includes(Number(day))||![1,3,4,5].includes(Number(block)))return false;
- const raw=prompt('Enter your teacher-issued Tomcat code. Do not enter your name, school ID, or email.');
- if(raw===null)return false;
- const code=String(raw).trim().toUpperCase();
- if(!/^[A-Z0-9-]{4,24}$/.test(code)){alert('Use your 4–24 character teacher-issued code (letters, numbers, hyphens).');return false}
+ const identityKey='tomcat-first-name-'+day+'-'+block;
+ let identity;
+ try{identity=JSON.parse(sessionStorage.getItem(identityKey)||'null')}catch{}
+ if(!identity || !/^[A-Z0-9-]{4,24}$/.test(identity.code) || !firstNamePattern.test(identity.firstName)){
+   const raw=prompt('Enter your first name only.');
+   if(raw===null)return false;
+   const firstName=raw.trim().normalize('NFC');
+   if(firstName.length>40||!firstNamePattern.test(firstName)){
+     alert('Enter one first name. Hyphens and apostrophes are allowed.');
+     return false;
+   }
+   const prefix='tomcat-'+day+'-'+block+'-';
+   const oldKeys=Object.keys(sessionStorage).filter(k=>k.startsWith(prefix)&&/^[A-Z0-9-]{4,24}$/.test(k.slice(prefix.length)));
+   const savedKey=identityKey+'-'+firstName.toLowerCase();
+   try{
+     const previous=localStorage.getItem(savedKey);
+     const code=/^[A-Z0-9-]{4,24}$/.test(previous||'')?previous
+       :oldKeys.length===1?oldKeys[0].slice(prefix.length)
+       :'ST-'+crypto.randomUUID().replaceAll('-','').slice(0,20).toUpperCase();
+     identity={code,firstName};
+     localStorage.setItem(savedKey,code);
+     sessionStorage.setItem(identityKey,JSON.stringify(identity));
+   }catch{alert('Enable browser storage to keep your answers and check-in.');return false}
+ }
+ activeFirstName=identity.firstName;
+ const {code}=identity;
  activeCode=code;flush().catch(()=>{});return true;
 }
 async function sessionRequest(action,{day,block,leaves}){
- if(!activeCode)throw Error('No check-in code');
+ if(!activeCode)throw Error('Check in first');
  const payload={action,studentCode:activeCode,day:Number(day),block:Number(block)};
  if(action==='pause')payload.leaves=Number(leaves)||0;
+ if(action==='session_start')payload.firstName=activeFirstName;
  const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',keepalive:action==='pause',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  if(!r.ok)throw Error('Session connection unavailable ('+r.status+')');
  const response=await r.json();
@@ -36,10 +60,10 @@ async function activity({day,block,answered,question}){
  if(!r.ok)throw Error('Progress could not be sent');
 }
 function code(){return activeCode}
-function clear(){activeCode=''}
+function firstName(){return activeFirstName}
 async function send(item){
  const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'submit',...item})});
- if(!r.ok){if(r.status===409)throw Error('This code already submitted this day and block.');throw Error('Submission server unavailable ('+r.status+').')}
+ if(!r.ok){if(r.status===409)throw Error('This code already has a submission for this day and class.');throw Error('Submission server unavailable ('+r.status+').')}
  const z=await r.json();if(!z.ok||z.submissionId!==item.submissionId)throw Error('Submission not confirmed');
 }
 async function flush(){
@@ -51,7 +75,7 @@ async function flush(){
  try{await flushing}finally{flushing=null}
 }
 async function submit({day,block,answers,leaves}){
- if(!activeCode)throw Error('Enter your student code first');
+ if(!activeCode)throw Error('Check in with your first name first');
  if(!Array.isArray(answers)||answers.some(x=>!Number.isInteger(x)))throw Error('Complete all answers first');
  const item={submissionId:crypto.randomUUID(),studentCode:activeCode,day:Number(day),block:Number(block),answers,leaves:Number(leaves)||0};
  const q=readQueue();q.push(item);saveQueue(q);await flush();
@@ -61,5 +85,5 @@ async function submit({day,block,answers,leaves}){
 }
 addEventListener('online',()=>flush().catch(()=>{}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush().catch(()=>{})});
-window.TomcatSync={start,code,clear,submit,flush,sessionStart,sessionPause,sessionStatus,activity};
+window.TomcatSync={start,code,firstName,submit,flush,sessionStart,sessionPause,sessionStatus,activity};
 })();

@@ -49,7 +49,13 @@ function selected(row){
 function visible(){return results.filter(selected)}
 function sessionId(code,block,day){return JSON.stringify([code,Number(block),Number(day)])}
 function blockLabel(block){return Number(block)===5?'TCT':'Block '+esc(block)}
-function studentLabel(row){return '<code>'+esc(row.student_code)+'</code>'}
+let namesBySession=new Map();
+function displayName(code,block,day){return namesBySession.get(sessionId(code,block,day))}
+function studentLabel(row){
+ const name=row.first_name||displayName(row.student_code,row.block,row.review_day);
+ if(!name)return '<code>'+esc(row.student_code)+'</code>';
+ return '<strong>'+esc(name)+'</strong><br><small class="muted">ID '+esc(row.student_code.slice(-6))+'</small>';
+}
 function renderActivity(){
  const now=Date.now();
  const submitted=new Map(visible().map(row=>[sessionId(row.student_code,row.block,row.review_day),row]));
@@ -94,11 +100,16 @@ function refresh(){
    const body=await r.json();
    if(version!==refreshVersion)return;
    if(!Array.isArray(body.results)||!Array.isArray(body.sessions))throw Error('Invalid server response');
-   const fullRender=JSON.stringify(results)!==JSON.stringify(body.results)
+   const nextNames=new Map(body.sessions.filter(row=>row.first_name)
+     .map(row=>[sessionId(row.student_code,row.block,row.review_day),row.first_name]));
+   const namesChanged=nextNames.size!==namesBySession.size
+     ||[...nextNames].some(([id,name])=>namesBySession.get(id)!==name);
+   const fullRender=namesChanged||JSON.stringify(results)!==JSON.stringify(body.results)
      ||JSON.stringify(sessions.filter(row=>row.paused))!==JSON.stringify(body.sessions.filter(row=>row.paused))
      ||!$('#records').children.length;
    results=body.results;
    sessions=body.sessions;
+   namesBySession=nextNames;
    if(fullRender)render();
    else renderActivity();
    $('#status').textContent='Last updated '+new Date().toLocaleTimeString();
@@ -114,6 +125,7 @@ function lockDashboard(){
  key='';
  results=[];
  sessions=[];
+ namesBySession.clear();
  for(const id of ['#paused-list','#live-list','#records','#unlock-message'])$(id).textContent='';
  $('#app').hidden=true;
  $('#access').hidden=false;
@@ -123,9 +135,10 @@ $('#paused-list').addEventListener('click',async e=>{
  const button=e.target.closest('button.unlock-button');if(!button||!key)return;
  const {code,block,day}=button.dataset;
  const id=sessionId(code,block,day),accessKey=key;
+ const label=displayName(code,block,day)||code;
  if(pendingUnlocks.has(id))return;
  pendingUnlocks.add(id);
- button.disabled=true;$('#unlock-message').textContent='Unlocking '+code+'…';
+ button.disabled=true;$('#unlock-message').textContent='Unlocking '+label+'…';
  try{
   const r=await fetch(endpoint,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json','x-teacher-key':accessKey},body:JSON.stringify({action:'unlock',studentCode:code,block:Number(block),day:Number(day)})});
   const body=await r.json();
@@ -134,7 +147,7 @@ $('#paused-list').addEventListener('click',async e=>{
   refreshVersion++;
   sessions=sessions.map(s=>sessionId(s.student_code,s.block,s.review_day)===id?{...s,paused:false}:s);
   render();
-  $('#unlock-message').textContent='Unlocked '+code+' — their assignment will resume when connected.';
+  $('#unlock-message').textContent='Unlocked '+label+' — their assignment will resume when connected.';
   await refreshing;
   await refresh();
  }catch(err){
