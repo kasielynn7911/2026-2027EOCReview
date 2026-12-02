@@ -5,10 +5,11 @@ const arena = get("arena");
 const block = get("block");
 const colors = { Purple: "#530f70", Red: "#982d36", Green: "#1b5a42", Navy: "#153e68" };
 const players = ["Avery", "Jordan", "Morgan", "Taylor"];
-const teams = ["Holly", "Evergreen", "Snowflake", "Peppermint"];
+const teams = ["Black Ice", "Rim Reapers", "Frost Vipers", "Whiteout Wolves"];
+const teamColors = ['#153e68', '#8b292f', '#195442', '#554265'];
 const teammates = [3, 5, 2, 4];
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const sampleWeek = ["Systems practice", "Quadratic review", "Snowcourt Shootout", "Frost Vault", "Mixed Algebra I review"];
+const sampleWeek = ["Systems practice", "Quadratic review", "Snowcourt Shootout", "Full-Court Relay", "Mixed Algebra I review"];
 let state = null;
 
 function readSaved(key) {
@@ -34,7 +35,7 @@ function assignments() {
   const additions = readSaved("week").filter(item => item.block === block.value);
   get("assignments").innerHTML = days.map((day, index) => {
     const title = index === 2 || index === 3
-      ? '<a data-game="' + (index === 2 ? 'basketball' : 'vault') + '" href="#arena">' + sampleWeek[index] + '</a>'
+      ? '<a data-game="' + (index === 2 ? 'basketball' : 'relay') + '" href="#arena">' + sampleWeek[index] + '</a>'
       : sampleWeek[index];
     const items = additions.filter(item => item.day === day).map(item => '<div>' + safe(item.title) + '</div>').join("");
     return '<li><strong>' + day + '</strong><div>' + title + items + '</div></li>';
@@ -46,8 +47,8 @@ function refreshTeacher() {
   get("records").innerHTML = rows.length ? '<div class="records"><table><thead><tr><th scope="col">Game</th><th scope="col">Question</th><th scope="col">Answer and work</th><th scope="col">Result</th></tr></thead><tbody>' +
     rows.map(row => '<tr><td>' + safe(row.game) + '</td><td>' + safe(row.question) + '</td><td>' + safe(row.answer) +
       (row.work ? '<br><small>' + safe(row.work) + '</small>' : '') + '</td><td>' +
-      (row.correct ? 'Correct' : 'Miss') + ' · ' + row.points + ' pts' +
-      (row.game === "Frost Vault" ? '<br><small>Work for teacher review</small>' : '') + '</td></tr>').join("") +
+      (row.game === "Full-Court Relay" && row.correct && !row.points ? 'Pass completed' : (row.correct ? 'Correct' : 'Miss') + ' · ' + row.points + ' pts') +
+      (row.game === "Full-Court Relay" ? '<br><small>Work for teacher review</small>' : '') + '</td></tr>').join("") +
     '</tbody></table></div>' : '<p>No answers submitted for this block yet.</p>';
   const total = rows.reduce((sum, row) => sum + row.points, 0);
   if (rows.length) get("records").insertAdjacentHTML("afterbegin", '<p><strong>' + rows.length + ' submitted · ' + total + ' total points across preview rounds</strong></p>');
@@ -79,8 +80,8 @@ function renderUniform() {
 }
 
 function startPreview(game) {
-  state = { game, phase: "setup", index: 0, points: 0, frozen: false, answered: false, avatar: 0 };
-  const name = game === "basketball" ? "Snowcourt Shootout" : "Frost Vault";
+  state = { game, phase: "setup", index: 0, points: 0, passes: 0, frozen: false, answered: false, avatar: 0 };
+  const name = game === "basketball" ? "Snowcourt Shootout" : "Full-Court Relay";
   arena.hidden = false;
   arena.innerHTML = '<p class="overline">' + safe(block.value) + ' · PRACTICE GAME</p><h2 id="arena-title">' + name + '</h2><div id="round"></div>';
   if (game === "basketball") {
@@ -103,8 +104,8 @@ function startPreview(game) {
     });
     renderUniform();
   } else {
-    get("round").innerHTML = '<p class="question">Pick a team with an open seat. Each turn gives you one shot at a rival vault.</p><div class="team-grid">' +
-      teams.map((team, index) => '<div class="team"><h3>' + team + '</h3><p>' + teammates[index] + ' of 5 seats filled</p><button type="button" data-team="' + index +
+    get("round").innerHTML = '<p class="question">Pick a team with an open seat. Complete a pass by solving the problem and showing your work. Three completed passes earn your team a three-pointer.</p><div class="team-grid">' +
+      teams.map((team, index) => '<div class="team" style="--team-color:' + teamColors[index] + '"><h3>' + team + '</h3><p>' + teammates[index] + ' of 5 seats filled</p><button type="button" data-team="' + index +
         '"' + (teammates[index] === 5 ? ' disabled>Team full' : '>Join ' + team) + '</button></div>').join("") + '</div>';
     get("round").querySelectorAll("[data-team]").forEach(button => button.addEventListener("click", () => {
       const index = Number(button.dataset.team);
@@ -126,11 +127,11 @@ function begin() {
 
 function rankings(progress = state.index) {
   const isBasketball = state.game === "basketball";
-  const scripted = isBasketball ? [19, 16, 13] : [7, 6, 4];
+  const scripted = isBasketball ? [19, 16, 13] : [9, 6, 3];
   const rivals = isBasketball ? ["Skyler", "Cameron", "Quinn"] : teams.filter((team, index) => index !== state.team);
   const name = isBasketball ? players[state.avatar] : teams[state.team];
   return [{ name, points: state.points, yourself: true }, ...rivals.map((rival, index) => ({
-    name: rival, points: Math.floor(scripted[index] * progress / 10), yourself: false
+    name: rival, points: isBasketball ? Math.floor(scripted[index] * progress / 10) : 3 * Math.floor(scripted[index] * progress / 30), yourself: false
   }))].sort((left, right) => right.points - left.points);
 }
 
@@ -200,24 +201,25 @@ function paintGraph(basketballGame) {
 
 function drawRound() {
   const isBasketball = state.game === "basketball";
-  const item = (isBasketball ? basketball : vault)[state.index];
+  const item = (isBasketball ? basketball : relay)[state.index];
   const standard = 'A1.' + (/^(SSE|APR|REI)/.test(item[0]) ? 'A.' : '') + item[0];
   get("round").innerHTML = '<div class="freeze-banner" id="freeze" hidden><strong>Tomcat Focus froze this game.</strong> Ask your teacher to unfreeze it.</div>' +
     '<div class="game-grid"><div id="question-area"><p class="overline">' + (isBasketball ? 'POSSESSION ' : 'TURN ') + (state.index + 1) +
     ' OF 10 · DOK ' + item[1] + '</p><form id="answer-form"><fieldset id="answer-fields" class="answer-fields">' +
-    (!isBasketball ? '<label class="question-field">Rival vault <select name="rival">' + teams.filter((team, index) => index !== state.team)
-      .map(team => '<option>' + team + '</option>').join("") + '</select></label>' : '') +
     '<p class="question" id="prompt">' + safe(item[2]) + '</p>' + (state.index === 3 ? questionGraph(isBasketball) : '') +
     (isBasketball ? choices(item[3], "answer") + (item[5] ? '<p><strong>' + safe(item[5]) + '</strong></p>' + choices(item[6], "reason") : '') :
-      '<label class="question-field">Your numeric code <input name="answer" inputmode="decimal" required aria-describedby="prompt"></label>' +
+      '<label class="question-field">Your answer <input name="answer" inputmode="decimal" required aria-describedby="prompt"></label>' +
       '<label class="question-field">' + safe(item[4]) + '<textarea name="work" minlength="5" required maxlength="400" placeholder="Enter an equation step or short explanation"></textarea></label>') +
-    '<button type="submit">' + (isBasketball ? 'Take the shot' : 'Commit one attempt') + '</button></fieldset></form>' +
+    '<button type="submit">' + (isBasketball ? 'Take the shot' : 'Pass the ball') + '</button></fieldset></form>' +
     '<p class="game-status" id="answer-feedback" role="status"></p><button class="secondary" type="button" id="next-round" hidden>Next ' +
     (isBasketball ? 'possession' : 'turn') + '</button><small>' + safe(standard) + '</small></div>' +
     '<aside><h3>Scoreboard</h3><ol class="scoreboard" id="scores"></ol>' + (isBasketball ? '<div class="player-card custom" style="--jersey:' + colors[state.jersey] + '">' + portrait(state.avatar) +
         '<div><span class="uniform" style="--jersey:' + colors[state.jersey] + '">#' + state.number + '</span><br><small>' +
         safe(state.jersey) + ' · ' + safe(state.gear) + '</small></div></div><div class="court-shot" id="shot"><span class="ball" aria-hidden="true"></span></div>' :
-      '<p class="question">' + teams[state.team] + ' · ' + (teammates[state.team] + 1) + ' of 5 seats filled</p>') + '</aside></div>';
+      '<p class="question">' + teams[state.team] + ' · ' + (teammates[state.team] + 1) + ' of 5 seats filled</p>' +
+      '<div class="drive" id="drive"><strong>Passes toward the next basket</strong><progress id="passes" aria-label="Passes toward the next basket" max="3" value="' +
+      (state.passes % 3) + '"></progress><span id="pass-count">' + (state.passes % 3) + ' of 3</span></div>' +
+      '<div class="court-shot" id="shot"><span class="ball" aria-hidden="true"></span></div>') + '</aside></div>';
   showScores(state.index);
   if (state.index === 3) paintGraph(isBasketball);
   get("answer-form").addEventListener("submit", event => {
@@ -234,23 +236,30 @@ function drawRound() {
     const right = isBasketball
       ? Number(raw) === item[4] && (!item[5] || Number(reason) === item[7])
       : Number(raw) === item[3];
-    const points = right ? (isBasketball ? item[1] : 1) : 0;
+    if (right && !isBasketball) state.passes++;
+    const madeRelayShot = right && !isBasketball && state.passes % 3 === 0;
+    const points = right ? (isBasketball ? item[1] : madeRelayShot ? 3 : 0) : 0;
     state.answered = true;
     state.points += points;
     const rows = readSaved("answers");
     rows.push({
-      block: block.value, game: isBasketball ? "Snowcourt Shootout" : "Frost Vault",
+      block: block.value, game: isBasketball ? "Snowcourt Shootout" : "Full-Court Relay",
       question: item[2], answer: isBasketball ? item[3].split("|")[Number(raw)] : raw,
       work: isBasketball && reason !== null ? item[6].split("|")[Number(reason)] : work,
       correct: right, points
     });
     save("answers", rows);
     get("answer-fields").disabled = true;
-    if (right && isBasketball) get("shot").classList.add("shoot");
+    if ((right && isBasketball) || madeRelayShot) get("shot").classList.add("shoot");
+    if (!isBasketball) {
+      const completed = madeRelayShot ? 3 : state.passes % 3;
+      get("passes").value = completed;
+      get("pass-count").textContent = completed + " of 3";
+    }
     get("answer-feedback").textContent = isBasketball
       ? (right ? "Bucket! +" + points + " points." : "Miss. Correct answer: " + item[3].split("|")[item[4]] +
           (item[5] ? " " + item[6].split("|")[item[7]] : ""))
-      : (right ? data.get("rival") + " vault opened. +1 vault point." : "Lock held. The code was " + item[3] + ". ") + " " + item[5];
+      : (madeRelayShot ? "Three passes and a bucket! +3 team points." : right ? "Pass complete." : "Turnover. The answer was " + item[3] + ".") + " " + item[5];
     get("next-round").hidden = false;
     if (state.index === 9) get("next-round").textContent = "See final standings";
     showScores(state.index + 1);

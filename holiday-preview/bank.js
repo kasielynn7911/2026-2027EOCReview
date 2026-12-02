@@ -10,9 +10,9 @@ const basketball = [
  ["S.ID.C.5",2,"A model predicts points from minutes played with ŷ = 12 + 2.5x. How does the predicted score change per additional minute?","It rises by 12 points.|It rises by 14.5 points.|It rises by 2.5 points.|It falls by 2.5 points.",2],
  ["REI.D.6",3,"League fees are A(x) = 15 + 3x and B(x) = 9 + 5x. When is A cheaper than B?","x < 3|x = 3|x ≥ 3|x > 3",3,"Which comparison justifies your result?","They tie at x = 3 and A has the smaller rate.|A starts higher and grows faster.|They tie at x = 6 and B has the smaller rate.",0]
 ];
-const vault = [
- ["SSE.A.1.b",2,"A supply count follows S(t) = 40(1.25)ᵗ. Enter its percent increase per round without the % sign.",25,"Show how you got the rate from 1.25.","25% is (1.25 − 1) × 100."],
- ["APR.A.1",2,"A rectangle measures (x + 4) by (x + 3). An x-by-x square is removed. What is the coefficient of x in the remaining area?",7,"Expand or show the two terms that combine.","(x + 4)(x + 3) − x² = 7x + 12."],
+const relay = [
+ ["SSE.A.1.b",2,"Practice attendance follows S(t) = 40(1.25)ᵗ. Enter its percent increase per round without the % sign.",25,"Show how you got the rate from 1.25.","25% is (1.25 − 1) × 100."],
+ ["APR.A.1",2,"The team banner measures (x + 4) by (x + 3). An x-by-x square is removed. What is the coefficient of x in the remaining area?",7,"Expand or show the two terms that combine.","(x + 4)(x + 3) − x² = 7x + 12."],
  ["REI.B.3.a",3,"A flight path is above the floor between the two zeros of (t − 2)(8 − t). Enter the time at which the object finally comes back to floor level.",8,"Find both zeros and explain which one ends the flight.","The zeros are 2 and 8. At t = 8, the later zero, the flight ends."],
  ["REI.B.3.b",3,"How many integers satisfy x² − 10x + 21 < 0?",3,"Show the bounds and explain why they are excluded.","(x − 3)(x − 7) < 0 between 3 and 7. The strict inequality allows only 4, 5, and 6."],
  ["REI.C.4",2,"There are 18 tickets. Adult tickets cost $5 and child tickets cost $2. The total is $54. How many adult tickets were bought?",6,"Write the two equations or show a substitution.","x + y = 18 and 5x + 2y = 54. Subtracting twice the first equation gives 3x = 18."],
