@@ -1,0 +1,167 @@
+'use strict';
+window.initTomcatRace = ({headers, signedIn}) => {
+  const endpoint = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-race-api';
+  const $ = id => document.getElementById(id);
+  const panel = $('tct-race');
+  const roomSelect = $('race-room-select');
+  const table = $('race-score-rows');
+  let room = '', player = '', isLoading = false, raceVersion = 0, lastScores = '', lastAnswers = '';
+
+  async function request(action, extra = {}) {
+    const response = await fetch(endpoint,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(9000),
+      headers:headers(),body:JSON.stringify({action,room,...extra})});
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Could not load the race.');
+    return data;
+  }
+
+  function showStatus(text) {
+    if ($('race-status').textContent !== text) $('race-status').textContent = text;
+  }
+
+  function raceLink() {
+    const link = new URL('tct-formula-game.html',location.href);
+    if (room) link.searchParams.set('room',room);
+    $('race-student-link').href = link;
+  }
+
+  function selectRoom(code) {
+    room = code;
+    player = '';
+    raceVersion++;
+    lastScores = lastAnswers = '';
+    $('race-player-answers').hidden = true;
+    $('race-answer-rows').replaceChildren();
+    $('race-start').disabled = true;
+    raceLink();
+    refresh();
+  }
+
+  function cell(text) {
+    const node = document.createElement('td');
+    node.textContent = text;
+    return node;
+  }
+
+  function render(roomData, players, attempts) {
+    const counts = new Map(), names = new Map();
+    for (const entry of players) {
+      const name = entry.first_name.toLowerCase(), n = (counts.get(name) || 0) + 1;
+      counts.set(name,n);
+      names.set(entry.id,entry.first_name + (n > 1 ? ' (' + n + ')' : ''));
+    }
+    $('race-start').disabled = Boolean(roomData.started_at);
+    const winner = players.find(p => p.id === roomData.winner_id);
+    showStatus(winner ? names.get(winner.id) + ' won the race.' :
+      roomData.started_at ? players.length + ' students · Race in progress' : players.length + ' students · Waiting to start');
+    const scored = [...players].sort((a,b) => (b.id===roomData.winner_id)-(a.id===roomData.winner_id)||b.score-a.score);
+    const standings = JSON.stringify(scored);
+    if (lastScores !== standings) {
+      lastScores = standings;
+      table.replaceChildren(...scored.map(entry => {
+        const row = document.createElement('tr'), control = cell('');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'View answers';
+        button.addEventListener('click',() => {
+          player = entry.id;
+          raceVersion++;
+          lastAnswers = '';
+          $('race-answer-rows').replaceChildren();
+          $('race-answer-name').textContent = names.get(entry.id) + ' · Live answers';
+          $('race-player-answers').hidden = false;
+          refresh();
+        });
+        control.append(button);
+        row.append(cell(names.get(entry.id)),cell(entry.score + ' / 50'),cell(entry.id===roomData.winner_id?'Winner':entry.score===50?'Finished':'Racing'),control);
+        return row;
+      }));
+    }
+    if (player) {
+      const mark = JSON.stringify(attempts);
+      if (mark !== lastAnswers) {
+        lastAnswers = mark;
+        const rows = attempts.map(attempt => {
+          const row = document.createElement('tr');
+          row.append(cell(String(attempt.turn + 1)),cell(attempt.prompt),cell(attempt.choice),cell(attempt.correct ? 'Correct' : 'Missed'));
+          return row;
+        });
+        if (!rows.length) {
+          const row = document.createElement('tr'), empty = cell('No answers yet.');
+          empty.colSpan = 4;
+          row.append(empty);
+          rows.push(row);
+        }
+        $('race-answer-rows').replaceChildren(...rows);
+      }
+    }
+  }
+
+  async function refresh() {
+    if (!signedIn() || !panel.open || !room || isLoading) return;
+    const version = raceVersion;
+    isLoading = true;
+    try {
+      const result = await request('teacher_state',{player});
+      if (version === raceVersion) render(result.room,result.players,result.attempts);
+    } catch (error) {
+      if (version === raceVersion) showStatus(error.message);
+    } finally {
+      isLoading = false;
+      if (version !== raceVersion) refresh();
+    }
+  }
+
+  async function loadRooms(preferred = '') {
+    if (!signedIn() || !panel.open) return;
+    const version = raceVersion;
+    try {
+      const {rooms} = await request('rooms');
+      if (version !== raceVersion || !panel.open || !signedIn()) return;
+      roomSelect.replaceChildren(...rooms.map(entry => {
+        const option = document.createElement('option');
+        option.value = entry.code;
+        option.textContent = entry.code + ' · ' + new Date(entry.created_at).toLocaleString();
+        return option;
+      }));
+      roomSelect.value = preferred || room || rooms[0]?.code || '';
+      if (roomSelect.value) selectRoom(roomSelect.value);
+      else showStatus('Create a race to open the student lobby.');
+    } catch (error) { showStatus(error.message); }
+  }
+
+  panel.addEventListener('toggle',() => { if (panel.open) loadRooms(); });
+  roomSelect.addEventListener('change',() => selectRoom(roomSelect.value));
+  $('race-create').addEventListener('click',async () => {
+    const button = $('race-create');
+    button.disabled = true;
+    try { const result = await request('create'); await loadRooms(result.room.code); }
+    catch (error) { showStatus(error.message); }
+    finally { button.disabled = false; }
+  });
+  $('race-start').addEventListener('click',async () => {
+    $('race-start').disabled = true;
+    try { await request('start'); await refresh(); }
+    catch (error) { showStatus(error.message); $('race-start').disabled = false; }
+  });
+  $('race-copy').addEventListener('click',async () => {
+    try {
+      await navigator.clipboard.writeText($('race-student-link').href);
+      $('race-copy').textContent = 'Copied!';
+      setTimeout(() => { $('race-copy').textContent = 'Copy student link'; },1500);
+    } catch { showStatus('Open the student link and copy it from your address bar.'); }
+  });
+  setInterval(refresh,2000);
+  return () => {
+    raceVersion++;
+    panel.open=false;
+    room=player=lastScores=lastAnswers='';
+    $('race-player-answers').hidden=true;
+    $('race-answer-name').textContent='';
+    $('race-answer-rows').replaceChildren();
+    roomSelect.replaceChildren();
+    table.replaceChildren();
+    raceLink();
+    showStatus('');
+  };
+};

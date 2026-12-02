@@ -30,6 +30,23 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <p id="login-error" class="error" role="alert"></p>
 </section>
 <section id="app" hidden>
+<details id="tct-race" class="panel">
+  <summary><strong>TCT Formula Race</strong></summary>
+  <p class="muted">Create a race and share the student link. Start when students are ready. The first student to 50 correct answers wins.</p>
+  <div class="row">
+    <div><label for="race-room-select">Race room</label><select id="race-room-select"></select></div>
+    <button id="race-create" type="button">Create race</button>
+    <button id="race-start" type="button" class="secondary" disabled>Start race</button>
+    <a id="race-student-link" href="./tct-formula-game.html" target="_blank" rel="noopener">Open student game</a>
+    <button id="race-copy" type="button" class="secondary">Copy student link</button>
+  </div>
+  <p id="race-status" role="status"></p>
+  <div class="table-wrap"><table><thead><tr><th>Student</th><th>Score</th><th>Finish</th><th>Responses</th></tr></thead><tbody id="race-score-rows"></tbody></table></div>
+  <div id="race-player-answers" hidden>
+    <h3 id="race-answer-name"></h3>
+    <div class="table-wrap"><table><thead><tr><th>Try</th><th>Question</th><th>Student’s answer</th><th>Result</th></tr></thead><tbody id="race-answer-rows"></tbody></table></div>
+  </div>
+</details>
 <div class="panel row"><div><label for="block">Class block</label><select id="block"><option value="all">All blocks</option><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></div><div><label for="day">Assignment</label><select id="day"><option value="all">All days</option><option value="1">Mon Nov 30</option><option value="2">Tue Dec 1</option><option value="3">Wed Dec 2</option><option value="4">Thu Dec 3</option><option value="5">Fri Dec 4</option><option value="6">20-question anchor chart packet</option><option value="7">25-question deliberate practice</option></select></div><div><button id="refresh" class="secondary">Refresh dashboard</button></div><div><button id="export">Export CSV</button></div><div><button id="lock">Lock dashboard</button></div></div>
 <section class="panel" aria-labelledby="live-heading">
   <h2 id="live-heading">Live student activity</h2>
@@ -49,6 +66,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   <ol id="live-answer-items"></ol>
 </dialog>
 </main>
+<script src="./teacher-race.js"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
 <script>
@@ -250,6 +268,7 @@ function refresh(){
 }
 $('#login').onclick=async()=>{refreshVersion++;key=$('#teacher-key').value.trim();$('#teacher-key').value='';if(!key)return;$('#login-error').textContent='';await revealDashboard()};
 function lockDashboard(){
+ resetRacePanel();
  if($('#live-dialog').open)$('#live-dialog').close();
  viewedStudent=null;
  refreshVersion++;
@@ -303,6 +322,7 @@ const records=visible();const cols=['student_code','block','review_day','score',
 const clean=x=>{const v=String(x??'');return '"'+(/^[=+\-@]/.test(v)?"'":"")+v.replaceAll('"','""')+'"'};
 const csv=[cols.join(','),...records.map(r=>cols.map(c=>clean(c==='answers'?(Number(r.review_day)>=6?JSON.stringify(r.answers||[]):(r.answers||[]).join('|')):r[c])).join(','))].join('\r\n');
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='tomcat_eoc_results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})??(()=>{});
 openDashboard();
 setInterval(()=>{if(credential())refresh()},5000);
 })();
