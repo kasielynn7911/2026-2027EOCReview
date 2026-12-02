@@ -8,7 +8,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
   const currentBlock = () => Number(classSelect.value);
 
   const table = $('race-score-rows');
-  let room = '', player = '', isLoading = false, raceVersion = 0, lastScores = '', lastAnswers = '';
+  let room = '', player = '', racePaused=false, isLoading = false, raceVersion = 0, lastScores = '', lastAnswers = '';
 
   async function request(action, extra = {}) {
     const response = await fetch(endpoint,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(9000),
@@ -37,6 +37,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
     $('race-player-answers').hidden = true;
     $('race-answer-rows').replaceChildren();
     $('race-start').disabled = true;
+    $('race-focus').disabled = true;
     raceLink();
     refresh();
   }
@@ -55,10 +56,13 @@ window.initTomcatRace = ({headers, signedIn}) => {
       names.set(entry.id,entry.first_name + (n > 1 ? ' (' + n + ')' : ''));
     }
     $('race-start').disabled = Boolean(roomData.started_at);
+    racePaused=Boolean(roomData.focus_paused_at);
+    $('race-focus').disabled=!roomData.started_at||Boolean(roomData.winner_id)||timing?.phase==='finished';
+    $('race-focus').textContent=racePaused?'Unfreeze race':'Pause race';
     const target = roomData.timed ? 30 : currentBlock() ? 25 : 50;
     const winnerId = timing?.winnerId ?? roomData.winner_id;
     const winner = players.find(p => p.id === winnerId);
-    const status=winner ? names.get(winner.id) + ' won.' + (roomData.timed
+    const status=racePaused?'Tomcat Focus · Race paused':winner ? names.get(winner.id) + ' won.' + (roomData.timed
        ? timing.prize ? ' Prize choice: '+timing.prize+'.' : ' Prize requires zero pauses.' : '')
       : timing?.phase==='finished' ? 'Race finished.' : roomData.started_at
       ? players.length+' students · '+(timing?'Round '+Math.min(timing.round+1,30)+' of 30':'Race in progress')
@@ -66,7 +70,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
     showStatus(status);
     const scored = [...players].sort((a,b)=>(b.id===winnerId)-(a.id===winnerId)||b.score-a.score
       ||(roomData.timed?a.response_ms-b.response_ms||a.id.localeCompare(b.id):0));
-    const standings = JSON.stringify([winnerId,roomData.started_at,timing?.phase,scored]);
+    const standings = JSON.stringify([winnerId,roomData.started_at,racePaused,timing?.phase,scored]);
     if (lastScores !== standings) {
       lastScores = standings;
       table.replaceChildren(...scored.map((entry,index) => {
@@ -84,8 +88,20 @@ window.initTomcatRace = ({headers, signedIn}) => {
           refresh();
         });
         control.append(button);
+        if(roomData.started_at&&!winnerId&&timing?.phase!=='finished'&&entry.score<target){
+          const freeze=document.createElement('button');
+          freeze.className='secondary';
+          freeze.type='button';
+          freeze.textContent=entry.focus_frozen?'Unfreeze':'Freeze';
+          freeze.addEventListener('click',async()=>{
+            freeze.disabled=true;
+            try{await request('focus_player',{player:entry.id,paused:!entry.focus_frozen});await refresh();}
+            catch(error){showStatus(error.message);freeze.disabled=false;}
+          });
+          control.append(document.createTextNode(' '),freeze);
+        }
         const place = ['1st','2nd','3rd'][index] || String(index+1);
-        const status = entry.id===winnerId?'Winner':entry.score===target||timing?.phase==='finished'?'Finished':roomData.started_at?'Racing':'Ready';
+        const status = entry.id===winnerId?'Winner':entry.score===target||timing?.phase==='finished'?'Finished':entry.focus_frozen?'Frozen':roomData.started_at?'Racing':'Ready';
         row.append(cell(place),cell(names.get(entry.id)),cell(entry.score+' / '+target),cell(roomData.timed?entry.pauses:'—'),cell(status),control);
         return row;
       }));
@@ -158,6 +174,11 @@ window.initTomcatRace = ({headers, signedIn}) => {
     $('race-start').disabled = true;
     try { await request('start'); await refresh(); }
     catch (error) { showStatus(error.message); $('race-start').disabled = false; }
+  });
+  $('race-focus').addEventListener('click',async()=>{
+    $('race-focus').disabled=true;
+    try{await request('focus_race',{paused:!racePaused});await refresh();}
+    catch(error){showStatus(error.message);$('race-focus').disabled=false;}
   });
   $('race-copy').addEventListener('click',async () => {
     try {

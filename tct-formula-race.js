@@ -57,6 +57,7 @@
   configureRace();
   let token = '', me = null, current = null, waitingForNext = false, busy = false, polling = false;
   let latestTrack = '', winnerId = '';
+  let focusBlocked = false;
   let timing = null, localDeadline = 0, firedRound = -1, pausedCount = 0, away = false;
   let lockedTurn = -1, draftTimer, pendingDraft = null;
   const packetDeck = () => timedMode ? window.TimedPacket.questions : window.DeliberatePacket.questions;
@@ -211,10 +212,10 @@
 
   function updateCountdown(){
     if(!timing)return;
-    const seconds=timing.phase==='lobby'?90:timing.phase==='answer'?Math.max(0,Math.ceil((localDeadline-Date.now())/1000)):0;
+    const seconds=timing.phase==='lobby'?90:timing.phase==='paused'?Math.max(0,Math.ceil(((timing.deadline??timing.now)-timing.now)/1000)):timing.phase==='answer'?Math.max(0,Math.ceil((localDeadline-Date.now())/1000)):0;
     $('countdown').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
     $('countdown').classList.toggle('urgent',seconds<=10);
-    if(timing.phase==='answer'&&seconds===0)$('submit-packet').disabled=true;
+    if(timing.phase==='answer'&&!busy)$('submit-packet').disabled=focusBlocked||seconds===0;
   }
 
   function drawTimed(state){
@@ -236,10 +237,10 @@
     updateCountdown();
     message('race-message',phase==='lobby'?'Waiting for Ms. Young to start.':
       phase==='finished'?'Race complete. Check the final standings.':
-      phase==='reveal'?'Time is up! Get ready for the next round.':
+      phase==='paused'?'Tomcat Focus is holding the race clock.':phase==='reveal'?'Time is up! Get ready for the next round.':
       'Pauses: '+pausedCount+(state.question?' · Lock in before time runs out.':' · Answer locked in.'));
     if(busy)return;
-    if(phase==='answer'&&state.question&&state.question.turn!==lockedTurn){
+    if(!focusBlocked&&phase==='answer'&&state.question&&state.question.turn!==lockedTurn){
       $('play').hidden=false;
       showQuestion(state.question);
     }else $('play').hidden=true;
@@ -256,7 +257,7 @@
     }else request('draft',draft).catch(()=>{});
   }
   function markAway(){
-    if(!timedMode||!me||timing?.phase!=='answer'||away)return;
+    if(!timedMode||!me||focusBlocked||timing?.phase!=='answer'||away)return;
     away=true;
     pausedCount++;
     flushDraft(true);
@@ -281,6 +282,8 @@
     try {
       const state = await request('state');
       me = state.me;
+      focusBlocked=Boolean(state.room.focus_paused_at||me.focus_frozen);
+      $('race-focus-banner').hidden=!focusBlocked;
       if(block !== state.room.block||timedMode!==Boolean(state.room.timed)){block=state.room.block;timedMode=Boolean(state.room.timed);configureRace();}
       winnerId = state.room.winner_id;
       $('join').hidden = true;
@@ -290,7 +293,7 @@
       message('race-message', !state.room.started_at ? 'Waiting for Ms. Young to start the race.' :
         me.score === raceGoal() ? 'You finished all ' + raceGoal() + ' questions!' : 'Keep going. Missed questions come back.');
       if (waitingForNext || busy) return;
-      if (state.question) showQuestion(state.question);
+      if (state.question&&!focusBlocked){$('play').hidden=false;showQuestion(state.question);}
       else $('play').hidden = true;
     } catch (error) {
       if (!me && error.status === 401) { token = ''; return; }
@@ -299,7 +302,7 @@
   }
 
   async function submit(choice) {
-    if (busy || waitingForNext || !current) return;
+    if (busy || focusBlocked || waitingForNext || !current) return;
     busy = true;
     message('game-error','');
     const controls = block ? [...$('options').querySelectorAll('input,textarea'),$('submit-packet')] : [...$('options').children];
@@ -354,7 +357,7 @@
     return window.EOCPacket.read($('options').querySelector('article'),card);
   }
   $('options').addEventListener('input',() => {
-    if(!block || !current || waitingForNext) return;
+    if(!block || !current || focusBlocked || waitingForNext) return;
     const turn=current.turn,response=packetAnswer();
     try { sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn,response})); } catch {}
     if(timedMode){

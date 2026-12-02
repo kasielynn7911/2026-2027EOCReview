@@ -32,11 +32,12 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <section id="app" hidden>
 <details id="tct-race" class="panel">
   <summary><strong>Class Races · Packet and TCT</strong></summary>
-  <p class="muted">Choose a class, then start its race once students have joined. You can reopen any race room to see drafts and locked answers after students leave.</p>
+  <p class="muted"><strong>Tomcat Focus.</strong> Pause the race clock for the room or freeze one racer. Choose a class, then start its race once students have joined. You can reopen any race room to see drafts and locked answers after students leave.</p>
   <div class="row">
     <div><label for="race-block-select">Race class</label><select id="race-block-select"><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="0">TCT formula race</option></select></div><div><label for="race-room-select">Race room</label><select id="race-room-select"></select></div>
     <button id="race-create" type="button">Create race</button>
     <button id="race-start" type="button" class="secondary" disabled>Start race</button>
+    <button id="race-focus" type="button" class="secondary" disabled>Pause race</button>
     <a id="race-student-link" href="./tct-formula-game.html" target="_blank" rel="noopener">Open student game</a>
     <button id="race-copy" type="button" class="secondary">Copy student link</button>
   </div>
@@ -54,7 +55,8 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   <p id="status" class="muted" role="status"></p>
   <div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Status</th><th>On question</th><th>Answered</th><th>Last activity</th><th>Responses</th></tr></thead><tbody id="live-list"></tbody></table></div>
 </section>
-<div class="panel"><h2>Paused students — teacher unlock</h2><p class="muted">Select a class and day, then click Unlock beside the student.</p><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></div><div class="metrics" aria-live="polite">
+<div class="panel"><h2>Tomcat Focus</h2><p class="muted">Select a class and assignment to pause the class. Use Freeze in Live student activity or Unfreeze beside a paused student.</p>
+<button id="focus-class" type="button" class="secondary" disabled>Pause class</button><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></div><div class="metrics" aria-live="polite">
 <div class="metric">Submissions<strong id="count">0</strong></div><div class="metric">Average score<strong id="average">—</strong></div><div class="metric">Screen departures<strong id="departures">0</strong></div><div class="metric">Below 70%<strong id="below">0</strong></div>
 </div>
 <div class="panel"><h2>Submitted assignments</h2><p class="muted">Deliberate practice auto-grades 15 questions. Open Responses to see the 10 written answers and all submitted work.</p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Block</th><th>Assignment</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></div>
@@ -66,7 +68,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   <ol id="live-answer-items"></ol>
 </dialog>
 </main>
-<script src="./teacher-race.js?v=3"></script>
+<script src="./teacher-race.js?v=4"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
 <script>
@@ -146,6 +148,44 @@ function renderResponses(row){
  }).join('')+'</ol>';
 }
 let viewedStudent=null,readingDraft=false;
+let focusClasses = new Set();
+const focusClassId = (block,day) => Number(block)+':'+Number(day);
+function renderFocusClass(){
+ const block=$('#block').value,day=$('#day').value,button=$('#focus-class');
+ button.disabled=block==='all'||day==='all';
+ button.textContent=focusClasses.has(focusClassId(block,day))?'Unfreeze class':'Pause class';
+}
+async function focusAssignment(action,{block,day,code,paused}){
+ const button=$('#focus-class'),access=credential();
+ if(!access)return;
+ try{
+   const response=await fetch(endpoint,{method:'POST',headers:teacherHeaders(),cache:'no-store',
+     signal:AbortSignal.timeout(8000),body:JSON.stringify({action,block:Number(block),day:Number(day),studentCode:code,paused})});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.error||'Tomcat Focus could not update this assignment.');
+   if(credential()!==access)return;
+   $('#unlock-message').textContent=action==='focus_class'
+     ?paused?'Class paused.':'Class resumed.'
+     :'Student frozen.';
+   refreshVersion++;
+   await refreshing;
+   await refresh();
+ }catch(error){
+   if(credential()===access)$('#unlock-message').textContent=String(error.message||error);
+ }finally{renderFocusClass()}
+}
+$('#focus-class').onclick=()=>{
+ const block=$('#block').value,day=$('#day').value;
+ if(block==='all'||day==='all')return;
+ $('#focus-class').disabled=true;
+ focusAssignment('focus_class',{block,day,paused:!focusClasses.has(focusClassId(block,day))});
+};
+$('#live-list').addEventListener('click',event=>{
+ const button=event.target.closest('.focus-student-button');
+ if(!button)return;
+ button.disabled=true;
+ focusAssignment('focus_student',{...button.dataset,paused:true}).finally(()=>{button.disabled=false});
+});
 async function refreshLiveAnswers(){
  const student=viewedStudent;
  if(!student||!credential()||readingDraft)return;
@@ -203,6 +243,7 @@ function studentLabel(row){
  return '<strong>'+esc(name)+'</strong><br><small class="muted">ID '+esc(row.student_code.slice(-6))+'</small>';
 }
 function renderActivity(){
+ renderFocusClass();
  const now=Date.now();
  const submitted=new Map(visible().map(row=>[sessionId(row.student_code,row.block,row.review_day),row]));
  const recent=sessions.filter(row=>selected(row)
@@ -213,14 +254,16 @@ function renderActivity(){
    const total=Number(row.review_day)===7?25:Number(row.review_day)===5?14:20;
    const progressSeen=Number.isInteger(row.questions_answered);
    const active=progressSeen&&now-Date.parse(row.last_seen_at)<35000;
-   const status=finished?'Submitted':row.paused?'Frozen':active?'Working':progressSeen?'No recent activity':'Checked in';
+   const status=finished?'Submitted':row.paused?'Frozen':focusClasses.has(focusClassId(row.block,row.review_day))?'Class paused':active?'Working':progressSeen?'No recent activity':'Checked in';
    const answered=finished?total+'/'+total:progressSeen?row.questions_answered+'/'+total:'—';
    const question=!finished&&Number.isInteger(row.current_question)?row.current_question:'—';
    const last=finished?.received_at||row.last_seen_at;
    return '<tr><td>'+studentLabel(row)+'</td><td>'+blockLabel(row.block)+'</td><td>'+assignmentLabel(row.review_day)
      +'</td><td><span class="pill">'+status+'</span></td><td>'+question+'</td><td>'+esc(answered)
      +'</td><td>'+esc(new Date(last).toLocaleTimeString())+'</td><td><button type="button" class="live-answer-button" data-code="'+esc(row.student_code)
-      +'" data-block="'+esc(row.block)+'" data-day="'+esc(row.review_day)+'">Live answers</button></td></tr>';
+      +'" data-block="'+esc(row.block)+'" data-day="'+esc(row.review_day)+'">Live answers</button>'
+      +(!finished&&!row.paused?' <button type="button" class="secondary focus-student-button" data-code="'+esc(row.student_code)
+        +'" data-block="'+esc(row.block)+'" data-day="'+esc(row.review_day)+'">Freeze</button>':'')+'</td></tr>';
  }).join(''):'<tr><td colspan="8">No recent check-ins for this selection.</td></tr>';
 }
 function render(){
@@ -231,7 +274,7 @@ $('#average').textContent=rows.length?Math.round(100*sum/rows.length)+'%':'—';
 $('#departures').textContent=rows.reduce((a,b)=>a+Number(b.screen_departures||0),0);
 $('#below').textContent=rows.filter(r=>Number(r.score)/Number(r.total)<.7).length;
 const pausedRows=sessions.filter(s=>s.paused&&($('#block').value==='all'||Number(s.block)===Number($('#block').value))&&($('#day').value==='all'||Number(s.review_day)===Number($('#day').value)));
-$('#paused-list').innerHTML=pausedRows.length?pausedRows.map(s=>'<tr><td>'+studentLabel(s)+'</td><td>'+blockLabel(s.block)+'</td><td>'+assignmentLabel(s.review_day)+'</td><td>'+esc(s.screen_departures)+'</td><td>'+esc(new Date(s.updated_at).toLocaleTimeString())+'</td><td><button class="unlock-button" data-code="'+esc(s.student_code)+'" data-block="'+esc(s.block)+'" data-day="'+esc(s.review_day)+'"'+(pendingUnlocks.has(sessionId(s.student_code,s.block,s.review_day))?' disabled':'')+'>Unlock</button></td></tr>').join(''):'<tr><td colspan="6">No paused students in this selection.</td></tr>';
+$('#paused-list').innerHTML=pausedRows.length?pausedRows.map(s=>'<tr><td>'+studentLabel(s)+'</td><td>'+blockLabel(s.block)+'</td><td>'+assignmentLabel(s.review_day)+'</td><td>'+esc(s.screen_departures)+'</td><td>'+esc(new Date(s.updated_at).toLocaleTimeString())+'</td><td><button class="unlock-button" data-code="'+esc(s.student_code)+'" data-block="'+esc(s.block)+'" data-day="'+esc(s.review_day)+'"'+(pendingUnlocks.has(sessionId(s.student_code,s.block,s.review_day))?' disabled':'')+'>Unfreeze</button></td></tr>').join(''):'<tr><td colspan="6">No paused students in this selection.</td></tr>';
 $('#records').innerHTML=rows.length?rows.map(r=>'<tr><td>'+studentLabel(r)+'</td><td>'+blockLabel(r.block)+'</td><td>'+assignmentLabel(r.review_day)+'</td><td>'+esc(r.score)+'/'+esc(r.total)+'</td><td>'+Math.round(100*r.score/r.total)+'%</td><td>'+esc(r.screen_departures)+'</td><td>'+esc(new Date(r.received_at).toLocaleString())+'</td><td><details><summary>View</summary>'+renderResponses(r)+'</details></td></tr>').join(''):'<tr><td colspan="8">No submissions for this selection.</td></tr>';
 }
 function refresh(){
@@ -256,6 +299,7 @@ function refresh(){
      ||!$('#records').children.length;
    results=body.results;
    sessions=body.sessions;
+   focusClasses=new Set((body.focusClasses||[]).map(row=>focusClassId(row.block,row.review_day)));
    namesBySession=nextNames;
    if(fullRender)render();
    else renderActivity();
@@ -278,6 +322,7 @@ function lockDashboard(){
  $('#sign-in-status').textContent='Open your private setup link once to remember this browser.';
  results=[];
  sessions=[];
+ focusClasses.clear();
  namesBySession.clear();
  for(const id of ['#paused-list','#live-list','#records','#unlock-message'])$(id).textContent='';
  $('#app').hidden=true;
@@ -295,7 +340,7 @@ $('#paused-list').addEventListener('click',async e=>{
  const label=displayName(code,block,day)||code;
  if(pendingUnlocks.has(id))return;
  pendingUnlocks.add(id);
- button.disabled=true;$('#unlock-message').textContent='Unlocking '+label+'…';
+ button.disabled=true;$('#unlock-message').textContent='Unfreezing '+label+'…';
  try{
   const r=await fetch(endpoint,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(8000),headers,body:JSON.stringify({action:'unlock',studentCode:code,block:Number(block),day:Number(day)})});
   const body=await r.json();
@@ -304,7 +349,7 @@ $('#paused-list').addEventListener('click',async e=>{
   refreshVersion++;
   sessions=sessions.map(s=>sessionId(s.student_code,s.block,s.review_day)===id?{...s,paused:false}:s);
   render();
-  $('#unlock-message').textContent='Unlocked '+label+' — their assignment will resume when connected.';
+  $('#unlock-message').textContent='Unfroze '+label+' — their assignment will resume when connected.';
   await refreshing;
   await refresh();
  }catch(err){
