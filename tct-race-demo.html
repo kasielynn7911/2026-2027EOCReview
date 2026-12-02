@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomcat Racetrack Preview</title>
+<style>
+:root{color-scheme:light;--ink:#20213b;--purple:#542f87;--faint:#f3effa;--teal:#076858;--line:#d9d3e8;font:17px/1.5 system-ui,-apple-system,sans-serif;color:var(--ink);background:#f9f7fd}
+*{box-sizing:border-box}body{margin:0}
+header{background:#2e194a;color:white;border-bottom:5px solid #ad92e2;padding:22px 20px}
+.wrap{max-width:940px;margin:auto}main{padding:18px 14px 40px}header p{margin:0;color:#e4d7fa;font-weight:700}
+h1{margin:4px 0;font-size:clamp(28px,6vw,43px);line-height:1.1}h2,p{margin-top:0}
+.card{background:white;border:1px solid var(--line);border-radius:13px;margin-bottom:13px;padding:clamp(14px,3vw,23px)}
+button,input{font:inherit;border-radius:8px;min-height:45px;padding:8px 13px}
+button{font-weight:700;background:var(--purple);color:white;border:0;cursor:pointer}button:disabled{opacity:.6;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+input{border:1px solid #9485b0;max-width:100%;color:var(--ink)}
+label{display:block;font-weight:700;margin:9px 0 4px}
+#join-button{margin-top:12px}
+#track{list-style:none;padding:0;margin:10px 0 0;max-height:42vh;overflow:auto}
+.lane{display:grid;grid-template-columns:minmax(90px,140px) 1fr 52px;gap:9px;align-items:center;padding:6px 0}
+.lane strong{overflow-wrap:anywhere;font-size:.94rem}
+.lane.me strong{color:var(--teal)}
+.path{position:relative;height:27px;background:repeating-linear-gradient(90deg,#f1ebfb 0 10%,#e4daf6 10% 10.7%);border-radius:6px;border-right:8px solid #2e194a}
+.progress{position:absolute;display:block;height:100%;background:#c4addf;border-radius:6px}
+.marker{position:absolute;top:0;transform:translateX(-48%);width:27px;text-align:center;background:var(--purple);color:white;font-weight:750;border-radius:7px;font-size:16px}
+.me .marker{background:var(--teal)}
+.score{text-align:right;font-variant-numeric:tabular-nums}
+#options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#options button{background:#eee7fa;color:var(--ink);text-align:left}
+#question{font-size:clamp(20px,4vw,26px);font-weight:750;line-height:1.3}
+#race-message,#winner,#feedback{padding:9px 12px;background:#e5f5ef;border-radius:8px;margin-bottom:10px}
+#winner{font-weight:750;background:#f8eece}
+#game-error,#join-error{color:#842447}
+[hidden]{display:none!important}
+@media(max-width:630px){#options{grid-template-columns:1fr}.lane{grid-template-columns:85px 1fr 48px}}
+.avatar-picker{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:8px 0}
+select{font:inherit;min-height:45px;padding:8px;border-radius:8px;border:1px solid #9485b0;background:white}
+.avatar{display:inline-grid;justify-items:center;width:33px;line-height:1;vertical-align:middle}
+.avatar-face{font-size:23px}.avatar-shirt{height:11px;width:21px;border-radius:4px 4px 3px 3px;background:var(--shirt,#633ca3);border:1px solid #30283f}
+.outfit-purple{background:linear-gradient(90deg,#fff 0 12%,var(--shirt) 12% 88%,#fff 88%)}.outfit-pink{border-radius:7px 7px 3px 3px}.outfit-teal{background:linear-gradient(90deg,var(--shirt) 46%,#fff 46% 54%,var(--shirt) 54%)}.outfit-green{border-bottom:3px solid #174c23}.outfit-gold{background:linear-gradient(var(--shirt) 50%,#fff2c0 50%)}.outfit-blue{background:linear-gradient(135deg,var(--shirt) 43%,#fff 43% 57%,var(--shirt) 57%)}
+.marker.avatar{background:none;height:34px;top:-5px}.marker.avatar .avatar-face{font-size:20px}
+#options.packet-mode{display:block}#options.packet-mode label{padding:3px 0}
+#options.packet-mode input[type=radio],#options.packet-mode input[type=checkbox]{min-height:auto;margin-right:7px;accent-color:var(--purple)}
+.packet-question textarea{display:block;width:100%;font:inherit;padding:7px;margin:4px 0 10px}
+.packet-question h3{font-size:1.28rem;margin:6px 0}
+.packet-question table{border-collapse:collapse;margin:8px 0}.packet-question td,.packet-question th{border:1px solid #a99dbb;padding:4px 9px;text-align:center}
+.packet-graph{display:block;width:min(100%,470px);height:auto;margin:8px 0}
+#packet-charts{border:1px solid var(--line);border-radius:8px;background:var(--faint);padding:8px 13px;margin-bottom:13px}
+#packet-charts h3{margin-bottom:2px}
+.race-round{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#2b1949;color:white;border-radius:10px;padding:9px 13px;font-weight:700}
+#countdown{font-variant-numeric:tabular-nums;font-size:1.55rem}.race-round .urgent{color:#ffe078}
+#podium{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:0;margin:8px 0}
+#podium li{padding:6px 10px;background:#efe9fa;border:1px solid #dacbed;border-radius:8px;line-height:1.25}
+#podium li:first-child{background:#fff1c1;border-color:#e4c264}#podium li strong{display:block}#podium li span{font-size:.91rem}
+#round-winner{padding:10px 12px;border-radius:9px;background:#ffedbe;font-weight:750;margin:6px 0}
+.path{height:32px;background:#463d54;border-right:12px solid transparent;border-image:repeating-conic-gradient(#fff 0 25%,#231e31 0 50%) 8}
+.path:after{content:"";position:absolute;top:50%;left:0;width:100%;border-top:2px dashed #f2e3ff80;pointer-events:none}
+.path .progress{background:#7d519e}.path .marker{z-index:1}
+#fireworks{position:fixed;z-index:20;inset:0;width:100vw;height:100vh;pointer-events:none}
+#demo-reset{background:#ede5f9;color:#402364}.card p{margin-bottom:8px}</style>
+<script defer src="./eoc-packet.js?v=2"></script>
+<script defer src="./deliberate-packet.js"></script>
+<script defer src="./timed-packet.js"></script>
+
+</head>
+<body>
+<header><div class="wrap"><p>Algebra I · Playable preview</p><h1 id="race-title">Tomcat Formula Race</h1></div></header>
+<main class="wrap">
+<section class="card" aria-label="Preview controls">
+  <strong>Practice demo with three sample racers</strong>
+  <p>Try three real questions. Use <b>Jump to buzzer</b> to see the round result and fireworks without waiting.</p>
+  <button type="button" id="demo-skip" hidden>Jump to buzzer</button>
+  <button type="button" id="demo-reset">Restart demo</button>
+</section>
+<section id="join" class="card">
+<h2>Join the race</h2>
+<p id="instructions">Choose a character and outfit.</p>
+<form id="join-form">
+<div id="room-field"><label for="room">Race code</label><input id="room" maxlength="8" required spellcheck="false" autocapitalize="characters"></div>
+
+<div class="avatar-picker">
+<div><label for="character">Character</label><select id="character"><option value="adventurer">Adventurer</option><option value="astronaut">Astronaut</option><option value="wizard">Wizard</option><option value="ninja">Ninja</option><option value="robot">Robot</option><option value="artist">Artist</option></select></div>
+<div><label for="outfit">Outfit</label><select id="outfit"><option value="purple">Purple jersey</option><option value="pink">Pink hoodie</option><option value="teal">Teal jacket</option><option value="green">Green tracksuit</option><option value="gold">Gold uniform</option><option value="blue">Blue warm-up</option></select></div>
+<div id="character-preview" aria-label="Character preview"></div></div>
+<button id="join-button">Start demo</button>
+<p id="join-error" role="alert" hidden></p>
+</form>
+</section>
+<div id="race" hidden>
+<section class="card">
+<h2 id="finish-heading">Race to 50 🏁</h2>
+<div id="timed-race" hidden>
+  <div class="race-round"><span id="round-counter">Waiting to start</span><strong id="countdown" aria-label="Time remaining">1:30</strong></div>
+  <ol id="podium" aria-label="Top three racers"></ol>
+  <p id="round-winner" role="status" hidden></p>
+</div>
+<p id="race-message" role="status"></p><p id="winner" role="status" hidden></p>
+<ul id="track" aria-label="Class race standings"></ul>
+</section>
+<section id="play" class="card" hidden>
+<details id="packet-charts" hidden><summary>Open the packet anchor charts</summary><div id="chart-list"></div></details>
+<p id="standard"></p><p id="question" tabindex="-1"></p>
+<button id="reveal">Show choices</button>
+<div id="options" hidden></div>
+<button id="submit-packet" type="button" hidden>Check answer</button>
+<p id="feedback" role="status" hidden></p>
+<button id="next" hidden>Next card</button>
+<p id="game-error" role="alert" hidden></p>
+</section>
+</div>
+</main>
+<canvas id="fireworks" aria-hidden="true" hidden></canvas>
+<script>
+window.addEventListener("DOMContentLoaded",()=>{
+(() => {
+  'use strict';
+  const chosen = [1, 3, 4];
+  const duration = 90000;
+  const room = {code:'DEADBEEF',block:1,timed:true,started_at:null,winner_id:null};
+  const race = [
+    {id:'demo-1',first_name:'Jules',character:'astronaut',outfit:'gold',score:0,response_ms:0,pauses:0},
+    {id:'demo-2',first_name:'Sam',character:'wizard',outfit:'green',score:0,response_ms:0,pauses:0},
+    {id:'demo-3',first_name:'Casey',character:'ninja',outfit:'blue',score:0,response_ms:0,pauses:0}
+  ];
+  const attempts = new Map(), botResults = new Map();
+  let you = null, round = 0, opened = 0, revealAt = 0, phase = 'lobby';
+  let previous = -1, firstCorrect = null;
+  const api = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-race-api';
+  const original = window.fetch.bind(window);
+  const answerIsCorrect = (slot, answer) => {
+    if (slot === 0) return answer === '0';
+    if (slot === 1) return Array.isArray(answer) && answer.length === 2 && answer.includes(0) && answer.includes(2);
+    return answer === '0';
+  };
+  const save = (player, elapsed) => {
+    player.score += 1;
+    player.response_ms += elapsed;
+    const old = botResults.get(round);
+    if (!old || old.elapsed > elapsed) botResults.set(round,{elapsed,name:player.first_name});
+  };
+  function simulate(now) {
+    if (!you) return;
+    if (phase === 'answer') {
+      const elapsed = Math.min(now-opened,duration);
+      race.slice(0,3).forEach((player,i) => {
+        const mark = player.id + '/' + round;
+        const delay = 14000 + i * 8000 + round * 1400;
+        if (elapsed >= delay && !attempts.has(mark)) {
+          attempts.set(mark,true);
+          if ((round+i)%3!==2) save(player,delay);
+        }
+      });
+      if (elapsed >= duration) {
+        phase = 'reveal';
+        revealAt = now;
+        previous = round;
+        firstCorrect = botResults.get(round)?.name || null;
+      }
+    } else if (phase === 'reveal' && now-revealAt >= 4000) {
+      round++;
+      phase = round >= chosen.length ? 'finished' : 'answer';
+      opened = now;
+    }
+  }
+  function skipRound() {
+    if (phase !== 'answer') return;
+    opened = Date.now()-duration;
+    simulate(Date.now());
+  }
+  function restart() {
+    try { sessionStorage.removeItem('tct-race-' + room.code); } catch {}
+    location.reload();
+  }
+  document.getElementById('demo-skip').addEventListener('click',skipRound);
+  document.getElementById('demo-reset').addEventListener('click',restart);
+  window.fetch = async (url, options) => {
+    if (url !== api) return original(url,options);
+    const body = JSON.parse(options.body), now = Date.now();
+    simulate(now);
+    const info = (value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
+    if (body.action === 'current_room') return info({code:room.code});
+    if (body.action === 'join') {
+      if (!you) {
+        you={id:'demo-you',first_name:'You',character:body.character,outfit:body.outfit,score:0,response_ms:0,pauses:0};
+        race.push(you);
+      }
+      opened=now; phase='answer'; room.started_at=new Date(now).toISOString();
+      document.getElementById('demo-skip').hidden=false;
+      return info({ok:true});
+    }
+    if (!you) return info({error:'Join the preview first.'},401);
+    if (body.action === 'pause' || body.action === 'draft') return info({ok:true});
+    if (body.action === 'answer') {
+      if (phase!=='answer' || body.turn!==round || attempts.has(round)) return info({error:'Time is up for this round.'},409);
+      attempts.set(round,true);
+      if(answerIsCorrect(round,body.answer))save(you,now-opened);
+      return info({ok:true});
+    }
+    const champ = phase==='finished' ? [...race].sort((a,b)=>b.score-a.score||a.response_ms-b.response_ms)[0] : null;
+    return info({room,players:race,me:you,question:phase==='answer'&&!attempts.has(round)?{number:chosen[round],turn:round}:null,
+      timing:{phase,round,resultRound:previous,firstCorrect,winnerId:champ?.id??null,prize:champ?'3 CatCoins, a drink, or candy':null,
+        now,deadline:phase==='answer'?opened+duration:null}});
+  };
+})();
+
+(() => {
+  'use strict';
+  const endpoint = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-race-api';
+  const $ = id => document.getElementById(id);
+  const roomPattern = /^[A-F0-9]{8}$/;
+  const tokenPattern = /^[a-f0-9]{64}$/;
+  const params = new URLSearchParams(location.search);
+  let room = params.get('room')?.toUpperCase() || '';
+  const requestedBlock = Number(params.get('block'));
+  let block = [1,3,4].includes(requestedBlock) ? requestedBlock : 0;
+  const faces = {adventurer:'🧑',astronaut:'🧑‍🚀',wizard:'🧙',ninja:'🥷',robot:'🤖',artist:'🧑‍🎨'};
+  const shirts = {purple:'#633ca3',pink:'#f0509b',teal:'#13a9a4',green:'#4a9e50',gold:'#f4be3c',blue:'#3386c8'};
+  let timedMode = Boolean(block);
+  const raceGoal = () => timedMode ? 3 : block ? 25 : 50;
+
+  function avatar(character, outfit, marker = false) {
+    const node = document.createElement('span');
+    node.className = 'avatar' + (marker ? ' marker' : '');
+    node.setAttribute('aria-hidden','true');
+    node.style.setProperty('--shirt',shirts[outfit] || shirts.purple);
+    const face = document.createElement('span'), shirt = document.createElement('span');
+    face.className = 'avatar-face';
+    face.textContent = faces[character] || faces.adventurer;
+    shirt.className = 'avatar-shirt outfit-' + (Object.hasOwn(shirts,outfit) ? outfit : 'purple');
+    node.append(face,shirt);
+    return node;
+  }
+
+  function preview() {
+    $('character-preview').replaceChildren(avatar($('character').value,$('outfit').value));
+  }
+  $('character').addEventListener('change',preview);
+  $('outfit').addEventListener('change',preview);
+  preview();
+
+  function configureRace() {
+    const title = block ? 'Algebra I Racetrack Preview' : 'Algebra I Racetrack Preview';
+    document.title = title;
+    $('race-title').textContent = title;
+    $('finish-heading').textContent = 'Race to ' + raceGoal() + ' 🏁';
+    $('instructions').textContent = block
+      ? timedMode ? 'Choose your racer. You have 1:30 for each question. Correct answers move you toward the finish.' : 'Enter your first name and choose your racer. Correct answers and completed written responses move you toward the finish.'
+      : 'Choose your character and outfit. Click Start demo when ready.';
+    $('packet-charts').hidden = !block;
+    $('timed-race').hidden = !timedMode;
+    if (block && !$('chart-list').children.length) {
+      for (const [name,standard,rules] of Object.values(window.DeliberatePacket.sections)) {
+        const header = document.createElement('h3'), list = document.createElement('ul');
+        header.textContent = name + ' · ' + standard;
+        for (const rule of rules) {
+          const li = document.createElement('li'); li.textContent = rule; list.append(li);
+        }
+        $('chart-list').append(header,list);
+      }
+    }
+  }
+  configureRace();
+  let token = '', me = null, current = null, waitingForNext = false, busy = false, polling = false;
+  let latestTrack = '', winnerId = '';
+  let timing = null, localDeadline = 0, firedRound = -1, pausedCount = 0, away = false;
+  let lockedTurn = -1, draftTimer, pendingDraft = null;
+  const packetDeck = () => timedMode ? window.TimedPacket.questions : window.DeliberatePacket.questions;
+  const pauseStorageKey = () => 'tct-race-pauses-' + room;
+
+  function restorePauses(){
+    try { pausedCount = Number(sessionStorage.getItem(pauseStorageKey())) || 0; } catch {}
+  }
+
+
+  async function request(action, extra = {}) {
+    const response = await fetch(endpoint, {method:'POST', cache:'no-store', signal:AbortSignal.timeout(9000),
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, room, playerToken:token, pauses:timedMode?pausedCount:undefined, ...extra})});
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error(data.error || 'Connection failed.'), {status:response.status});
+    return data;
+  }
+
+  function message(id, value) {
+    const node = $(id);
+    if (node.textContent !== value) node.textContent = value;
+    node.hidden = !value;
+  }
+
+  function readToken() {
+    try { const value = sessionStorage.getItem('tct-race-' + room); return tokenPattern.test(value || '') ? value : ''; }
+    catch { return ''; }
+  }
+
+  function newToken() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2,'0')).join('');
+  }
+
+  function setRoom(code) {
+    room = code;
+    $('room').value = code;
+    $('room-field').hidden = true;
+    const url = new URL(location.href);
+    url.searchParams.set('room', code);
+    if(block)url.searchParams.set('block',block);
+    history.replaceState(null, '', url);
+  }
+
+  function showTrack(ordered, id, winner) {
+    const code = JSON.stringify([ordered, id, winner]);
+    if (code === latestTrack) return;
+    latestTrack = code;
+    const counts = new Map();
+    const labels = new Map();
+    for (const player of ordered) {
+      const n = (counts.get(player.first_name.toLowerCase()) || 0) + 1;
+      counts.set(player.first_name.toLowerCase(), n);
+      labels.set(player.id, player.first_name + (n > 1 ? ' (' + n + ')' : ''));
+    }
+    const rank = [...ordered].sort((a,b) => (b.id === winner) - (a.id === winner) || b.score - a.score
+      || (timedMode ? a.response_ms-b.response_ms||a.id.localeCompare(b.id) : 0));
+    if(timedMode)$('podium').replaceChildren(...['1st','2nd','3rd'].map((place,i)=>{
+      const li=document.createElement('li'),label=document.createElement('strong'),name=document.createElement('span');
+      label.textContent=place+' place';
+      name.textContent=rank[i]?labels.get(rank[i].id)+' · '+rank[i].score:'—';
+      li.append(label,name);return li;
+    }));
+    $('track').replaceChildren(...rank.map(player => {
+      const lane = document.createElement('li');
+      lane.className = 'lane' + (id === player.id ? ' me' : '');
+      const label = document.createElement('strong');
+      label.textContent = labels.get(player.id) + (id === player.id ? ' (you)' : '');
+      const path = document.createElement('div');
+      path.className = 'path';
+      path.setAttribute('aria-hidden','true');
+      const progress = document.createElement('span');
+      progress.className = 'progress';
+      progress.style.width = player.score / raceGoal() * 100 + '%';
+      const marker = avatar(player.character,player.outfit,true);
+      marker.style.left = player.id===winner?'100%':Math.max(4,Math.min(95,player.score / raceGoal() * 100)) + '%';
+      path.append(progress, marker);
+      const total = document.createElement('span');
+      total.className = 'score';
+      total.textContent = player.score + '/' + raceGoal();
+      lane.append(label,path,total);
+      return lane;
+    }));
+    const winningPlayer = ordered.find(player => player.id === winner);
+    message('winner', winningPlayer ? labels.get(winner) + ' wins!' + (timedMode ? timing.prize ? ' Prize choice: '+timing.prize+'.' : ' Prize requires zero pauses.' : '') : '');
+  }
+
+  function showQuestion(question) {
+    if (current?.turn === question.turn) return;
+    current = question;
+    $('play').hidden = false;
+    $('submit-packet').hidden = !block;
+    $('submit-packet').disabled = false;
+    $('options').classList.toggle('packet-mode',Boolean(block));
+    if (block) {
+      const index = question.number - 1, card = packetDeck()[index];
+      $('standard').textContent = 'Preview round ' + (question.turn+1) + ' of ' + raceGoal();
+      $('question').textContent = '';
+      $('options').innerHTML = window.EOCPacket.render(card,index,{});
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('tct-packet-work-' + room) || 'null');
+        if(saved?.turn === question.turn)window.EOCPacket.restore($('options').querySelector('article'),card,saved.response);
+      } catch {}
+      $('options').hidden = false;
+      $('reveal').hidden = true;
+      $('submit-packet').textContent = timedMode ? 'Lock in answer' : card.options || card.grid || card.inputs ? 'Check answer' : 'Submit written work';
+      return;
+    }
+    $('standard').textContent = question.standard + ' · Card ' + question.number + ' of 50';
+    $('question').textContent = question.prompt;
+    $('options').replaceChildren(...question.choices.map((text, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = (index + 1) + '. ' + text;
+      button.addEventListener('click', () => submit(index));
+      return button;
+    }));
+    $('options').hidden = true;
+    $('reveal').hidden = false;
+    $('question').focus({preventScroll:true});
+  }
+
+  function launchFireworks() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas=$('fireworks'),ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    canvas.hidden=false;
+    canvas.width=window.innerWidth;
+    canvas.height=window.innerHeight;
+    const palette=['#ffda59','#d76dff','#34dfcf','#ff698f','#529eff','#ff974f'];
+    const particles=[];
+    for(let burst=0;burst<7;burst++){
+      const x=canvas.width*(.12+.76*Math.random()),y=canvas.height*(.14+.46*Math.random());
+      for(let i=0;i<38;i++){
+        const angle=Math.random()*Math.PI*2,speed=2+Math.random()*7;
+        particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,color:palette[i%palette.length],delay:burst*7});
+      }
+    }
+    let frame=0;
+    function draw(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.globalAlpha=Math.min(1,(115-frame)/35);
+      for(const p of particles){
+        if(frame<p.delay)continue;
+        p.x+=p.vx;p.y+=p.vy;p.vy+=.095;
+        ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,4,4);
+      }
+      if(++frame<115)requestAnimationFrame(draw);
+      else canvas.hidden=true;
+    }
+    requestAnimationFrame(draw);
+  }
+
+  function updateCountdown(){
+    if(!timing)return;
+    const seconds=timing.phase==='lobby'?90:timing.phase==='answer'?Math.max(0,Math.ceil((localDeadline-Date.now())/1000)):0;
+    $('countdown').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    $('countdown').classList.toggle('urgent',seconds<=10);
+    if(timing.phase==='answer'&&seconds===0)$('submit-packet').disabled=true;
+  }
+
+  function drawTimed(state){
+    timing=state.timing;
+    localDeadline=Date.now()+Math.max(0,(timing.deadline??timing.now)-timing.now);
+    pausedCount=Math.max(pausedCount,me.pauses);
+    winnerId=timing.winnerId;
+    const phase=timing.phase,visibleRound=Math.min(timing.round+1,3);
+    $('round-counter').textContent=phase==='finished'?'Finish line':phase==='lobby'?'Waiting to start':'Round '+visibleRound+' of 3';
+    const winnerRound=timing.resultRound;
+    if(Number.isInteger(winnerRound)&&winnerRound>=0&&winnerRound!==firedRound){
+      firedRound=winnerRound;
+      if(timing.firstCorrect){
+        message('round-winner','Round '+(winnerRound+1)+' · First correct: '+timing.firstCorrect+'!');
+        launchFireworks();
+      }else message('round-winner','Round '+(winnerRound+1)+' · No correct answers.');
+    }
+    showTrack(state.players,me.id,winnerId);
+    updateCountdown();
+    message('race-message',phase==='lobby'?'Waiting for Ms. Young to start.':
+      phase==='finished'?'Race complete. Check the final standings.':
+      phase==='reveal'?'Time is up! Get ready for the next round.':
+      'Pauses: '+pausedCount+(state.question?' · Lock in before time runs out.':' · Answer locked in.'));
+    if(busy)return;
+    if(phase==='answer'&&state.question&&state.question.turn!==lockedTurn){
+      $('play').hidden=false;
+      showQuestion(state.question);
+    }else $('play').hidden=true;
+  }
+
+  function flushDraft(keepalive=false){
+    if(!pendingDraft||!token)return;
+    const draft=pendingDraft;
+    pendingDraft=null;
+    clearTimeout(draftTimer);
+    if(keepalive){
+      fetch(endpoint,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'draft',room,playerToken:token,pauses:pausedCount,...draft})}).catch(()=>{});
+    }else request('draft',draft).catch(()=>{});
+  }
+  function markAway(){
+    if(!timedMode||!me||timing?.phase!=='answer'||away)return;
+    away=true;
+    pausedCount++;
+    flushDraft(true);
+    try { sessionStorage.setItem(pauseStorageKey(),String(pausedCount)); } catch {}
+    fetch(endpoint,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'pause',room,playerToken:token,pauses:pausedCount})}).catch(()=>{});
+  }
+  function markBack(){
+    if(document.hidden)return;
+    away=false;
+    poll();
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?markAway():markBack());
+  window.addEventListener('blur',markAway);
+  window.addEventListener('pagehide',()=>{markAway();flushDraft(true);});
+  window.addEventListener('focus',markBack);
+  setInterval(updateCountdown,150);
+
+  async function poll() {
+    if (!token || polling) return;
+    polling = true;
+    try {
+      const state = await request('state');
+      me = state.me;
+      if(block !== state.room.block||timedMode!==Boolean(state.room.timed)){block=state.room.block;timedMode=Boolean(state.room.timed);configureRace();}
+      winnerId = state.room.winner_id;
+      $('join').hidden = true;
+      $('race').hidden = false;
+      if(timedMode){drawTimed(state);return;}
+      showTrack(state.players, me.id, winnerId);
+      message('race-message', !state.room.started_at ? 'Waiting for Ms. Young to start the race.' :
+        me.score === raceGoal() ? 'You finished all ' + raceGoal() + ' questions!' : 'Keep going. Missed questions come back.');
+      if (waitingForNext || busy) return;
+      if (state.question) showQuestion(state.question);
+      else $('play').hidden = true;
+    } catch (error) {
+      if (!me && error.status === 401) { token = ''; return; }
+      message(me ? 'race-message' : 'join-error', error.message);
+    } finally { polling = false; }
+  }
+
+  async function submit(choice) {
+    if (busy || waitingForNext || !current) return;
+    busy = true;
+    message('game-error','');
+    const controls = block ? [...$('options').querySelectorAll('input,textarea'),$('submit-packet')] : [...$('options').children];
+    for (const el of controls) el.disabled = true;
+    try {
+      const result = await request('answer',block?{turn:current.turn,...choice}:{turn:current.turn,choice});
+      if(timedMode){
+        lockedTurn=current.turn;
+        $('play').hidden=true;
+        message('race-message','Answer locked in. Pauses: '+pausedCount);
+        return;
+      }
+      waitingForNext = true;
+      $('submit-packet').hidden = true;
+      if(block){
+        try { sessionStorage.removeItem('tct-packet-work-' + room); } catch {}
+        message('feedback',result.review?'Written work sent to Ms. Young. +1 step.':result.correct?'Correct! +1 step.':'That question will come back for another try.');
+      }else{
+        message('feedback',(result.correct ? 'Correct! +1 point. ' : 'Answer: ' + result.answer + '. ') + result.rule);
+      }
+      $('next').textContent = result.score === raceGoal() ? 'Finish' : 'Next card';
+      $('next').hidden = false;
+      $('next').focus();
+    } catch (error) {
+      message('game-error',error.message);
+      if (error.status === 409) current = null;
+      for (const el of controls) el.disabled = false;
+    } finally { busy = false; poll(); }
+  }
+
+  $('join-form').addEventListener('submit',async event => {
+    event.preventDefault();
+    const code = $('room').value.trim().toUpperCase();
+    if (!roomPattern.test(code)) { message('join-error','Enter the eight-character race code.'); return; }
+    setRoom(code);
+    token = readToken() || newToken();
+    restorePauses();
+    $('join-button').disabled = true;
+    message('join-error','');
+    try {
+      await request('join',{name:'Preview',character:$('character').value,outfit:$('outfit').value});
+      try { sessionStorage.setItem('tct-race-' + room,token); } catch {}
+      await poll();
+    } catch (error) {
+      token = '';
+      $('room-field').hidden = false;
+      message('join-error',error.message);
+    } finally { $('join-button').disabled = false; }
+  });
+  function packetAnswer(){
+    const card = packetDeck()[current.number-1];
+    return window.EOCPacket.read($('options').querySelector('article'),card);
+  }
+  $('options').addEventListener('input',() => {
+    if(!block || !current || waitingForNext) return;
+    const turn=current.turn,response=packetAnswer();
+    try { sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn,response})); } catch {}
+    if(timedMode){
+      clearTimeout(draftTimer);
+      pendingDraft={turn,...response};
+      draftTimer=setTimeout(flushDraft,450);
+    }
+  });
+  $('submit-packet').addEventListener('click',() => {
+    if(!current || busy || waitingForNext)return;
+    const response = packetAnswer();
+    if(!window.EOCPacket.complete(response)){message('game-error','Enter your answer first.');return;}
+    if(timedMode && window.TimedPacket.workRequired.includes(current.number-1) && !response.work){
+      message('game-error','Enter your reasoning or graphing work before locking in.');return;
+    }
+    submit(response);
+  });
+  $('reveal').addEventListener('click',() => { $('reveal').hidden=true; $('options').hidden=false; $('options').children[0]?.focus(); });
+  $('next').addEventListener('click',() => {
+    waitingForNext = false;
+    $('next').hidden = true;
+    $('options').hidden = true;
+    message('feedback','');
+    current = null;
+    poll();
+  });
+  document.addEventListener('keydown',event => {
+    if (block || $('options').hidden || busy || waitingForNext || !/^[1-4]$/.test(event.key)) return;
+    event.preventDefault();
+    $('options').children[Number(event.key)-1]?.click();
+  });
+  (async () => {
+    if (!roomPattern.test(room)) {
+      try { room = (await request('current_room',{block})).code || ''; } catch {}
+    }
+    if (roomPattern.test(room)) {
+      setRoom(room);
+      token = readToken();
+      restorePauses();
+      if (token) await poll();
+    }
+  })();
+  setInterval(poll,2000);
+})();
+
+});
+</script>
+</body>
+</html>
