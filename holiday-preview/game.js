@@ -59,6 +59,9 @@ function refreshTeacher() {
 }
 
 function portrait(index) {
+  if (index === 2) {
+    return '<span class="portrait" style="background-image:url(morgan.webp);background-size:cover" aria-hidden="true"></span>';
+  }
   const x = index % 2 ? 100 : 0;
   const y = index > 1 ? 100 : 0;
   return '<span class="portrait" style="--position:' + x + '% ' + y + '%" aria-hidden="true"></span>';
