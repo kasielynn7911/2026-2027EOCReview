@@ -72,10 +72,22 @@
   }
 
 
+  function openReplacement(data){
+    if(!roomPattern.test(data.replacement||'')||data.replacement===room)return false;
+    const url=new URL(location.href);
+    url.searchParams.set('room',data.replacement);
+    if([1,3,4].includes(data.block))url.searchParams.set('block',data.block);
+    message('race-message','Ms. Young reset the race. Opening the new lobby…');
+    $('play').hidden=true;
+    location.replace(url);
+    return true;
+  }
+
   async function request(action, extra = {}) {
     const response = await fetch(endpoint, {method:'POST', cache:'no-store', signal:AbortSignal.timeout(9000),
       headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, room, playerToken:token, pauses:timedMode?pausedCount:undefined, ...extra})});
     const data = await response.json();
+    if (!response.ok && data.replacement)openReplacement(data);
     if (!response.ok) throw Object.assign(new Error(data.error || 'Connection failed.'), {status:response.status});
     return data;
   }
@@ -276,6 +288,7 @@
       body:JSON.stringify({action:'pause',room,playerToken:token,pauses:count})})
       .then(async response=>{
         const data=await response.json();
+        if(!response.ok&&data.replacement)openReplacement(data);
         if(!response.ok||!Number.isInteger(data.pauses))throw Error('Tomcat Focus is reconnecting…');
         pausedCount=data.pauses;
         if(pendingDeparture===count)pendingDeparture=0;
@@ -432,6 +445,10 @@
       try { room = (await request('current_room',{block})).code || ''; } catch {}
     }
     if (roomPattern.test(room)) {
+      try {
+        const next=await request('resolve_room');
+        if(next.code!==room&&openReplacement({replacement:next.code,block:next.block}))return;
+      } catch {}
       setRoom(room);
       token = readToken();
       restorePauses();
