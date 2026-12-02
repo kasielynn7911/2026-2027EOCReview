@@ -88,7 +88,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
           refresh();
         });
         control.append(button);
-        if(roomData.started_at&&!winnerId&&timing?.phase!=='finished'&&entry.score<target){
+        if(roomData.started_at&&timing?.phase!=='finished'&&entry.score<target&&(!winnerId||entry.focus_frozen)){
           const freeze=document.createElement('button');
           freeze.className='secondary';
           freeze.type='button';

@@ -57,14 +57,18 @@
   configureRace();
   let token = '', me = null, current = null, waitingForNext = false, busy = false, polling = false;
   let latestTrack = '', winnerId = '';
-  let focusBlocked = false;
+  let focusBlocked = false, raceRunning = false, pendingDeparture = 0, reportingDeparture = null, departureVersion = 0;
   let timing = null, localDeadline = 0, firedRound = -1, pausedCount = 0, away = false;
   let lockedTurn = -1, draftTimer, pendingDraft = null;
   const packetDeck = () => timedMode ? window.TimedPacket.questions : window.DeliberatePacket.questions;
   const pauseStorageKey = () => 'tct-race-pauses-' + room;
+  const pendingStorageKey = () => pauseStorageKey() + '-pending';
 
   function restorePauses(){
-    try { pausedCount = Number(sessionStorage.getItem(pauseStorageKey())) || 0; } catch {}
+    try {
+      pausedCount = Number(sessionStorage.getItem(pauseStorageKey())) || 0;
+      pendingDeparture = Number(sessionStorage.getItem(pendingStorageKey())) || 0;
+    } catch {}
   }
 
 
@@ -256,14 +260,41 @@
         body:JSON.stringify({action:'draft',room,playerToken:token,pauses:pausedCount,...draft})}).catch(()=>{});
     }else request('draft',draft).catch(()=>{});
   }
+  function savePause(){
+    try {
+      sessionStorage.setItem(pauseStorageKey(),String(pausedCount));
+      if(pendingDeparture)sessionStorage.setItem(pendingStorageKey(),String(pendingDeparture));
+      else sessionStorage.removeItem(pendingStorageKey());
+    } catch {}
+  }
+  function reportDeparture(){
+    if(!pendingDeparture||!token)return Promise.resolve();
+    if(reportingDeparture)return reportingDeparture;
+    const count=pendingDeparture;
+    reportingDeparture=fetch(endpoint,{method:'POST',keepalive:true,signal:AbortSignal.timeout(8000),
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'pause',room,playerToken:token,pauses:count})})
+      .then(async response=>{
+        const data=await response.json();
+        if(!response.ok||!Number.isInteger(data.pauses))throw Error('Tomcat Focus is reconnecting…');
+        pausedCount=data.pauses;
+        if(pendingDeparture===count)pendingDeparture=0;
+        savePause();
+      }).finally(()=>{reportingDeparture=null});
+    return reportingDeparture;
+  }
   function markAway(){
-    if(!timedMode||!me||focusBlocked||timing?.phase!=='answer'||away)return;
+    if(!raceRunning||!me||focusBlocked||away||pendingDeparture||me.score>=raceGoal()||(timedMode&&timing?.phase!=='answer'))return;
     away=true;
-    pausedCount++;
+    departureVersion++;
+    focusBlocked=true;
+    pendingDeparture=Math.max(pausedCount,me.pauses)+1;
+    pausedCount=pendingDeparture;
+    $('race-focus-banner').hidden=false;
+    $('play').hidden=true;
     flushDraft(true);
-    try { sessionStorage.setItem(pauseStorageKey(),String(pausedCount)); } catch {}
-    fetch(endpoint,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:'pause',room,playerToken:token,pauses:pausedCount})}).catch(()=>{});
+    savePause();
+    reportDeparture().catch(()=>{});
   }
   function markBack(){
     if(document.hidden)return;
@@ -280,8 +311,13 @@
     if (!token || polling) return;
     polling = true;
     try {
+      if(pendingDeparture)await reportDeparture();
+      const version=departureVersion;
       const state = await request('state');
+      if(version!==departureVersion)return;
       me = state.me;
+      raceRunning=Boolean(state.room.started_at);
+      pausedCount=Math.max(pausedCount,me.pauses);
       focusBlocked=Boolean(state.room.focus_paused_at||me.focus_frozen);
       $('race-focus-banner').hidden=!focusBlocked;
       if(block !== state.room.block||timedMode!==Boolean(state.room.timed)){block=state.room.block;timedMode=Boolean(state.room.timed);configureRace();}
@@ -292,7 +328,9 @@
       showTrack(state.players, me.id, winnerId);
       message('race-message', !state.room.started_at ? 'Waiting for Ms. Young to start the race.' :
         me.score === raceGoal() ? 'You finished all ' + raceGoal() + ' questions!' : 'Keep going. Missed questions come back.');
-      if (waitingForNext || busy) return;
+      if(focusBlocked){$('play').hidden=true;return;}
+      if(waitingForNext){$('play').hidden=false;return;}
+      if (busy) return;
       if (state.question&&!focusBlocked){$('play').hidden=false;showQuestion(state.question);}
       else $('play').hidden = true;
     } catch (error) {
