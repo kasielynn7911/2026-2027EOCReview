@@ -31,10 +31,10 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 </section>
 <section id="app" hidden>
 <details id="tct-race" class="panel">
-  <summary><strong>TCT Formula Race</strong></summary>
-  <p class="muted">Create a race and share the student link. Start when students are ready. The first student to 50 correct answers wins.</p>
+  <summary><strong>Class Races · Packet and TCT</strong></summary>
+  <p class="muted">Choose a class, then start its race once students have joined.</p>
   <div class="row">
-    <div><label for="race-room-select">Race room</label><select id="race-room-select"></select></div>
+    <div><label for="race-block-select">Race class</label><select id="race-block-select"><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="0">TCT formula race</option></select></div><div><label for="race-room-select">Race room</label><select id="race-room-select"></select></div>
     <button id="race-create" type="button">Create race</button>
     <button id="race-start" type="button" class="secondary" disabled>Start race</button>
     <a id="race-student-link" href="./tct-formula-game.html" target="_blank" rel="noopener">Open student game</a>
@@ -66,7 +66,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   <ol id="live-answer-items"></ol>
 </dialog>
 </main>
-<script src="./teacher-race.js"></script>
+<script src="./teacher-race.js?v=2"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
 <script>

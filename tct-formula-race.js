@@ -4,7 +4,55 @@
   const $ = id => document.getElementById(id);
   const roomPattern = /^[A-F0-9]{8}$/;
   const tokenPattern = /^[a-f0-9]{64}$/;
-  let room = new URLSearchParams(location.search).get('room')?.toUpperCase() || '';
+  const params = new URLSearchParams(location.search);
+  let room = params.get('room')?.toUpperCase() || '';
+  const requestedBlock = Number(params.get('block'));
+  let block = [1,3,4].includes(requestedBlock) ? requestedBlock : 0;
+  const faces = {adventurer:'🧑',astronaut:'🧑‍🚀',wizard:'🧙',ninja:'🥷',robot:'🤖',artist:'🧑‍🎨'};
+  const shirts = {purple:'#633ca3',pink:'#f0509b',teal:'#13a9a4',green:'#4a9e50',gold:'#f4be3c',blue:'#3386c8'};
+  const raceGoal = () => block ? 25 : 50;
+
+  function avatar(character, outfit, marker = false) {
+    const node = document.createElement('span');
+    node.className = 'avatar' + (marker ? ' marker' : '');
+    node.setAttribute('aria-hidden','true');
+    node.style.setProperty('--shirt',shirts[outfit] || shirts.purple);
+    const face = document.createElement('span'), shirt = document.createElement('span');
+    face.className = 'avatar-face';
+    face.textContent = faces[character] || faces.adventurer;
+    shirt.className = 'avatar-shirt outfit-' + (Object.hasOwn(shirts,outfit) ? outfit : 'purple');
+    node.append(face,shirt);
+    return node;
+  }
+
+  function preview() {
+    $('character-preview').replaceChildren(avatar($('character').value,$('outfit').value));
+  }
+  $('character').addEventListener('change',preview);
+  $('outfit').addEventListener('change',preview);
+  preview();
+
+  function configureRace() {
+    const title = block ? 'Block ' + block + ' Algebra I Packet Race' : 'Tomcat Formula Race';
+    document.title = title;
+    $('race-title').textContent = title;
+    $('finish-heading').textContent = 'Race to ' + raceGoal() + ' 🏁';
+    $('instructions').textContent = block
+      ? 'Enter your first name and choose your racer. Correct answers and completed written responses move you toward the finish.'
+      : 'Enter your first name and choose your racer. Each correct answer moves you one spot. First to 50 wins.';
+    $('packet-charts').hidden = !block;
+    if (block && !$('chart-list').children.length) {
+      for (const [name,standard,rules] of Object.values(window.DeliberatePacket.sections)) {
+        const header = document.createElement('h3'), list = document.createElement('ul');
+        header.textContent = name + ' · ' + standard;
+        for (const rule of rules) {
+          const li = document.createElement('li'); li.textContent = rule; list.append(li);
+        }
+        $('chart-list').append(header,list);
+      }
+    }
+  }
+  configureRace();
   let token = '', me = null, current = null, waitingForNext = false, busy = false, polling = false;
   let latestTrack = '', winnerId = '';
 
@@ -37,6 +85,7 @@
     $('room-field').hidden = true;
     const url = new URL(location.href);
     url.searchParams.set('room', code);
+    if(block)url.searchParams.set('block',block);
     history.replaceState(null, '', url);
   }
 
@@ -62,15 +111,13 @@
       path.setAttribute('aria-hidden','true');
       const progress = document.createElement('span');
       progress.className = 'progress';
-      progress.style.width = player.score * 2 + '%';
-      const marker = document.createElement('span');
-      marker.className = 'marker';
-      marker.style.left = Math.max(3,Math.min(96,player.score * 2)) + '%';
-      marker.textContent = winner === player.id ? '★' : '›';
+      progress.style.width = player.score / raceGoal() * 100 + '%';
+      const marker = avatar(player.character,player.outfit,true);
+      marker.style.left = Math.max(4,Math.min(95,player.score / raceGoal() * 100)) + '%';
       path.append(progress, marker);
       const total = document.createElement('span');
       total.className = 'score';
-      total.textContent = player.score + '/50';
+      total.textContent = player.score + '/' + raceGoal();
       lane.append(label,path,total);
       return lane;
     }));
@@ -82,6 +129,23 @@
     if (current?.turn === question.turn) return;
     current = question;
     $('play').hidden = false;
+    $('submit-packet').hidden = !block;
+    $('submit-packet').disabled = false;
+    $('options').classList.toggle('packet-mode',Boolean(block));
+    if (block) {
+      const index = question.number - 1, card = window.DeliberatePacket.questions[index];
+      $('standard').textContent = 'Question ' + question.number + ' of 25';
+      $('question').textContent = '';
+      $('options').innerHTML = window.EOCPacket.render(card,index,{});
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('tct-packet-work-' + room) || 'null');
+        if(saved?.turn === question.turn)window.EOCPacket.restore($('options').querySelector('article'),card,saved.response);
+      } catch {}
+      $('options').hidden = false;
+      $('reveal').hidden = true;
+      $('submit-packet').textContent = card.options || card.grid || card.inputs ? 'Check answer' : 'Submit written work';
+      return;
+    }
     $('standard').textContent = question.standard + ' · Card ' + question.number + ' of 50';
     $('question').textContent = question.prompt;
     $('options').replaceChildren(...question.choices.map((text, index) => {
@@ -102,12 +166,13 @@
     try {
       const state = await request('state');
       me = state.me;
+      if(block !== state.room.block){block = state.room.block;configureRace();}
       winnerId = state.room.winner_id;
       $('join').hidden = true;
       $('race').hidden = false;
       showTrack(state.players, me.id, winnerId);
       message('race-message', !state.room.started_at ? 'Waiting for Ms. Young to start the race.' :
-        me.score === 50 ? 'You finished all 50 cards!' : 'Correct answers move you forward. Missed cards come back.');
+        me.score === raceGoal() ? 'You finished all ' + raceGoal() + ' questions!' : 'Keep going. Missed questions come back.');
       if (waitingForNext || busy) return;
       if (state.question) showQuestion(state.question);
       else $('play').hidden = true;
@@ -121,18 +186,25 @@
     if (busy || waitingForNext || !current) return;
     busy = true;
     message('game-error','');
-    for (const button of $('options').children) button.disabled = true;
+    const controls = block ? [...$('options').querySelectorAll('input,textarea'),$('submit-packet')] : [...$('options').children];
+    for (const el of controls) el.disabled = true;
     try {
-      const result = await request('answer',{turn:current.turn,choice});
+      const result = await request('answer',block?{turn:current.turn,...choice}:{turn:current.turn,choice});
       waitingForNext = true;
-      message('feedback',(result.correct ? 'Correct! +1 point. ' : 'Answer: ' + result.answer + '. ') + result.rule);
-      $('next').textContent = result.score === 50 ? 'Finish' : 'Next card';
+      $('submit-packet').hidden = true;
+      if(block){
+        try { sessionStorage.removeItem('tct-packet-work-' + room); } catch {}
+        message('feedback',result.review?'Written work sent to Ms. Young. +1 step.':result.correct?'Correct! +1 step.':'That question will come back for another try.');
+      }else{
+        message('feedback',(result.correct ? 'Correct! +1 point. ' : 'Answer: ' + result.answer + '. ') + result.rule);
+      }
+      $('next').textContent = result.score === raceGoal() ? 'Finish' : 'Next card';
       $('next').hidden = false;
       $('next').focus();
     } catch (error) {
       message('game-error',error.message);
       if (error.status === 409) current = null;
-      for (const button of $('options').children) button.disabled = false;
+      for (const el of controls) el.disabled = false;
     } finally { busy = false; poll(); }
   }
 
@@ -145,7 +217,7 @@
     $('join-button').disabled = true;
     message('join-error','');
     try {
-      await request('join',{name:$('name').value});
+      await request('join',{name:$('name').value,character:$('character').value,outfit:$('outfit').value});
       try { sessionStorage.setItem('tct-race-' + room,token); } catch {}
       await poll();
     } catch (error) {
@@ -153,6 +225,20 @@
       $('room-field').hidden = false;
       message('join-error',error.message);
     } finally { $('join-button').disabled = false; }
+  });
+  function packetAnswer(){
+    const card = window.DeliberatePacket.questions[current.number-1];
+    return window.EOCPacket.read($('options').querySelector('article'),card);
+  }
+  $('options').addEventListener('input',() => {
+    if(!block || !current || waitingForNext) return;
+    try { sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn:current.turn,response:packetAnswer()})); } catch {}
+  });
+  $('submit-packet').addEventListener('click',() => {
+    if(!current || busy || waitingForNext)return;
+    const response = packetAnswer();
+    if(!window.EOCPacket.complete(response)){message('game-error','Enter your answer or work first.');return;}
+    submit(response);
   });
   $('reveal').addEventListener('click',() => { $('reveal').hidden=true; $('options').hidden=false; $('options').children[0]?.focus(); });
   $('next').addEventListener('click',() => {
@@ -164,13 +250,13 @@
     poll();
   });
   document.addEventListener('keydown',event => {
-    if ($('options').hidden || busy || waitingForNext || !/^[1-4]$/.test(event.key)) return;
+    if (block || $('options').hidden || busy || waitingForNext || !/^[1-4]$/.test(event.key)) return;
     event.preventDefault();
     $('options').children[Number(event.key)-1]?.click();
   });
   (async () => {
     if (!roomPattern.test(room)) {
-      try { room = (await request('current_room')).code || ''; } catch {}
+      try { room = (await request('current_room',{block})).code || ''; } catch {}
     }
     if (roomPattern.test(room)) {
       setRoom(room);

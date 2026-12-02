@@ -4,6 +4,9 @@ window.initTomcatRace = ({headers, signedIn}) => {
   const $ = id => document.getElementById(id);
   const panel = $('tct-race');
   const roomSelect = $('race-room-select');
+  const classSelect = $('race-block-select');
+  const currentBlock = () => Number(classSelect.value);
+  const raceGoal = () => currentBlock() ? 25 : 50;
   const table = $('race-score-rows');
   let room = '', player = '', isLoading = false, raceVersion = 0, lastScores = '', lastAnswers = '';
 
@@ -22,6 +25,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
   function raceLink() {
     const link = new URL('tct-formula-game.html',location.href);
     if (room) link.searchParams.set('room',room);
+    if (currentBlock()) link.searchParams.set('block',currentBlock());
     $('race-student-link').href = link;
   }
 
@@ -55,7 +59,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
     showStatus(winner ? names.get(winner.id) + ' won the race.' :
       roomData.started_at ? players.length + ' students · Race in progress' : players.length + ' students · Waiting to start');
     const scored = [...players].sort((a,b) => (b.id===roomData.winner_id)-(a.id===roomData.winner_id)||b.score-a.score);
-    const standings = JSON.stringify(scored);
+    const standings = JSON.stringify([roomData.winner_id,roomData.started_at,scored]);
     if (lastScores !== standings) {
       lastScores = standings;
       table.replaceChildren(...scored.map(entry => {
@@ -73,7 +77,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
           refresh();
         });
         control.append(button);
-        row.append(cell(names.get(entry.id)),cell(entry.score + ' / 50'),cell(entry.id===roomData.winner_id?'Winner':entry.score===50?'Finished':'Racing'),control);
+        row.append(cell(names.get(entry.id)),cell(entry.score + ' / ' + raceGoal()),cell(entry.id===roomData.winner_id?'Winner':entry.score===raceGoal()?'Finished':roomData.started_at?'Racing':'Ready'),control);
         return row;
       }));
     }
@@ -83,7 +87,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
         lastAnswers = mark;
         const rows = attempts.map(attempt => {
           const row = document.createElement('tr');
-          row.append(cell(String(attempt.turn + 1)),cell(attempt.prompt),cell(attempt.choice),cell(attempt.correct ? 'Correct' : 'Missed'));
+          row.append(cell(String(attempt.turn + 1)),cell(attempt.prompt),cell(attempt.choice+(attempt.work?' · Work: '+attempt.work:'')),cell(attempt.review?'Written · Review':attempt.correct?'Correct':'Missed'));
           return row;
         });
         if (!rows.length) {
@@ -116,7 +120,8 @@ window.initTomcatRace = ({headers, signedIn}) => {
     if (!signedIn() || !panel.open) return;
     const version = raceVersion;
     try {
-      const {rooms} = await request('rooms');
+      const result = await request('rooms');
+      const rooms = result.rooms.filter(entry=>Number(entry.block)===currentBlock());
       if (version !== raceVersion || !panel.open || !signedIn()) return;
       roomSelect.replaceChildren(...rooms.map(entry => {
         const option = document.createElement('option');
@@ -126,16 +131,17 @@ window.initTomcatRace = ({headers, signedIn}) => {
       }));
       roomSelect.value = preferred || room || rooms[0]?.code || '';
       if (roomSelect.value) selectRoom(roomSelect.value);
-      else showStatus('Create a race to open the student lobby.');
+      else {selectRoom(''); showStatus('Create a race to open the student lobby.');}
     } catch (error) { showStatus(error.message); }
   }
 
   panel.addEventListener('toggle',() => { if (panel.open) loadRooms(); });
   roomSelect.addEventListener('change',() => selectRoom(roomSelect.value));
+  classSelect.addEventListener('change',() => {selectRoom('');table.replaceChildren();loadRooms();});
   $('race-create').addEventListener('click',async () => {
     const button = $('race-create');
     button.disabled = true;
-    try { const result = await request('create'); await loadRooms(result.room.code); }
+    try { const result = await request('create',{block:currentBlock()}); await loadRooms(result.room.code); }
     catch (error) { showStatus(error.message); }
     finally { button.disabled = false; }
   });

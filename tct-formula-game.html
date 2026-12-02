@@ -34,32 +34,54 @@ label{display:block;font-weight:700;margin:9px 0 4px}
 #game-error,#join-error{color:#842447}
 [hidden]{display:none!important}
 @media(max-width:630px){#options{grid-template-columns:1fr}.lane{grid-template-columns:85px 1fr 48px}}
+.avatar-picker{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:8px 0}
+select{font:inherit;min-height:45px;padding:8px;border-radius:8px;border:1px solid #9485b0;background:white}
+.avatar{display:inline-grid;justify-items:center;width:33px;line-height:1;vertical-align:middle}
+.avatar-face{font-size:23px}.avatar-shirt{height:11px;width:21px;border-radius:4px 4px 3px 3px;background:var(--shirt,#633ca3);border:1px solid #30283f}
+.outfit-purple{background:linear-gradient(90deg,#fff 0 12%,var(--shirt) 12% 88%,#fff 88%)}.outfit-pink{border-radius:7px 7px 3px 3px}.outfit-teal{background:linear-gradient(90deg,var(--shirt) 46%,#fff 46% 54%,var(--shirt) 54%)}.outfit-green{border-bottom:3px solid #174c23}.outfit-gold{background:linear-gradient(var(--shirt) 50%,#fff2c0 50%)}.outfit-blue{background:linear-gradient(135deg,var(--shirt) 43%,#fff 43% 57%,var(--shirt) 57%)}
+.marker.avatar{background:none;height:34px;top:-5px}.marker.avatar .avatar-face{font-size:20px}
+#options.packet-mode{display:block}#options.packet-mode label{padding:3px 0}
+#options.packet-mode input[type=radio],#options.packet-mode input[type=checkbox]{min-height:auto;margin-right:7px;accent-color:var(--purple)}
+.packet-question textarea{display:block;width:100%;font:inherit;padding:7px;margin:4px 0 10px}
+.packet-question h3{font-size:1.28rem;margin:6px 0}
+.packet-question table{border-collapse:collapse;margin:8px 0}.packet-question td,.packet-question th{border:1px solid #a99dbb;padding:4px 9px;text-align:center}
+.packet-graph{display:block;width:min(100%,470px);height:auto;margin:8px 0}
+#packet-charts{border:1px solid var(--line);border-radius:8px;background:var(--faint);padding:8px 13px;margin-bottom:13px}
+#packet-charts h3{margin-bottom:2px}
 </style>
-<script defer src="./tct-formula-race.js"></script>
+<script defer src="./eoc-packet.js?v=2"></script>
+<script defer src="./deliberate-packet.js"></script>
+<script defer src="./tct-formula-race.js?v=2"></script>
 </head>
 <body>
-<header><div class="wrap"><p>TCT · Algebra I</p><h1>Tomcat Formula Race</h1></div></header>
+<header><div class="wrap"><p>TCT · Algebra I</p><h1 id="race-title">Tomcat Formula Race</h1></div></header>
 <main class="wrap">
 <section id="join" class="card">
 <h2>Join the race</h2>
-<p>Enter your first name. Each correct answer moves you one spot. First to 50 wins.</p>
+<p id="instructions">Choose a character and outfit, then enter your first name.</p>
 <form id="join-form">
 <div id="room-field"><label for="room">Race code</label><input id="room" maxlength="8" required spellcheck="false" autocapitalize="characters"></div>
 <label for="name">First name</label><input id="name" maxlength="40" required autocomplete="off" spellcheck="false">
-<br><button id="join-button">Join race</button>
+<div class="avatar-picker">
+<div><label for="character">Character</label><select id="character"><option value="adventurer">Adventurer</option><option value="astronaut">Astronaut</option><option value="wizard">Wizard</option><option value="ninja">Ninja</option><option value="robot">Robot</option><option value="artist">Artist</option></select></div>
+<div><label for="outfit">Outfit</label><select id="outfit"><option value="purple">Purple jersey</option><option value="pink">Pink hoodie</option><option value="teal">Teal jacket</option><option value="green">Green tracksuit</option><option value="gold">Gold uniform</option><option value="blue">Blue warm-up</option></select></div>
+<div id="character-preview" aria-label="Character preview"></div></div>
+<button id="join-button">Join race</button>
 <p id="join-error" role="alert" hidden></p>
 </form>
 </section>
 <div id="race" hidden>
 <section class="card">
-<h2>Race to 50 🏁</h2>
+<h2 id="finish-heading">Race to 50 🏁</h2>
 <p id="race-message" role="status"></p><p id="winner" role="status" hidden></p>
 <ul id="track" aria-label="Class race standings"></ul>
 </section>
 <section id="play" class="card" hidden>
+<details id="packet-charts" hidden><summary>Open the packet anchor charts</summary><div id="chart-list"></div></details>
 <p id="standard"></p><p id="question" tabindex="-1"></p>
 <button id="reveal">Show choices</button>
 <div id="options" hidden></div>
+<button id="submit-packet" type="button" hidden>Check answer</button>
 <p id="feedback" role="status" hidden></p>
 <button id="next" hidden>Next card</button>
 <p id="game-error" role="alert" hidden></p>
