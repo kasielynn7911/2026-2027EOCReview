@@ -6,7 +6,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
   const roomSelect = $('race-room-select');
   const classSelect = $('race-block-select');
   const currentBlock = () => Number(classSelect.value);
-  const raceGoal = () => currentBlock() ? 25 : 50;
+
   const table = $('race-score-rows');
   let room = '', player = '', isLoading = false, raceVersion = 0, lastScores = '', lastAnswers = '';
 
@@ -47,7 +47,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
     return node;
   }
 
-  function render(roomData, players, attempts) {
+  function render(roomData, players, attempts, timing) {
     const counts = new Map(), names = new Map();
     for (const entry of players) {
       const name = entry.first_name.toLowerCase(), n = (counts.get(name) || 0) + 1;
@@ -55,14 +55,21 @@ window.initTomcatRace = ({headers, signedIn}) => {
       names.set(entry.id,entry.first_name + (n > 1 ? ' (' + n + ')' : ''));
     }
     $('race-start').disabled = Boolean(roomData.started_at);
-    const winner = players.find(p => p.id === roomData.winner_id);
-    showStatus(winner ? names.get(winner.id) + ' won the race.' :
-      roomData.started_at ? players.length + ' students · Race in progress' : players.length + ' students · Waiting to start');
-    const scored = [...players].sort((a,b) => (b.id===roomData.winner_id)-(a.id===roomData.winner_id)||b.score-a.score);
-    const standings = JSON.stringify([roomData.winner_id,roomData.started_at,scored]);
+    const target = roomData.timed ? 30 : currentBlock() ? 25 : 50;
+    const winnerId = timing?.winnerId ?? roomData.winner_id;
+    const winner = players.find(p => p.id === winnerId);
+    const status=winner ? names.get(winner.id) + ' won.' + (roomData.timed
+       ? timing.prize ? ' Prize choice: '+timing.prize+'.' : ' Prize requires zero pauses.' : '')
+      : timing?.phase==='finished' ? 'Race finished.' : roomData.started_at
+      ? players.length+' students · '+(timing?'Round '+Math.min(timing.round+1,30)+' of 30':'Race in progress')
+      : players.length+' students · Waiting to start';
+    showStatus(status);
+    const scored = [...players].sort((a,b)=>(b.id===winnerId)-(a.id===winnerId)||b.score-a.score
+      ||(roomData.timed?a.response_ms-b.response_ms||a.id.localeCompare(b.id):0));
+    const standings = JSON.stringify([winnerId,roomData.started_at,timing?.phase,scored]);
     if (lastScores !== standings) {
       lastScores = standings;
-      table.replaceChildren(...scored.map(entry => {
+      table.replaceChildren(...scored.map((entry,index) => {
         const row = document.createElement('tr'), control = cell('');
         const button = document.createElement('button');
         button.type = 'button';
@@ -72,12 +79,14 @@ window.initTomcatRace = ({headers, signedIn}) => {
           raceVersion++;
           lastAnswers = '';
           $('race-answer-rows').replaceChildren();
-          $('race-answer-name').textContent = names.get(entry.id) + ' · Live answers';
+          $('race-answer-name').textContent = names.get(entry.id) + ' · Saved and live answers';
           $('race-player-answers').hidden = false;
           refresh();
         });
         control.append(button);
-        row.append(cell(names.get(entry.id)),cell(entry.score + ' / ' + raceGoal()),cell(entry.id===roomData.winner_id?'Winner':entry.score===raceGoal()?'Finished':roomData.started_at?'Racing':'Ready'),control);
+        const place = ['1st','2nd','3rd'][index] || String(index+1);
+        const status = entry.id===winnerId?'Winner':entry.score===target||timing?.phase==='finished'?'Finished':roomData.started_at?'Racing':'Ready';
+        row.append(cell(place),cell(names.get(entry.id)),cell(entry.score+' / '+target),cell(roomData.timed?entry.pauses:'—'),cell(status),control);
         return row;
       }));
     }
@@ -87,7 +96,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
         lastAnswers = mark;
         const rows = attempts.map(attempt => {
           const row = document.createElement('tr');
-          row.append(cell(String(attempt.turn + 1)),cell(attempt.prompt),cell(attempt.choice+(attempt.work?' · Work: '+attempt.work:'')),cell(attempt.review?'Written · Review':attempt.correct?'Correct':'Missed'));
+          row.append(cell(String(attempt.turn + 1)),cell(attempt.prompt),cell(attempt.choice+(attempt.work?' · Work: '+attempt.work:'')),cell(attempt.draft?'Draft · not locked in':(attempt.correct?'Correct':'Missed')+(attempt.review?' · Review work':'')));
           return row;
         });
         if (!rows.length) {
@@ -107,7 +116,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
     isLoading = true;
     try {
       const result = await request('teacher_state',{player});
-      if (version === raceVersion) render(result.room,result.players,result.attempts);
+      if (version === raceVersion) render(result.room,result.players,result.attempts,result.timing);
     } catch (error) {
       if (version === raceVersion) showStatus(error.message);
     } finally {
@@ -120,13 +129,13 @@ window.initTomcatRace = ({headers, signedIn}) => {
     if (!signedIn() || !panel.open) return;
     const version = raceVersion;
     try {
-      const result = await request('rooms');
+      const result = await request('rooms',{block:currentBlock()});
       const rooms = result.rooms.filter(entry=>Number(entry.block)===currentBlock());
       if (version !== raceVersion || !panel.open || !signedIn()) return;
       roomSelect.replaceChildren(...rooms.map(entry => {
         const option = document.createElement('option');
         option.value = entry.code;
-        option.textContent = entry.code + ' · ' + new Date(entry.created_at).toLocaleString();
+        option.textContent = (entry.timed ? 'Timed · ' : '') + entry.code + ' · ' + new Date(entry.created_at).toLocaleString();
         return option;
       }));
       roomSelect.value = preferred || room || rooms[0]?.code || '';

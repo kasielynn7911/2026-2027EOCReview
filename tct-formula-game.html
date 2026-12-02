@@ -48,10 +48,21 @@ select{font:inherit;min-height:45px;padding:8px;border-radius:8px;border:1px sol
 .packet-graph{display:block;width:min(100%,470px);height:auto;margin:8px 0}
 #packet-charts{border:1px solid var(--line);border-radius:8px;background:var(--faint);padding:8px 13px;margin-bottom:13px}
 #packet-charts h3{margin-bottom:2px}
+.race-round{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#2b1949;color:white;border-radius:10px;padding:9px 13px;font-weight:700}
+#countdown{font-variant-numeric:tabular-nums;font-size:1.55rem}.race-round .urgent{color:#ffe078}
+#podium{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:0;margin:8px 0}
+#podium li{padding:6px 10px;background:#efe9fa;border:1px solid #dacbed;border-radius:8px;line-height:1.25}
+#podium li:first-child{background:#fff1c1;border-color:#e4c264}#podium li strong{display:block}#podium li span{font-size:.91rem}
+#round-winner{padding:10px 12px;border-radius:9px;background:#ffedbe;font-weight:750;margin:6px 0}
+.path{height:32px;background:#463d54;border-right:12px solid transparent;border-image:repeating-conic-gradient(#fff 0 25%,#231e31 0 50%) 8}
+.path:after{content:"";position:absolute;top:50%;left:0;width:100%;border-top:2px dashed #f2e3ff80;pointer-events:none}
+.path .progress{background:#7d519e}.path .marker{z-index:1}
+#fireworks{position:fixed;z-index:20;inset:0;width:100vw;height:100vh;pointer-events:none}
 </style>
 <script defer src="./eoc-packet.js?v=2"></script>
 <script defer src="./deliberate-packet.js"></script>
-<script defer src="./tct-formula-race.js?v=2"></script>
+<script defer src="./timed-packet.js"></script>
+<script defer src="./tct-formula-race.js?v=3"></script>
 </head>
 <body>
 <header><div class="wrap"><p>TCT · Algebra I</p><h1 id="race-title">Tomcat Formula Race</h1></div></header>
@@ -73,6 +84,11 @@ select{font:inherit;min-height:45px;padding:8px;border-radius:8px;border:1px sol
 <div id="race" hidden>
 <section class="card">
 <h2 id="finish-heading">Race to 50 🏁</h2>
+<div id="timed-race" hidden>
+  <div class="race-round"><span id="round-counter">Waiting to start</span><strong id="countdown" aria-label="Time remaining">1:30</strong></div>
+  <ol id="podium" aria-label="Top three racers"></ol>
+  <p id="round-winner" role="status" hidden></p>
+</div>
 <p id="race-message" role="status"></p><p id="winner" role="status" hidden></p>
 <ul id="track" aria-label="Class race standings"></ul>
 </section>
@@ -88,5 +104,6 @@ select{font:inherit;min-height:45px;padding:8px;border-radius:8px;border:1px sol
 </section>
 </div>
 </main>
+<canvas id="fireworks" aria-hidden="true" hidden></canvas>
 </body>
 </html>

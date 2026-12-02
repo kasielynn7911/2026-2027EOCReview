@@ -10,7 +10,8 @@
   let block = [1,3,4].includes(requestedBlock) ? requestedBlock : 0;
   const faces = {adventurer:'🧑',astronaut:'🧑‍🚀',wizard:'🧙',ninja:'🥷',robot:'🤖',artist:'🧑‍🎨'};
   const shirts = {purple:'#633ca3',pink:'#f0509b',teal:'#13a9a4',green:'#4a9e50',gold:'#f4be3c',blue:'#3386c8'};
-  const raceGoal = () => block ? 25 : 50;
+  let timedMode = Boolean(block);
+  const raceGoal = () => timedMode ? 30 : block ? 25 : 50;
 
   function avatar(character, outfit, marker = false) {
     const node = document.createElement('span');
@@ -38,9 +39,10 @@
     $('race-title').textContent = title;
     $('finish-heading').textContent = 'Race to ' + raceGoal() + ' 🏁';
     $('instructions').textContent = block
-      ? 'Enter your first name and choose your racer. Correct answers and completed written responses move you toward the finish.'
+      ? timedMode ? 'Choose your racer. You have 1:30 for each question. Correct answers move you toward the finish.' : 'Enter your first name and choose your racer. Correct answers and completed written responses move you toward the finish.'
       : 'Enter your first name and choose your racer. Each correct answer moves you one spot. First to 50 wins.';
     $('packet-charts').hidden = !block;
+    $('timed-race').hidden = !timedMode;
     if (block && !$('chart-list').children.length) {
       for (const [name,standard,rules] of Object.values(window.DeliberatePacket.sections)) {
         const header = document.createElement('h3'), list = document.createElement('ul');
@@ -55,10 +57,19 @@
   configureRace();
   let token = '', me = null, current = null, waitingForNext = false, busy = false, polling = false;
   let latestTrack = '', winnerId = '';
+  let timing = null, localDeadline = 0, firedRound = -1, pausedCount = 0, away = false;
+  let lockedTurn = -1, draftTimer, pendingDraft = null;
+  const packetDeck = () => timedMode ? window.TimedPacket.questions : window.DeliberatePacket.questions;
+  const pauseStorageKey = () => 'tct-race-pauses-' + room;
+
+  function restorePauses(){
+    try { pausedCount = Number(sessionStorage.getItem(pauseStorageKey())) || 0; } catch {}
+  }
+
 
   async function request(action, extra = {}) {
     const response = await fetch(endpoint, {method:'POST', cache:'no-store', signal:AbortSignal.timeout(9000),
-      headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, room, playerToken:token, ...extra})});
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, room, playerToken:token, pauses:timedMode?pausedCount:undefined, ...extra})});
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error || 'Connection failed.'), {status:response.status});
     return data;
@@ -100,7 +111,14 @@
       counts.set(player.first_name.toLowerCase(), n);
       labels.set(player.id, player.first_name + (n > 1 ? ' (' + n + ')' : ''));
     }
-    const rank = [...ordered].sort((a,b) => (b.id === winner) - (a.id === winner) || b.score - a.score);
+    const rank = [...ordered].sort((a,b) => (b.id === winner) - (a.id === winner) || b.score - a.score
+      || (timedMode ? a.response_ms-b.response_ms||a.id.localeCompare(b.id) : 0));
+    if(timedMode)$('podium').replaceChildren(...['1st','2nd','3rd'].map((place,i)=>{
+      const li=document.createElement('li'),label=document.createElement('strong'),name=document.createElement('span');
+      label.textContent=place+' place';
+      name.textContent=rank[i]?labels.get(rank[i].id)+' · '+rank[i].score:'—';
+      li.append(label,name);return li;
+    }));
     $('track').replaceChildren(...rank.map(player => {
       const lane = document.createElement('li');
       lane.className = 'lane' + (id === player.id ? ' me' : '');
@@ -113,7 +131,7 @@
       progress.className = 'progress';
       progress.style.width = player.score / raceGoal() * 100 + '%';
       const marker = avatar(player.character,player.outfit,true);
-      marker.style.left = Math.max(4,Math.min(95,player.score / raceGoal() * 100)) + '%';
+      marker.style.left = player.id===winner?'100%':Math.max(4,Math.min(95,player.score / raceGoal() * 100)) + '%';
       path.append(progress, marker);
       const total = document.createElement('span');
       total.className = 'score';
@@ -122,7 +140,7 @@
       return lane;
     }));
     const winningPlayer = ordered.find(player => player.id === winner);
-    message('winner', winningPlayer ? labels.get(winner) + ' reached the finish line first!' : '');
+    message('winner', winningPlayer ? labels.get(winner) + ' wins!' + (timedMode ? timing.prize ? ' Prize choice: '+timing.prize+'.' : ' Prize requires zero pauses.' : '') : '');
   }
 
   function showQuestion(question) {
@@ -133,8 +151,8 @@
     $('submit-packet').disabled = false;
     $('options').classList.toggle('packet-mode',Boolean(block));
     if (block) {
-      const index = question.number - 1, card = window.DeliberatePacket.questions[index];
-      $('standard').textContent = 'Question ' + question.number + ' of 25';
+      const index = question.number - 1, card = packetDeck()[index];
+      $('standard').textContent = 'Question ' + question.number + ' of ' + raceGoal();
       $('question').textContent = '';
       $('options').innerHTML = window.EOCPacket.render(card,index,{});
       try {
@@ -143,7 +161,7 @@
       } catch {}
       $('options').hidden = false;
       $('reveal').hidden = true;
-      $('submit-packet').textContent = card.options || card.grid || card.inputs ? 'Check answer' : 'Submit written work';
+      $('submit-packet').textContent = timedMode ? 'Lock in answer' : card.options || card.grid || card.inputs ? 'Check answer' : 'Submit written work';
       return;
     }
     $('standard').textContent = question.standard + ' · Card ' + question.number + ' of 50';
@@ -160,16 +178,114 @@
     $('question').focus({preventScroll:true});
   }
 
+  function launchFireworks() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas=$('fireworks'),ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    canvas.hidden=false;
+    canvas.width=window.innerWidth;
+    canvas.height=window.innerHeight;
+    const palette=['#ffda59','#d76dff','#34dfcf','#ff698f','#529eff','#ff974f'];
+    const particles=[];
+    for(let burst=0;burst<7;burst++){
+      const x=canvas.width*(.12+.76*Math.random()),y=canvas.height*(.14+.46*Math.random());
+      for(let i=0;i<38;i++){
+        const angle=Math.random()*Math.PI*2,speed=2+Math.random()*7;
+        particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,color:palette[i%palette.length],delay:burst*7});
+      }
+    }
+    let frame=0;
+    function draw(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.globalAlpha=Math.min(1,(115-frame)/35);
+      for(const p of particles){
+        if(frame<p.delay)continue;
+        p.x+=p.vx;p.y+=p.vy;p.vy+=.095;
+        ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,4,4);
+      }
+      if(++frame<115)requestAnimationFrame(draw);
+      else canvas.hidden=true;
+    }
+    requestAnimationFrame(draw);
+  }
+
+  function updateCountdown(){
+    if(!timing)return;
+    const seconds=timing.phase==='lobby'?90:timing.phase==='answer'?Math.max(0,Math.ceil((localDeadline-Date.now())/1000)):0;
+    $('countdown').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    $('countdown').classList.toggle('urgent',seconds<=10);
+    if(timing.phase==='answer'&&seconds===0)$('submit-packet').disabled=true;
+  }
+
+  function drawTimed(state){
+    timing=state.timing;
+    localDeadline=Date.now()+Math.max(0,(timing.deadline??timing.now)-timing.now);
+    pausedCount=Math.max(pausedCount,me.pauses);
+    winnerId=timing.winnerId;
+    const phase=timing.phase,visibleRound=Math.min(timing.round+1,30);
+    $('round-counter').textContent=phase==='finished'?'Finish line':phase==='lobby'?'Waiting to start':'Round '+visibleRound+' of 30';
+    const winnerRound=timing.resultRound;
+    if(Number.isInteger(winnerRound)&&winnerRound>=0&&winnerRound!==firedRound){
+      firedRound=winnerRound;
+      if(timing.firstCorrect){
+        message('round-winner','Round '+(winnerRound+1)+' · First correct: '+timing.firstCorrect+'!');
+        launchFireworks();
+      }else message('round-winner','Round '+(winnerRound+1)+' · No correct answers.');
+    }
+    showTrack(state.players,me.id,winnerId);
+    updateCountdown();
+    message('race-message',phase==='lobby'?'Waiting for Ms. Young to start.':
+      phase==='finished'?'Race complete. Check the final standings.':
+      phase==='reveal'?'Time is up! Get ready for the next round.':
+      'Pauses: '+pausedCount+(state.question?' · Lock in before time runs out.':' · Answer locked in.'));
+    if(busy)return;
+    if(phase==='answer'&&state.question&&state.question.turn!==lockedTurn){
+      $('play').hidden=false;
+      showQuestion(state.question);
+    }else $('play').hidden=true;
+  }
+
+  function flushDraft(keepalive=false){
+    if(!pendingDraft||!token)return;
+    const draft=pendingDraft;
+    pendingDraft=null;
+    clearTimeout(draftTimer);
+    if(keepalive){
+      fetch(endpoint,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'draft',room,playerToken:token,pauses:pausedCount,...draft})}).catch(()=>{});
+    }else request('draft',draft).catch(()=>{});
+  }
+  function markAway(){
+    if(!timedMode||!me||timing?.phase!=='answer'||away)return;
+    away=true;
+    pausedCount++;
+    flushDraft(true);
+    try { sessionStorage.setItem(pauseStorageKey(),String(pausedCount)); } catch {}
+    fetch(endpoint,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'pause',room,playerToken:token,pauses:pausedCount})}).catch(()=>{});
+  }
+  function markBack(){
+    if(document.hidden)return;
+    away=false;
+    poll();
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?markAway():markBack());
+  window.addEventListener('blur',markAway);
+  window.addEventListener('pagehide',()=>{markAway();flushDraft(true);});
+  window.addEventListener('focus',markBack);
+  setInterval(updateCountdown,150);
+
   async function poll() {
     if (!token || polling) return;
     polling = true;
     try {
       const state = await request('state');
       me = state.me;
-      if(block !== state.room.block){block = state.room.block;configureRace();}
+      if(block !== state.room.block||timedMode!==Boolean(state.room.timed)){block=state.room.block;timedMode=Boolean(state.room.timed);configureRace();}
       winnerId = state.room.winner_id;
       $('join').hidden = true;
       $('race').hidden = false;
+      if(timedMode){drawTimed(state);return;}
       showTrack(state.players, me.id, winnerId);
       message('race-message', !state.room.started_at ? 'Waiting for Ms. Young to start the race.' :
         me.score === raceGoal() ? 'You finished all ' + raceGoal() + ' questions!' : 'Keep going. Missed questions come back.');
@@ -190,6 +306,12 @@
     for (const el of controls) el.disabled = true;
     try {
       const result = await request('answer',block?{turn:current.turn,...choice}:{turn:current.turn,choice});
+      if(timedMode){
+        lockedTurn=current.turn;
+        $('play').hidden=true;
+        message('race-message','Answer locked in. Pauses: '+pausedCount);
+        return;
+      }
       waitingForNext = true;
       $('submit-packet').hidden = true;
       if(block){
@@ -214,6 +336,7 @@
     if (!roomPattern.test(code)) { message('join-error','Enter the eight-character race code.'); return; }
     setRoom(code);
     token = readToken() || newToken();
+    restorePauses();
     $('join-button').disabled = true;
     message('join-error','');
     try {
@@ -227,17 +350,26 @@
     } finally { $('join-button').disabled = false; }
   });
   function packetAnswer(){
-    const card = window.DeliberatePacket.questions[current.number-1];
+    const card = packetDeck()[current.number-1];
     return window.EOCPacket.read($('options').querySelector('article'),card);
   }
   $('options').addEventListener('input',() => {
     if(!block || !current || waitingForNext) return;
-    try { sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn:current.turn,response:packetAnswer()})); } catch {}
+    const turn=current.turn,response=packetAnswer();
+    try { sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn,response})); } catch {}
+    if(timedMode){
+      clearTimeout(draftTimer);
+      pendingDraft={turn,...response};
+      draftTimer=setTimeout(flushDraft,450);
+    }
   });
   $('submit-packet').addEventListener('click',() => {
     if(!current || busy || waitingForNext)return;
     const response = packetAnswer();
-    if(!window.EOCPacket.complete(response)){message('game-error','Enter your answer or work first.');return;}
+    if(!window.EOCPacket.complete(response)){message('game-error','Enter your answer first.');return;}
+    if(timedMode && window.TimedPacket.workRequired.includes(current.number-1) && !response.work){
+      message('game-error','Enter your reasoning or graphing work before locking in.');return;
+    }
     submit(response);
   });
   $('reveal').addEventListener('click',() => { $('reveal').hidden=true; $('options').hidden=false; $('options').children[0]?.focus(); });
@@ -261,6 +393,7 @@
     if (roomPattern.test(room)) {
       setRoom(room);
       token = readToken();
+      restorePauses();
       if (token) await poll();
     }
   })();
