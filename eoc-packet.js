@@ -50,15 +50,15 @@ window.EOCPacket = (() => {
     {prompt:'Determine whether a relation is a function and justify.', visual:'<p>Relation: {(1, 3), (2, 5), (2, 8), (4, 9)}</p>'},
     {prompt:'Write and analyze a phone bill function.', visual:'<p>A phone plan costs $30 per month plus $5 for each gigabyte used. Use x for gigabytes. Find and interpret the total cost for 12 gigabytes.</p>'},
   ];
-  function render(q, index) {
-    const section=sections[index];
-    const chart=section?'<section class="packet-chart"><h2>Part '+(Object.keys(sections).indexOf(String(index))+1)+': '+section[0]
+  function render(q, index, packetSections=sections) {
+    const section=packetSections[index];
+    const chart=section?'<section class="packet-chart"><h2>Part '+(Object.keys(packetSections).indexOf(String(index))+1)+': '+section[0]
       +'</h2><strong>Anchor chart · '+section[1]+'</strong><ul>'+section[2].map(s=>'<li>'+s+'</li>').join('')+'</ul></section>':'';
     let controls='';
     if(q.options)controls=q.options.map((v,i)=>'<label><input type="'+(q.multi?'checkbox':'radio')+'" name="packet-'+index+'" value="'+i+'"> '+String.fromCharCode(65+i)+'. '+v+'</label>').join('');
     if(q.inputs)controls=table(['x','f(x)'],q.inputs.map((v,i)=>[v,'<input type="text" inputmode="text" maxlength="24" aria-label="f of '+v+'" name="packet-'+index+'" data-entry="'+i+'">']));
     if(q.grid)controls='<label>Answer <input type="text" maxlength="24" name="packet-'+index+'"></label>';
-    return chart+'<article class="packet-question" data-question="'+index+'"><h3>'+(index+1)+'. '+q.prompt+'</h3>'
+    return chart+'<article class="packet-question" data-question="'+index+'">'+(q.stage?'<p class="practice-stage">'+q.stage+'</p>':'')+'<h3>'+(index+1)+'. '+q.prompt+'</h3>'
       +(q.visual||'')+controls+'<label>Show all work<textarea rows="4" maxlength="550" name="packet-work-'+index+'"></textarea></label></article>';
   }
   function read(card,q) {

@@ -9,7 +9,7 @@ const readQueue=()=>{try{const q=JSON.parse(localStorage.getItem(queueKey)||'[]'
 const saveQueue=q=>localStorage.setItem(queueKey,JSON.stringify(q));
 const show=msg=>{const el=document.querySelector('#sync-status');if(el)el.textContent=msg};
 function start({day,block}){
- if(![1,2,3,4,5,6].includes(Number(day))||![1,3,4,5].includes(Number(block)))return false;
+ if(![1,2,3,4,5,6,7].includes(Number(day))||![1,3,4,5].includes(Number(block)))return false;
  const identityKey='tomcat-first-name-'+day+'-'+block;
  let identity;
  try{identity=JSON.parse(sessionStorage.getItem(identityKey)||'null')}catch{}
@@ -38,10 +38,10 @@ function start({day,block}){
  const {code}=identity;
  activeCode=code;flush().catch(()=>{});return true;
 }
-async function sessionRequest(action,{day,block,leaves}){
+async function sessionRequest(action,{day,block,leaves,draft}){
  if(!activeCode)throw Error('Check in first');
  const payload={action,studentCode:activeCode,day:Number(day),block:Number(block)};
- if(action==='pause')payload.leaves=Number(leaves)||0;
+ if(action==='pause'){payload.leaves=Number(leaves)||0;payload.draft=draft;}
  if(action==='session_start')payload.firstName=activeFirstName;
  const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',keepalive:action==='pause',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
  if(!r.ok)throw Error('Session connection unavailable ('+r.status+')');
@@ -52,17 +52,17 @@ async function sessionRequest(action,{day,block,leaves}){
 function sessionStart(v){return sessionRequest('session_start',v)}
 function sessionPause(v){return sessionRequest('pause',v)}
 function sessionStatus(v){return sessionRequest('session_status',v)}
-async function activity({day,block,answered,question}){
+async function activity({day,block,answered,question,draft}){
  if(!activeCode)return;
  const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',
    signal:AbortSignal.timeout(6000),headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({action:'activity',studentCode:activeCode,day,block,answered,question})});
+   body:JSON.stringify({action:'activity',studentCode:activeCode,day,block,answered,question,draft})});
  if(!r.ok)throw Error('Progress could not be sent');
 }
 function code(){return activeCode}
 function firstName(){return activeFirstName}
 async function send(item){
- const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({...item,action:Number(item.day)===6?'submit_packet':'submit'})});
+ const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({...item,action:Number(item.day)>=6?'submit_packet':'submit'})});
  if(!r.ok){if(r.status===409)throw Error('This code already has a submission for this day and class.');throw Error('Submission server unavailable ('+r.status+').')}
  const z=await r.json();if(!z.ok||z.submissionId!==item.submissionId)throw Error('Submission not confirmed');
 }
@@ -76,7 +76,7 @@ async function flush(){
 }
 async function submit({day,block,answers,leaves}){
  if(!activeCode)throw Error('Check in with your first name first');
- if(!Array.isArray(answers)||(Number(day)!==6&&answers.some(x=>!Number.isInteger(x))))throw Error('Complete all answers first');
+ if(!Array.isArray(answers)||(Number(day)<6&&answers.some(x=>!Number.isInteger(x))))throw Error('Complete all answers first');
  const item={submissionId:crypto.randomUUID(),studentCode:activeCode,day:Number(day),block:Number(block),answers,leaves:Number(leaves)||0};
  const q=readQueue();q.push(item);saveQueue(q);await flush();
  const confirmed=!readQueue().some(x=>x.submissionId===item.submissionId);

@@ -51,3 +51,9 @@ TCT uses `block=5` for distinct score grouping. All five days contain alternate-
 ## 20-question anchor chart packet
 
 Use `?day=6&block=1`, `?day=6&block=3`, `?day=6&block=4`, or `?day=6&block=5`. The packet has its own dashboard filter and the same first-name check-in, live activity and teacher unlock. Twelve objective items receive an automatic score. The eight written responses and all submitted work are available under Responses. The printable packet is separate from the online submission flow.
+
+## 25-question deliberate practice
+
+Use `?day=7&block=1`, `?day=7&block=3`, `?day=7&block=4`, or `?day=7&block=5`. Fifteen objective questions are scored automatically. The dashboard shows the ten written responses and all submitted work.
+
+Choose **Live answers** beside a student to open their current answers and written work. The panel checks for updates every three seconds. Earlier assignments will show draft responses after students reload to pick up the live-answer update. Submitted work is available in the usual Responses column.
