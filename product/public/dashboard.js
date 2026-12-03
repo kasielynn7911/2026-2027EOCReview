@@ -7,21 +7,30 @@ classFilter?.addEventListener('change', () => {
   }
 });
 
-const focusPanel = document.querySelector('[data-live-focus]');
-if (focusPanel) {
+for (const section of document.querySelectorAll('[data-result-section]')) {
+  const key = 'eoc-result-section:' + location.pathname + ':' + section.dataset.resultSection;
+  try { section.open = sessionStorage.getItem(key) === 'open'; } catch {}
+  section.addEventListener('toggle', () => {
+    try { sessionStorage.setItem(key, section.open ? 'open' : 'closed'); } catch {}
+  });
+}
+
+const focusPanels = [...document.querySelectorAll('[data-live-focus]')];
+if (focusPanels.length) {
   let refreshing = false;
+  const canUpdate = panel => !panel.contains(document.activeElement) && !panel.querySelector('details[open]');
   window.setInterval(async () => {
-    if (document.hidden || refreshing || focusPanel.contains(document.activeElement) ||
-        focusPanel.querySelector('details[open]')) return;
+    if (document.hidden || refreshing || !focusPanels.some(canUpdate)) return;
     refreshing = true;
     try {
       const response = await fetch(location.pathname, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
       if (!response.ok) return;
       const content = new DOMParser().parseFromString(await response.text(), 'text/html');
-      const updated = content.querySelector('[data-live-focus]');
-      if (updated && !focusPanel.contains(document.activeElement) &&
-          !focusPanel.querySelector('details[open]') && updated.innerHTML !== focusPanel.innerHTML) {
-        focusPanel.replaceChildren(...updated.childNodes);
+      for (const panel of focusPanels) {
+        const updated = content.querySelector('[data-live-focus="' + panel.dataset.liveFocus + '"]');
+        if (updated && canUpdate(panel) && updated.innerHTML !== panel.innerHTML) {
+          panel.replaceChildren(...updated.childNodes);
+        }
       }
     } catch {
       // Preserve the last activity view during a connection interruption.

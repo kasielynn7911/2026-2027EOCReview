@@ -236,25 +236,28 @@ export function resultsPage(assignment, questions, results, active, paused, canE
     <div class="toolbar"><p>${h(assignment.class_name)} · ${formats[assignment.format]}</p><div class="actions">
     <a href="/teacher/results/${assignment.id}">Refresh results</a>
     <a href="/teacher/results/${assignment.id}?export=csv">Download CSV</a></div></div>
-    ${assignment.format === 'test' ? `<section class="panel" data-live-focus>
-    <div class="toolbar"><h2>Review Focus</h2>${canEdit ? `<form method="post"><button name="action" value="${paused ? 'resume' : 'pause'}">${paused ? 'Resume class' : 'Pause class'}</button></form>` : ''}</div>
-    <p>${paused ? 'Class is paused.' : 'Class is open.'}</p>
+    ${assignment.format === 'test' ? `<details class="panel result-dropdown" data-result-section="focus">
+    <summary>Review Focus</summary>
+    <div class="toolbar" data-live-focus="controls"><p>${paused ? 'Class is paused.' : 'Class is open.'}</p>
+    ${canEdit ? `<form method="post"><button name="action" value="${paused ? 'resume' : 'pause'}">${paused ? 'Resume class' : 'Pause class'}</button></form>` : ''}</div></details>
+    <details class="panel result-dropdown" data-result-section="activity">
+    <summary>Live student activity</summary><div data-live-focus="activity">
     ${active.length ? `<div class="scroll"><table><thead><tr><th>Nickname</th><th>Answered</th><th>Departures</th><th>Current answers</th><th>Access</th></tr></thead><tbody>
     ${active.map(row => `<tr><td>${h(row.nickname)}</td><td>${row.answered}/${questions.length}</td><td>${row.departures}</td>
     <td><details><summary>View answers</summary><ol>${JSON.parse(row.responses).map((choice, i) =>
       '<li>' + h(choice === null ? 'Unanswered' : questions[i].choices[choice]) + '</li>').join('')}</ol></details></td>
     <td>${canEdit ? `<form method="post"><input type="hidden" name="receipt" value="${h(row.receipt)}"><button name="action" value="${row.paused ? 'unlock' : 'freeze'}">${row.paused ? 'Unlock' : 'Freeze'}</button></form>` : row.paused ? 'Paused' : 'Open'}</td></tr>`).join('')}
     </tbody></table></div>` : '<p>No active test sessions.</p>'}
-    </section>` : ''}
+    </div></details>` : ''}
     <div class="form-grid metrics"><div class="panel"><strong>${count}</strong> Submissions</div>
     <div class="panel"><strong>${average}</strong> Average score</div>
     <div class="panel"><strong>${rows.filter(row => row.score / row.total < .7).length}</strong> Below 70%</div>
     ${assignment.format === 'test' ? `<div class="panel"><strong>${rows.reduce((sum, row) => sum + row.departures, 0)}</strong> Screen departures</div>` : ''}</div>
-    <section class="panel"><h2>Student results</h2>
+    <details class="panel result-dropdown" data-result-section="submissions"><summary>Submitted assignments</summary>
     ${count ? `<div class="scroll"><table><thead><tr><th>Nickname</th><th>Score</th><th>Departures</th><th>Submitted (UTC)</th><th>Responses</th></tr></thead>
     <tbody>${rows.map(row => `<tr><td>${h(row.nickname)}</td><td>${row.score}/${row.total}</td><td>${row.departures}</td><td>${h(row.submitted_at.slice(0, 16).replace('T', ' '))}</td>
     <td><details><summary>View answers</summary><ol>${row.responses.map((item, index) => `<li>${h(questions[index].choices[item.choice])} ·
-    ${item.choice === questions[index].correct ? 'Correct' : 'Incorrect'}${item.work ? '<p>' + h(item.work) + '</p>' : ''}</li>`).join('')}</ol></details></td></tr>`).join('')}</tbody></table></div>` : '<p>Results appear after students submit.</p>'}</section>
+    ${item.choice === questions[index].correct ? 'Correct' : 'Incorrect'}${item.work ? '<p>' + h(item.work) + '</p>' : ''}</li>`).join('')}</ol></details></td></tr>`).join('')}</tbody></table></div>` : '<p>Results appear after students submit.</p>'}</details>
     <section class="panel"><h2>Question accuracy</h2>
     <div class="scroll"><table><thead><tr><th>Question</th><th>Standard</th><th>Correct</th></tr></thead><tbody>
     ${questions.map((question, index) => {
