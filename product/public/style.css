@@ -1,0 +1,70 @@
+:root {
+  --accent: #135758;
+  --on-accent: white;
+  --background: #f2f7f6;
+  --on-background: #192b31;
+  --text: #192b31;
+  --pattern: none;
+  --banner: none;
+  color: var(--text);
+  background: var(--background);
+  font: 100%/1.55 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background-image: var(--pattern); min-height: 100vh; color: var(--on-background); }
+header { background: var(--accent); color: var(--on-accent); padding: 2.25rem 0; }
+header .shell { background-image: var(--banner); background-repeat: no-repeat; background-position: right center; background-size: contain; }
+header h1, header .brand { width: fit-content; max-width: 100%; background: var(--accent); padding-right: .4rem; }
+h1, h2, h3, p { margin: 0 0 .65rem; }
+h1 { font-size: clamp(1.75rem, 5vw, 3rem); line-height: 1.15; }
+h2 { font-size: 1.35rem; }
+.brand { font-weight: 700; letter-spacing: .035em; }
+.shell { width: min(74rem, calc(100% - 2rem)); margin: auto; }
+main { padding: 1.75rem 0 4rem; }
+.panel { background: white; color: var(--text); border: 1px solid #d6e0e0; border-radius: .9rem; margin: 0 0 1.25rem; padding: clamp(1rem, 3vw, 1.65rem); }
+.login { max-width: 30rem; }
+.stack, .tools, .form-grid { display: grid; gap: .9rem; }
+.tools, .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.toolbar, .actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .8rem; }
+label { display: grid; gap: .35rem; font-weight: 650; }
+.inline, .choice { display: flex; align-items: baseline; gap: .55rem; }
+input, select, textarea, button { font: inherit; max-width: 100%; color: inherit; }
+input:not([type=checkbox], [type=radio]), select, textarea { width: 100%; padding: .55rem .7rem; border: 1px solid #819499; border-radius: .42rem; background: white; }
+button { width: fit-content; border: 1px solid var(--accent); border-radius: .45rem; padding: .5rem .9rem; cursor: pointer; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+button:disabled { opacity: .5; cursor: default; }
+button.secondary { background: white; color: var(--text); }
+button[data-copy] { margin: .45rem .6rem .45rem 0; }
+a { color: #184b76; text-underline-offset: .18em; font-weight: 650; }
+:focus-visible { outline: 3px solid #0869aa; outline-offset: 3px; }
+summary { cursor: pointer; font-weight: 700; }
+details[open] > form { padding-top: .9rem; }
+details:not(.panel) { margin-block: .4rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: .65rem 0 0; }
+td, th { text-align: left; padding: .65rem .7rem; border-bottom: 1px solid #d6e0e0; vertical-align: top; }
+th { background: #edf2f2; }
+.metrics strong { display: block; font-size: 2rem; }
+.muted { color: #495e66; }
+.notice { padding: 1rem; background: #fff0cb; color: var(--text); border-radius: .5rem; }
+.back, .actions a { color: var(--on-background); }
+.activity-list { list-style: none; margin: 0; padding: 0; }
+.activity-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .6rem; padding: .8rem 0; border-bottom: 1px solid #d6e0e0; }
+.back { display: inline-block; margin-bottom: .9rem; }
+.question { min-inline-size: 0; }
+legend { font-weight: 750; padding: 0 .45rem; }
+.choice { padding: .45rem; font-weight: 500; }
+.work { margin-top: .7rem; }
+.game .setup { border-top: .5rem solid var(--accent); }
+.game progress { width: min(100%, 28rem); accent-color: var(--accent); }
+.game-nav { display: flex; gap: .65rem; margin-bottom: 1rem; }
+.score { font-size: 2.5rem; font-weight: 800; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media print {
+  header { background: white; color: black; padding: 0; }
+  header h1, header .brand { background: white; }
+  body { background: white; }
+  .back, .setup, button { display: none; }
+  .question { break-inside: avoid; border: 0; padding: .3rem; }
+  .work textarea { min-height: 3.5rem; }
+}

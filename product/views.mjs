@@ -1,0 +1,183 @@
+import { banks, formats } from './bank.mjs';
+
+export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const h = escapeHtml;
+export const patterns = ['none', 'grid', 'dots', 'diagonal', 'checkerboard', 'waves', 'topographic', 'stripes', 'hexagon'];
+
+export function page(title, body, { theme = '', script = '' } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)} · Algebra 1 EOC Review</title>
+<link rel="stylesheet" href="/style.css">${theme ? `<link rel="stylesheet" href="${h(theme)}">` : ''}
+${script ? `<script src="/${script}.js" defer></script>` : ''}</head>
+<body><header><div class="shell"><p class="brand">Algebra 1 EOC Review</p><h1>${h(title)}</h1></div></header>
+<main class="shell">${body}</main></body></html>`;
+}
+
+export function loginPage(message = '') {
+  return page('Teacher dashboard', `<section class="panel login">
+  <h2>Sign in</h2><p>Use your teacher or assistant account.</p>
+  <form method="post" action="/login" class="stack">
+  <label>Username <input name="handle" required autocomplete="username" maxlength="40"></label>
+  <label>Password <input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
+  ${message ? '<p role="alert">' + h(message) + '</p>' : ''}
+  <button>Sign in</button></form></section>`);
+}
+
+export function dashboardPage(teacher, classes, assignments, origin, error) {
+  const ownedCount = teacher.assistant ? 'Assigned classes' : 'Your classes';
+  const options = (items, selected) => items.map(([key, label]) =>
+    `<option value="${h(key)}"${key === selected ? ' selected' : ''}>${h(label)}</option>`).join('');
+  const theme = teacher.theme || {};
+  return page('Teacher dashboard', `<div class="toolbar"><p>Signed in as <strong>${h(teacher.name)}</strong>${teacher.assistant ? ' · Assistant' : ''}</p>
+  <form method="post" action="/teacher/logout"><button class="secondary">Sign out</button></form></div>
+  ${error ? '<p class="notice" role="alert">' + h(error) + '</p>' : ''}
+  ${teacher.assistant ? '' : `<div class="tools">
+    <details class="panel"><summary>Create a class</summary>
+      <form method="post" action="/teacher/classes" class="stack">
+        <label>Class name <input name="name" required maxlength="70" placeholder="Algebra 1 · Period 2"></label>
+        <button>Create class</button>
+      </form>
+    </details>
+    <details class="panel"><summary>Customize appearance</summary>
+      <form method="post" action="/teacher/theme" class="stack" data-theme>
+        <div class="form-grid">
+        <div><label>Accent color (hex) <input name="accent" value="${h(theme.accent || '#135758')}" pattern="#[0-9a-fA-F]{6}" required></label>
+        <input type="color" data-color="accent" value="${h(theme.accent || '#135758')}" aria-label="Pick an accent color"></div>
+        <div><label>Background color (hex) <input name="background" value="${h(theme.background || '#f2f7f6')}" pattern="#[0-9a-fA-F]{6}" required></label>
+        <input type="color" data-color="background" value="${h(theme.background || '#f2f7f6')}" aria-label="Pick a background color"></div>
+        <label>Pattern <select name="pattern">${options(patterns.map(pattern => [pattern, pattern[0].toUpperCase() + pattern.slice(1)]), theme.pattern)}</select></label>
+        <label>Font family <input name="font" value="${h(theme.font || 'system-ui')}" maxlength="80"></label>
+        <label>Banner image <input type="file" data-upload="image" accept="image/png,image/jpeg,image/webp"></label>
+        <label>Custom font file <input type="file" data-upload="fontFile" accept=".woff2"></label>
+        <label class="inline"><input type="checkbox" name="removeImage" value="1"> Remove banner</label>
+        <label class="inline"><input type="checkbox" name="removeFont" value="1"> Remove custom font file</label>
+        </div>
+        <input type="hidden" name="image"><input type="hidden" name="fontFile">
+        <p class="muted">Choose any installed font by name or upload a WOFF2 file. Use a PNG, JPG or WebP under 750 KB for the banner.</p>
+        <div class="toolbar"><label>Zoom <select name="zoom">${options([80,90,100,110,125,150].map(size => [String(size), size + '%']), String(theme.zoom || 100))}</select></label>
+        <button type="button" class="secondary" data-zoom="-1" aria-label="Zoom out">−</button>
+        <button type="button" class="secondary" data-zoom="1" aria-label="Zoom in">+</button></div>
+        <button>Save appearance</button><p role="status" data-theme-status></p>
+      </form>
+    </details>
+    <details class="panel"><summary>Assistant access</summary>
+      ${teacher.assistantHandle ? `<p><strong>${h(teacher.assistantHandle)}</strong> can view results for your classes.</p>
+      <form method="post" action="/teacher/assistant/revoke"><button class="secondary">Revoke access</button></form>`
+      : `<form method="post" action="/teacher/assistant" class="stack">
+          <p>Give an assistant a separate sign-in with read-only access to your classes and scores.</p>
+          <label>Assistant username <input name="handle" required pattern="[a-z0-9-]{3,40}" maxlength="40" autocomplete="off"></label>
+          <label>Assistant name <input name="name" required maxlength="60"></label>
+          <label>Assistant password <input name="password" type="password" required minlength="16" maxlength="128" autocomplete="new-password"></label>
+          <button>Grant access</button>
+      </form>`}
+    </details>
+  </div>`}
+  <section><div class="toolbar"><h2>${ownedCount}</h2>
+  ${classes.length > 1 ? `<label>Show class <select id="class-filter"><option value="">All classes</option>
+  ${options(classes.map(classroom => [classroom.id, classroom.name]))}</select></label>` : ''}</div>
+  ${classes.length ? classes.map(classroom => {
+    const link = origin + '/class/' + classroom.join_token;
+    const classAssignments = assignments.filter(item => item.class_id === classroom.id);
+    return `<article class="panel class-card" data-class="${classroom.id}"><div class="toolbar"><h3>${h(classroom.name)}</h3>
+    <a href="/class/${classroom.join_token}" target="_blank" rel="noopener">Open student page</a></div>
+    <label>Class link for Clever <input value="${h(link)}" readonly data-link></label>
+    <button class="secondary" type="button" data-copy>Copy link</button><span role="status" class="copy-status"></span>
+    ${teacher.assistant ? '' : `<details><summary>Post an activity</summary>
+      <form method="post" action="/teacher/classes/${classroom.id}/assignments" class="stack">
+        <div class="form-grid">
+          <label>Title <input name="title" required maxlength="90"></label>
+          <label>Activity type <select name="format">${options(Object.entries(formats))}</select></label>
+          <label>Question set <select name="bank">${options(Object.keys(banks).map(day => [day, 'Review day ' + day]))}</select></label>
+        </div>
+        <button>Post to class</button>
+      </form>
+    </details>`}
+    ${classAssignments.length ? `<div class="scroll"><table><thead><tr>
+      <th>Activity</th><th>Type</th><th>Submissions</th><th>Average</th><th>Results</th>
+      </tr></thead><tbody>${classAssignments.map(item => `<tr><td>${h(item.title)}</td><td>${formats[item.format]}</td>
+        <td>${item.submissions}</td><td>${item.average === null ? '—' : item.average + '%'}</td>
+        <td><a href="/teacher/results/${item.id}">View results<span class="sr-only"> for ${h(item.title)}</span></a></td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="muted">No activities posted yet.</p>'}</article>`;
+  }).join('') : '<p class="panel">No classes yet.</p>'}</section>`, { theme: '/teacher/theme.css', script: 'dashboard' });
+}
+
+export function classPage(classroom, assignments) {
+  return page(classroom.name, `<section class="panel"><h2>Choose an activity</h2>
+  <p class="muted">This is a pilot. Use fictional nicknames.</p>
+  ${assignments.length ? '<ul class="activity-list">' + assignments.map(item =>
+    `<li><a href="/class/${classroom.join_token}/${item.id}">${h(item.title)}</a><span>${formats[item.format]}</span></li>`).join('') + '</ul>'
+    : '<p>No activities posted yet.</p>'}</section>`, { theme: '/class/' + classroom.join_token + '/theme.css' });
+}
+
+export function assignmentPage(classroom, assignment, receipt, error = '', values = new URLSearchParams()) {
+  const questions = banks[assignment.bank];
+  const game = assignment.format === 'game';
+  const worksheet = assignment.format === 'worksheet';
+  const test = assignment.format === 'test';
+  return page(assignment.title, `<a class="back" href="/class/${classroom.join_token}">← ${h(classroom.name)}</a>
+  ${error ? '<p class="notice" role="alert">' + h(error) + '</p>' : ''}
+  <form method="post" class="practice ${game ? 'game' : ''}">
+    <section class="panel setup"><p class="muted">${formats[assignment.format]} · ${questions.length} questions</p>
+    <label>Fictional nickname <input name="nickname" value="${h(values.get('nickname'))}" maxlength="40" required autocomplete="off"></label>
+    <input type="hidden" name="receipt" value="${receipt}">
+    ${game ? '<p>Take one free throw per question. Earn two points for each correct shot.</p><p id="game-progress" aria-live="polite"></p><progress id="game-meter" max="' + questions.length + '" value="0" aria-label="Shots answered"></progress>' : ''}
+    ${worksheet ? '<p>Choose an answer and show your work in the space provided. Use your browser’s Print option for a paper copy.</p>' : ''}
+    </section>
+    ${questions.map((question, index) => `<fieldset class="panel question">
+      <legend>${index + 1}. ${h(question.prompt)}</legend>
+      ${question.choices.map((choice, option) => `<label class="choice"><input type="radio" name="answer-${index}" value="${option}"
+       ${values.get('answer-' + index) === String(option) ? ' checked' : ''} required> ${h(choice)}</label>`).join('')}
+      ${worksheet ? `<label class="work">Show your work <textarea name="work-${index}" rows="3" maxlength="400">${h(values.get('work-' + index))}</textarea></label>` : ''}
+    </fieldset>`).join('')}
+    ${game ? '<nav class="game-nav" hidden aria-label="Move between shots"><button type="button" class="secondary" id="previous-shot">Previous</button><button type="button" id="next-shot">Next shot</button></nav>' : ''}
+    <button type="submit" id="submit-practice">${game ? 'Finish game' : 'Submit ' + assignment.format}</button>
+    <p role="status" class="activity-status"></p>
+  </form>${test ? '<dialog id="review-focus"><h2>Review Focus</h2><p id="focus-status" role="status">Waiting for your teacher to resume.</p></dialog>' : ''}`,
+  { theme: '/class/' + classroom.join_token + '/theme.css', script: game ? 'game' : test ? 'focus' : '' });
+}
+
+export function receiptPage(classroom, assignment, { score, total }) {
+  return page('Submitted', `<section class="panel"><h2>${h(assignment.title)}</h2>
+  <p class="score">${assignment.format === 'game' ? score * 2 + ' points' : score + ' / ' + total}</p>
+  <p>${score} of ${total} correct · ${Math.round(score * 100 / total)}%</p>
+  <p>Saved to your teacher’s dashboard.</p><a href="/class/${classroom.join_token}">Return to class</a></section>`,
+  { theme: '/class/' + classroom.join_token + '/theme.css' });
+}
+
+export function resultsPage(assignment, results, active, paused, canEdit) {
+  const questions = banks[assignment.bank];
+  const rows = results.map(row => ({ ...row, responses: JSON.parse(row.responses) }));
+  const count = rows.length;
+  const average = count ? Math.round(rows.reduce((total, row) => total + row.score / row.total, 0) * 100 / count) + '%' : '—';
+  return page(assignment.title, `<a class="back" href="/teacher">← Dashboard</a>
+    <div class="toolbar"><p>${h(assignment.class_name)} · ${formats[assignment.format]}</p><div class="actions">
+    <a href="/teacher/results/${assignment.id}">Refresh results</a>
+    <a href="/teacher/results/${assignment.id}?export=csv">Download CSV</a></div></div>
+    ${assignment.format === 'test' ? `<section class="panel" data-live-focus>
+    <div class="toolbar"><h2>Review Focus</h2>${canEdit ? `<form method="post"><button name="action" value="${paused ? 'resume' : 'pause'}">${paused ? 'Resume class' : 'Pause class'}</button></form>` : ''}</div>
+    <p>${paused ? 'Class is paused.' : 'Class is open.'}</p>
+    ${active.length ? `<div class="scroll"><table><thead><tr><th>Nickname</th><th>Answered</th><th>Departures</th><th>Current answers</th><th>Access</th></tr></thead><tbody>
+    ${active.map(row => `<tr><td>${h(row.nickname)}</td><td>${row.answered}/${questions.length}</td><td>${row.departures}</td>
+    <td><details><summary>View answers</summary><ol>${JSON.parse(row.responses).map((choice, i) =>
+      '<li>' + h(choice === null ? 'Unanswered' : questions[i].choices[choice]) + '</li>').join('')}</ol></details></td>
+    <td>${canEdit ? `<form method="post"><input type="hidden" name="receipt" value="${h(row.receipt)}"><button name="action" value="${row.paused ? 'unlock' : 'freeze'}">${row.paused ? 'Unlock' : 'Freeze'}</button></form>` : row.paused ? 'Paused' : 'Open'}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p>No active test sessions.</p>'}
+    </section>` : ''}
+    <div class="form-grid metrics"><div class="panel"><strong>${count}</strong> Submissions</div>
+    <div class="panel"><strong>${average}</strong> Average score</div>
+    <div class="panel"><strong>${rows.filter(row => row.score / row.total < .7).length}</strong> Below 70%</div>
+    ${assignment.format === 'test' ? `<div class="panel"><strong>${rows.reduce((sum, row) => sum + row.departures, 0)}</strong> Screen departures</div>` : ''}</div>
+    <section class="panel"><h2>Student results</h2>
+    ${count ? `<div class="scroll"><table><thead><tr><th>Nickname</th><th>Score</th><th>Departures</th><th>Submitted (UTC)</th><th>Responses</th></tr></thead>
+    <tbody>${rows.map(row => `<tr><td>${h(row.nickname)}</td><td>${row.score}/${row.total}</td><td>${row.departures}</td><td>${h(row.submitted_at.slice(0, 16).replace('T', ' '))}</td>
+    <td><details><summary>View answers</summary><ol>${row.responses.map((item, index) => `<li>${h(questions[index].choices[item.choice])} ·
+    ${item.choice === questions[index].correct ? 'Correct' : 'Incorrect'}${item.work ? '<p>' + h(item.work) + '</p>' : ''}</li>`).join('')}</ol></details></td></tr>`).join('')}</tbody></table></div>` : '<p>Results appear after students submit.</p>'}</section>
+    <section class="panel"><h2>Question accuracy</h2>
+    <div class="scroll"><table><thead><tr><th>Question</th><th>Standard</th><th>Correct</th></tr></thead><tbody>
+    ${questions.map((question, index) => {
+      const correct = rows.filter(row => row.responses[index].choice === question.correct).length;
+      return `<tr><td>${index + 1}. ${h(question.prompt)}</td><td>${h(question.standard)}</td>
+        <td>${count ? correct + '/' + count + ' (' + Math.round(correct * 100 / count) + '%)' : '—'}</td></tr>`;
+    }).join('')}</tbody></table></div></section>`, { theme: '/teacher/theme.css', script: 'dashboard' });
+}
