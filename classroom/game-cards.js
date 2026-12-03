@@ -7,6 +7,7 @@
     court: { title: 'Snowcourt Shootout', detail: '10 questions · Solo score', path: 'play.html?game=court', image: 'thumbnails/snowcourt.webp' },
     rescue: { title: 'Operation Whiteout', detail: '9 stations · Team rescue', path: 'play.html?game=rescue', image: 'thumbnails/whiteout.webp' },
     chess: { title: 'Algebra Checkmate', detail: 'Solo or two players', path: 'chess/', image: 'chess/cover.webp' },
+    coaster: { title: 'Roller Coaster Engineer', detail: 'Build and test · 54 quadratic questions', path: 'coaster/', image: 'thumbnails/coaster.webp' },
     flag: { title: 'Capture the Flag', detail: 'Tactical field map', path: 'missions/?game=flag', image: 'thumbnails/mission-flag.webp' },
     escape: { title: 'Escape Room', detail: 'Clues and keypad locks', path: 'missions/?game=escape', image: 'thumbnails/mission-escape.webp' },
     rally: { title: 'Pit Stop Rally', detail: 'Racing lines and tire grip', path: 'missions/?game=rally', image: 'thumbnails/mission-rally.webp' },

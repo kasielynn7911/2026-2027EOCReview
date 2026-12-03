@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Roller Coaster Engineer</title>
+  <link rel="stylesheet" href="coaster.css">
+  <link rel="stylesheet" href="../class-lock.css">
+  <link rel="stylesheet" href="../review-dashboard.css?v=4">
+  <link rel="stylesheet" href="../class-help.css">
+  <script defer src="../review-session.js?v=5" data-review="class"></script>
+  <script defer src="../class-lock.js" data-guard="game"></script>
+  <script defer src="../class-help.js" data-student-help="class"></script>
+  <script type="module" src="game.mjs"></script>
+</head>
+<body>
+  <header class="site-header"><a id="class-link" href="../">← Class activities</a><span>Engineering Lab</span></header>
+  <main class="shell">
+    <section class="hero">
+      <p class="eyebrow">Quadratics · DOK 2 and 3</p>
+      <h1>Roller Coaster Engineer</h1>
+      <p>Install three track sections, release a test car, and fix the ride until it passes inspection.</p>
+      <div class="hero-actions">
+        <button id="start" type="button">Enter the workshop</button>
+        <label id="contract-label" hidden>Build contract <select id="contract"></select></label>
+        <a id="jump" href="#inspection" hidden>Jump to build controls ↓</a>
+      </div>
+    </section>
+
+    <section id="workshop" class="workshop" hidden aria-label="Coaster workshop">
+      <div class="stage panel">
+        <div class="stage-title">
+          <h2 id="park"></h2>
+          <span id="track-count">0 / 3 sections installed</span>
+        </div>
+        <div class="stage-drawing">
+          <canvas id="schematic" width="1000" height="490" role="img" aria-label="Coaster track elevation diagram"></canvas>
+          <span class="drawing-label" aria-hidden="true">Elevation · m</span>
+        </div>
+        <div class="telemetry" aria-label="Test car measurements">
+          <div><span>Position</span><output id="position">0 m</output></div>
+          <div><span>Height</span><output id="height">4 m</output></div>
+          <div><span>Speed</span><output id="speed">0 km/h</output></div>
+        </div>
+        <div class="run-controls">
+          <button id="test" type="button" disabled>Release test car</button>
+          <button id="resume" type="button" hidden>Resume test</button>
+          <p id="status" role="status">Install all three sections to run a test.</p>
+        </div>
+        <section id="verdict" class="verdict" hidden aria-labelledby="verdict-title">
+          <h3 id="verdict-title"></h3>
+          <p id="verdict-detail"></p>
+          <button id="next" type="button" hidden>Next build contract</button>
+        </section>
+      </div>
+
+      <section class="inspection panel" id="inspection" aria-labelledby="build-title">
+        <div class="blueprint" id="blueprint"></div>
+        <h2 id="build-title">Build the track</h2>
+        <nav id="sections" class="section-nav" aria-label="Track sections"></nav>
+        <form id="build-form">
+          <div id="challenge"></div>
+          <button id="install" type="submit">Install section</button>
+        </form>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
