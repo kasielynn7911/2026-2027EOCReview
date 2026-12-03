@@ -27,6 +27,17 @@
     const graded=report.events.filter(e=>e.correct!==null);
     return {correct:graded.filter(e=>e.correct).length,total:graded.length};
   }
+  function standardSummary(metrics){
+    if(!metrics.length)return {highest:'No scored standards yet',lowest:'—'};
+    const ranked=[...metrics].sort((a,b)=>b.correct/b.total-a.correct/a.total);
+    const format=items=>items.map(item=>item.code+' · '+item.value+'% ('+item.correct+'/'+item.total+')').join(', ');
+    const tied=(a,b)=>a.correct*b.total===b.correct*a.total;
+    const top=ranked[0], bottom=ranked.at(-1);
+    const highest=format(ranked.filter(item=>tied(item,top)));
+    if(ranked.length===1)return {highest,lowest:'Only one standard scored'};
+    const lowest=tied(top,bottom)?'All scored standards are tied':format(ranked.filter(item=>tied(item,bottom)));
+    return {highest,lowest};
+  }
   function table(headers){
     const scroll=create('div');
     scroll.className='review-scroller';
@@ -77,11 +88,18 @@
     const metrics=skills(report.events);
     const strength=metrics.filter(row=>row.total>=2&&row.value>=80);
     const revisit=metrics.filter(row=>row.total>=2&&row.value<70);
+    const ranked=standardSummary(metrics);
+    const score=totals(report);
     const lead=report.status==='Active'?'Results so far':'Session summary';
     const heading=create('h3',lead+' · '+name(report));
     const activity=[...new Set(report.events.map(event=>event.activity))];
     const summary=(list,empty)=>list.length?list.map(row=>row.code+' ('+row.correct+'/'+row.total+')').join(', '):empty;
     region.append(heading,create('p','Status: '+report.status),
+      create('p','Overall score: '+(score.total?score.correct+'/'+score.total+' · '+percent(score.correct,score.total)+'%':'No scored answers yet.')),
+      ...(report.status==='Active'?[]:[
+        create('p','Highest standard score: '+ranked.highest),
+        create('p','Lowest standard score: '+ranked.lowest)
+      ]),
       create('p','Activities: '+(activity.join(', ')||'No answers yet.')),
       create('p','Strengths: '+summary(strength,'Gather more evidence.')),
       create('p','Needs practice: '+summary(revisit,'No pattern below 70% on two or more distinct questions.')));
@@ -120,13 +138,13 @@
     choose.append(block);
     const current=create('label','Show ');
     const filter=create('select');
-    filter.append(new Option('Active sessions','active'),new Option('All recent sessions','all'),new Option('Completed sessions','complete'));
+    filter.append(new Option('Completed sessions','complete'),new Option('Active sessions','active'),new Option('All recent sessions','all'));
     current.append(filter);
     const status=create('span');
     status.className='review-status';
     status.setAttribute('role','status');
     toolbar.append(choose,current,status);
-    const overview=table(['Student','Session','Scored answers','Latest activity','Latest answer']);
+    const overview=table(['Student','Session','Overall score','Highest standard score','Lowest standard score','Latest activity','Latest answer']);
     const evidence=create('div');
     evidence.className='review-evidence';
     const worksheets=table(['Student','Worksheet','Progress','Score so far','Last answer update']);
@@ -135,8 +153,8 @@
     const worksheetStatus=create('p');
     worksheetStatus.className='review-status';
     worksheetStatus.setAttribute('role','status');
-    panel.append(toolbar,create('h3','Worksheets in progress'),worksheetStatus,worksheets.scroll,worksheetEvidence,
-      create('h3','Game answers and review sessions'),overview.scroll,evidence);
+    panel.append(toolbar,create('h3','Student session reports'),overview.scroll,evidence,
+      create('h3','Worksheets in progress'),worksheetStatus,worksheets.scroll,worksheetEvidence);
     document.querySelector('#app').prepend(panel);
     let rows=[], selected='', signature='', revision=0;
     let drafts=[], selectedDraft='', draftSignature='';
@@ -193,13 +211,16 @@
         }
         button.setAttribute('aria-pressed',String(report.id===selected));
         cell(row).append(button);
-        cell(row,report.status+' · '+clock.format(new Date(report.last_seen_at)));
+        cell(row,report.status+' · '+clock.format(new Date(report.finished_at||report.last_seen_at)));
         const score=totals(report);bar(cell(row),score.correct,score.total);
+        const ranked=report.status==='Active'?null:standardSummary(skills(report.events));
+        cell(row,ranked?.highest||'Available when session closes');
+        cell(row,ranked?.lowest||'—');
         cell(row,event?event.activity+(event.standard?' · '+event.standard:''):'Checked in');
         cell(row,event?.correct===null?'Teacher review':event?.correct===undefined?'—':event.correct?'Correct':'Missed');
         items.push(row);
       }
-      if(!items.length){const empty=create('tr');const text=cell(empty,'No matching review sessions.');text.colSpan=5;items.push(empty);}
+      if(!items.length){const empty=create('tr');const text=cell(empty,'No matching review sessions.');text.colSpan=7;items.push(empty);}
       overview.body.replaceChildren(...items);
       showEvidence(evidence,visible.find(report=>report.id===selected));
     }
@@ -219,7 +240,7 @@
             if(confirmed!==revision)return;
             const changed=JSON.stringify(data.sessions);
             if(changed!==signature){rows=data.sessions;signature=changed;draw();}
-          status.textContent='Live · Updated '+liveClock.format(new Date());
+            status.textContent='Live · Updated '+liveClock.format(new Date());
           }).catch(()=>{if(confirmed===revision)status.textContent='Game results are reconnecting…';}),
           request('tomcat-eoc-api','live_worksheets').then(data=>{
             if(confirmed!==revision)return;
@@ -231,13 +252,14 @@
       }finally{busy=false;if(confirmed!==revision)refresh();}
     }
     panel.addEventListener('toggle',refresh);
+    document.addEventListener('visibilitychange',refresh);
     filter.addEventListener('change',draw);
     block.addEventListener('change',()=>{
       revision++;rows=[];signature='';selected='';drafts=[];draftSignature='';selectedDraft='';
       status.textContent='Loading class…';worksheetStatus.textContent='Loading class…';
       draw();drawWorksheets();refresh();
     });
-    setInterval(refresh,3500);
+    setInterval(refresh,2000);
     draw();
     drawWorksheets();
   };

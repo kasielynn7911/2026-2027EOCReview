@@ -3,6 +3,9 @@
 (() => {
   const api='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-review-api';
   const script=document.currentScript;
+  const reviewRoot=new URL('../',script.src);
+  const reviewPages=new Set(['','index.html','tct-formula-game.html','classroom/','classroom/index.html','classroom/play.html',
+    'classroom/chess/','classroom/chess/index.html','classroom/missions/','classroom/missions/index.html']);
   const inputBlock=Number(new URLSearchParams(location.search).get('block'));
   let block=[1,3,4,5].includes(inputBlock)?inputBlock:script.dataset.review==='race'?5:1;
   const inactivity=12*60*1000;
@@ -42,7 +45,7 @@
   dialog.append(form);
   document.body.append(dialog);
   let pendingStart, requiredCount=1, lastInteraction=Date.now(), posting=false, finishing=false;
-  let lastPing=0;
+  let lastPing=0, continuing=false;
 
   function installReadingControls(target) {
     const key='tomcat-student-reading-preferences';
@@ -118,13 +121,34 @@
     finish.hidden=current.length===0;
     status.textContent=current.length?'Review session · '+current.map(person=>person.name).join(' and '):'';
   }
+  function pingSeats() {
+    if(document.hidden||finishing)return;
+    lastPing=Date.now();
+    const target=block;
+    for(const [index,person] of seats().entries()){
+      if(!person)continue;
+      send('review_ping',person,[],target).then(result=>{
+        if(block!==target)return;
+        const current=seats();
+        if(current[index]?.token!==person.token)return;
+        if(result.closed){
+          current[index]=null;
+          store(namesKey(),current);
+          showStatus();
+        }else{
+          current[index].touch=Date.now();
+          store(namesKey(),current);
+        }
+      }).catch(()=>{});
+    }
+  }
   function validName(value){return typeof value==='string'&&value.length<=40&&namePattern.test(value);}
-  function useName(name,index=0) {
+  function useName(name,index=0,newSession=false) {
     const clean=String(name||'').trim().normalize('NFC');
     if(!validName(clean))return;
     const list=seats();
     const previous=list[index];
-    if(previous?.name.toLowerCase()===clean.toLowerCase()&&Date.now()-previous.touch<inactivity)return previous;
+    if(!newSession&&previous?.name.toLowerCase()===clean.toLowerCase()&&Date.now()-previous.touch<inactivity)return previous;
     const student={name:clean,token:crypto.randomUUID(),touch:Date.now()};
     list[index]=student;
     store(namesKey(),list);
@@ -192,6 +216,20 @@
         for(let i=0;i<rows.length;i+=25){
           const entries=rows.slice(i,i+25);
           const result=await send('review_event',entries[0][1].person,entries.map(([,row])=>row.event),target);
+          const received=new Set(result.received_ids||[]);
+          if(result.closed&&block===target&&!finishing){
+            const old=entries[0][1].person;
+            const index=seats().findIndex(person=>person?.token===old.token);
+            if(index>=0){
+              const replacement=useName(old.name,index,true);
+              for(const [key,row] of rows.slice(i)){
+                if(received.has(row.event.id))remove(key);
+                else store(key,{person:replacement,event:row.event});
+              }
+              setTimeout(flush,0);
+              break;
+            }
+          }
           for(const [key] of entries)remove(key);
           if(result.closed) status.textContent='Your review session ended. Start again for new answers.';
         }
@@ -236,29 +274,53 @@
     finally{finishing=false;finish.disabled=false}
   });
   for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{lastInteraction=Date.now();},{passive:true});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){showStatus();flush();}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){showStatus();pingSeats();flush();}});
+  document.addEventListener('click',event=>{
+    const link=event.target.closest('a[href]');
+    if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.download||
+        (link.target&&link.target!=='_self'))return;
+    const url=new URL(link.href);
+    if(url.origin!==reviewRoot.origin||!url.pathname.startsWith(reviewRoot.pathname)||
+        !reviewPages.has(url.pathname.slice(reviewRoot.pathname.length)))return;
+    if(url.pathname===location.pathname&&url.search===location.search)return;
+    const nextBlock=Number(url.searchParams.get('block'));
+    if(nextBlock&&nextBlock!==block)return;
+    // A normal link between review activities is still part of the same session.
+    continuing=true;
+    setTimeout(()=>{continuing=false;},1500);
+  });
+  window.addEventListener('pagehide',()=>{
+    if(continuing||finishing)return;
+    const players=seats().filter(Boolean);
+    if(!players.length)return;
+    const queue=outstanding().map(load).filter(Boolean);
+    for(const person of players){
+      const items=queue.filter(row=>row.person.token===person.token).slice(0,18).map(row=>row.event);
+      const message=JSON.stringify({action:'review_depart',block,token:person.token,name:person.name,events:items});
+      if(!navigator.sendBeacon?.(api,message))send('review_depart',person,items).catch(()=>{});
+    }
+    // A second visible review tab can keep the same student's session open.
+    store(prefix+'departure:'+block,Date.now());
+  });
+  window.addEventListener('storage',event=>{
+    if(event.key===prefix+'departure:'+block&&!document.hidden){
+      pingSeats();
+      setTimeout(pingSeats,1200);
+    }
+  });
+  window.addEventListener('pageshow',event=>{if(event.persisted){continuing=false;pingSeats();}});
   window.addEventListener('online',flush);
   setInterval(()=>{
     if(document.hidden||finishing)return;
     flush();
     if(Date.now()-lastInteraction>120000||Date.now()-lastPing<45000)return;
-    lastPing=Date.now();
-    const target=block;
-    const list=seats();
-    for(const [index,person] of list.entries()){
-      if(!person||Date.now()-person.touch>=inactivity)continue;
-      send('review_ping',person,[],target).then(result=>{
-        if(!result.closed&&block===target){
-          const current=seats();
-          if(current[index]?.token===person.token){current[index].touch=Date.now();store(namesKey(),current);}
-        }
-      }).catch(()=>{});
-    }
+    pingSeats();
   },3000);
   window.tomcatReview={requirePlayers,useName,note,standard,setBlock(value){
     const next=Number(value)===0?5:Number(value);
     if([1,3,4,5].includes(next)){block=next;showStatus();flush();}
   }};
   showStatus();
+  pingSeats();
   flush();
 })();
