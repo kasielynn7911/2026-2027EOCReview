@@ -1,0 +1,258 @@
+'use strict';
+window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
+  const api='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-teacher-builder';
+  const make=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
+  const button=(title,fn)=>Object.assign(make('button',title),{type:'button',onclick:fn});
+  const panel=make('details');
+  panel.className='panel dashboard-dropdown';
+  panel.id='teacher-game-builder';
+  const h1=document.querySelector('header h1')||document.querySelector('h1');
+  const display=make('input');
+  display.maxLength=60;
+  display.value=h1?.textContent.trim()||'';
+  function field(label,control){
+    const wrapper=make('label',label+' ');
+    wrapper.append(control);
+    return wrapper;
+  }
+  function area(rows,placeholder){
+    return Object.assign(make('textarea'),{rows,placeholder});
+  }
+  const status=make('p');
+  status.setAttribute('role','status');
+  const library=make('select');
+  const title=make('input');
+  title.maxLength=85;
+  const themes=make('select');
+  for(const [name,value] of [['Quiz sprint','sprint'],['Treasure hunt','treasure'],['Checkpoint challenge','checkpoint']])
+    themes.add(new Option(name,value));
+  const block=make('select');
+  for(const [name,value] of [['Draft only',''],['Block 1','1'],['Block 3','3'],['Block 4','4'],['TCT','5']])
+    block.add(new Option(name,value));
+  const ai=area(3,'Example: Make a 10-question treasure hunt on quadratic functions. Include four choices and short feedback.');
+  const standards=area(2,'List your standards or learning targets.');
+  const input=area(7,'Question,Choice A,Choice B,Choice C,Choice D,Answer (A–D),Standard,Explanation');
+  const upload=Object.assign(make('input'),{type:'file',accept:'.csv,.tsv,.json,.txt'});
+  const aiStatus=make('p');
+  let saved=[], current='', running=false, connected=false, browserAI=false, loaded=false;
+  async function request(action,fields={}){
+    if(demoRequest)return demoRequest(action,fields);
+    const response=await fetch(api,{method:'POST',cache:'no-store',headers:headers(),signal:AbortSignal.timeout(action==='generate'?40000:8000),
+      body:JSON.stringify({action,...fields})});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Game Builder is unavailable.');
+    return data;
+  }
+  function applyName(name){
+    if(!name)return;
+    display.value=name;
+    if(h1)h1.textContent=name;
+  }
+  async function act(run,message){
+    if(running||!signedIn())return;
+    running=true;
+    status.textContent=message;
+    try{await run();}catch(error){status.textContent=error.message;}
+    finally{running=false;}
+  }
+  function encode(questions){
+    const row=q=>[q.prompt,...q.choices,'ABCD'[q.answer],q.standard,q.explanation].map(v=>'"'+String(v||'').replaceAll('"','""')+'"').join(',');
+    return questions.map(row).join('\n');
+  }
+  function parse(raw){
+    if(!raw.trim())return [];
+    if(raw.trimStart().startsWith('[')||raw.trimStart().startsWith('{')){
+      const object=JSON.parse(raw);
+      if(!Array.isArray(object)&&!Array.isArray(object.questions))throw Error('Use a JSON array of questions or a questions property.');
+      return Array.isArray(object)?object:object.questions;
+    }
+    const separator=raw.split('\n')[0].includes('\t')?'\t':',';
+    const rows=[];
+    let value='', row=[], quoted=false;
+    for(let i=0;i<raw.length;i++){
+      const c=raw[i];
+      if(c==='"'){
+        if(quoted&&raw[i+1]==='"'){value+='"';i++;}
+        else quoted=!quoted;
+      }else if(!quoted&&c===separator){row.push(value);value='';}
+      else if(!quoted&&c==='\n'){rows.push([...row,value]);row=[];value='';}
+      else if(c!=='\r')value+=c;
+    }
+    if(quoted)throw Error('Close the quote in your question file.');
+    rows.push([...row,value]);
+    const entries=rows.filter(r=>r.some(v=>v.trim()));
+    if(entries[0]?.[0]?.trim().toLowerCase()==='question'&&/choice|option/i.test(entries[0][1]||''))entries.shift();
+    return entries.map(([prompt,a,b,c,d,answer,standard='',explanation=''],i)=>{
+      const correct='ABCD'.indexOf((answer||'').trim().toUpperCase());
+      if(!prompt||![a,b,c,d].every(Boolean)||correct<0||!answer||answer.trim().length!==1)
+        throw Error('Question '+(i+1)+' needs four choices and an answer letter A–D.');
+      return {prompt,choices:[a,b,c,d],answer:correct,standard,explanation};
+    });
+  }
+  function game(){
+    const questions=parse(input.value);
+    return {title:title.value,theme:themes.value,questions};
+  }
+  function use(draft){
+    title.value=draft?.title||'';
+    themes.value=draft?.theme||'sprint';
+    input.value=draft?.questions?encode(draft.questions):'';
+  }
+  function choose(){
+    current=library.value;
+    const item=saved.find(game=>game.id===current);
+    block.value=String(item?.block||'');
+    standards.value=item?.standards||'';
+    use(item);
+  }
+  async function refresh(){
+    if(!signedIn())return;
+    const data=await request('library');
+    loaded=true;
+    connected=data.ai;
+    archive.hidden=!data.archive;
+    settings.hidden=false;
+    applyName(data.name);
+    saved=data.games;
+    library.replaceChildren(new Option('New game',''),...saved.map(item=>new Option(item.title,item.id)));
+    library.value=current;
+    aiStatus.textContent=connected?'Review the draft and answer key before publishing.':
+      'AI generation needs a connected provider or an available Chrome AI model. You can build and publish with your own questions.';
+    browserAI=Boolean(globalThis.LanguageModel&&await globalThis.LanguageModel.availability().then(value=>value==='available').catch(()=>false));
+    if(!connected&&browserAI)aiStatus.textContent='Drafts use the AI model installed in this browser. Review every answer before publishing.';
+    generate.disabled=!(connected||browserAI);
+  }
+  const generate=button('Ask AI to draft or revise',()=>void act(async()=>{
+    if(!ai.value.trim())throw Error('Describe the game or change you want.');
+    const previous=title.value&&input.value.trim()?game():null;
+    let data;
+    if(connected)data=await request('generate',{instruction:ai.value,standards:standards.value,previous});
+    else if(browserAI){
+      const session=await globalThis.LanguageModel.create();
+      try{
+        const raw=await session.prompt('Create or revise a teacher game. Return a single JSON object with title, theme (sprint, treasure, or checkpoint), and questions. Each question needs prompt, standard, choices (exactly four distinct strings), answer (0-based index), and explanation. Follow the requested standards and subject. '+JSON.stringify({instruction:ai.value,standards:standards.value,previous}));
+        data={game:JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,''))};
+        if(!data.game?.title||!Array.isArray(data.game.questions)||!data.game.questions.length||
+          data.game.questions.some(q=>!q.prompt||q.choices?.length!==4||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))
+          throw Error('The AI draft was incomplete. Try a more specific request.');
+      }finally{session.destroy();}
+    }else return;
+    use(data.game);
+    status.textContent='Draft is ready. Check the questions and correct answers before publishing.';
+  },'Drafting your game…'));
+  generate.disabled=true;
+  const standardsUpload=Object.assign(make('input'),{type:'file',accept:'.txt,.csv,.tsv,.json'});
+  standardsUpload.addEventListener('change',async()=>{
+    const file=standardsUpload.files[0];
+    if(!file)return;
+    try{
+      if(file.size>15000)throw Error('Choose a standards file smaller than 15 KB.');
+      const contents=await file.text();
+      if(standardsUpload.files[0]!==file)return;
+      standards.value=contents;
+      status.textContent='Standards loaded.';
+    }catch(error){status.textContent=error.message;}
+  });
+  upload.addEventListener('change',async()=>{
+    const file=upload.files[0];
+    if(!file)return;
+    try{
+      if(file.size>150000)throw Error('Choose a file smaller than 150 KB.');
+      const questions=parse(await file.text());
+      if(upload.files[0]!==file)return;
+      if(!questions.length)throw Error('The file did not contain questions.');
+      input.value=encode(questions);
+      status.textContent='Imported '+questions.length+' questions. Review them below.';
+    }catch(error){status.textContent=error.message;}
+  });
+  library.addEventListener('change',choose);
+  const save=button('Save game',()=>void act(async()=>{
+    const data=await request('save',{id:current||null,block:block.value?Number(block.value):null,standards:standards.value,game:game()});
+    current=data.id;
+    await refresh();
+    status.textContent=block.value?'Game published in the selected class’s existing Games section.':'Draft saved in your game library.';
+  },'Saving your game…'));
+  const profile=button('Save display name',()=>void act(async()=>{
+    const data=await request('profile',{name:display.value});
+    applyName(data.name);
+    status.textContent='Display name saved.';
+  },'Saving your display name…'));
+  const archive=make('details');
+  archive.hidden=true;
+  const archiveSelect=block.cloneNode(true);
+  archiveSelect.remove(0);
+  const term=Object.assign(make('input'),{maxLength:65,placeholder:'Fall 2026'});
+  const archiveList=make('ul');
+  const archiveStatus=make('p');
+  archiveStatus.setAttribute('role','status');
+  let archiving=false;
+  async function showArchives(){
+    const {archives}=await request('archives');
+    archiveList.replaceChildren(...archives.map(item=>{
+      const row=make('li');
+      const label='Block '+item.block+' · '+item.term;
+      row.append(make('span',(item.block===5?'TCT':label.split(' · ')[0])+' · '+item.term+' '),
+        button('Download archive',async()=>{
+          try{
+            const data=await request('archive_download',{id:item.id});
+            const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+            const link=Object.assign(make('a'),{href:url,download:'Class-archive-'+item.block+'-'+item.archived_at.slice(0,10)+'.json'});
+            link.click();
+            setTimeout(()=>URL.revokeObjectURL(url),1500);
+          }catch(error){archiveStatus.textContent=error.message;}
+        }));
+      return row;
+    }));
+    if(!archives.length)archiveList.append(make('li','No archived classes yet.'));
+  }
+  const archiveButton=button('Archive and open a fresh class',async()=>{
+    if(archiving||!term.value.trim())return;
+    const target=Number(archiveSelect.value);
+    const name=target===5?'TCT':'Block '+target;
+    const confirmation=prompt('Archive '+name+' for '+term.value.trim()+'? This saves a historical copy and clears the live roster, results and posted assignments for this block. Existing Clever links will open the fresh class. Type ARCHIVE to confirm.');
+    if(confirmation!=='ARCHIVE')return;
+    archiving=true;archiveButton.disabled=true;archiveStatus.textContent='Saving the class archive…';
+    try{
+      await request('archive',{block:target,term:term.value,confirm:confirmation});
+      await showArchives();
+      await refresh();
+      archiveStatus.textContent=name+' was archived. Its existing Clever link now opens a fresh class.';
+      term.value='';
+    }catch(error){archiveStatus.textContent=error.message;}
+    finally{archiving=false;archiveButton.disabled=false;}
+  });
+  archive.append(make('summary','Archive a class'),field('Class to archive',archiveSelect),field('Semester name',term),
+    make('p','Save the semester’s results before starting a fresh roster on the same Clever link.'),
+    archiveButton,archiveStatus,archiveList);
+  archive.addEventListener('toggle',()=>{if(archive.open)void showArchives().catch(error=>{archiveStatus.textContent=error.message;});});
+  const settings=make('details');
+  settings.id='teacher-display-name';
+  settings.hidden=true;
+  settings.className='panel teacher-builder';
+  settings.append(make('summary','Edit display name'),field('Your display name',display),profile);
+  const profileStatus=make('p');
+  profileStatus.setAttribute('role','status');
+  settings.append(profileStatus);
+  new MutationObserver(()=>{profileStatus.textContent=status.textContent;}).observe(status,{childList:true});
+  const controls=make('div');
+  controls.className='teacher-builder';
+  controls.append(field('Saved games',library),
+    field('Describe the game or what you want changed',ai),field('Standards or learning targets',standards),field('Upload standards',standardsUpload),generate,aiStatus,
+    field('Game title',title),field('Game style',themes),field('Class',block),
+    field('Upload questions and standards',upload),
+    make('p','CSV columns go in this order. Question, four choices, correct answer letter, standard, and optional explanation.'),
+    field('Edit questions',input),save,status);
+  panel.append(make('summary','Game Builder'),controls);
+  document.getElementById('app').append(panel,settings,archive);
+  archive.id='teacher-class-archive';
+  archive.className='panel dashboard-dropdown teacher-builder';
+  panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void act(async()=>{await refresh();status.textContent='';},'Loading your game library…');});
+  const app=document.getElementById('app');
+  const onReady=new MutationObserver(()=>{
+    if(signedIn()&&!app.hidden){
+      onReady.disconnect();
+      void act(async()=>{await refresh();status.textContent='';},'Loading your game library…');
+    }
+  });
+  onReady.observe(app,{attributes:true,attributeFilter:['hidden']});
+};

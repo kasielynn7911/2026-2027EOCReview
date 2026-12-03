@@ -82,6 +82,24 @@ if (!labels[block]) {
     item.append(link);
     el("game-cards").append(item);
   }
+  fetch("https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-teacher-builder",{
+    method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.timeout(8000),
+    body:JSON.stringify({action:"catalog",block})
+  }).then(async response=>{
+    if(!response.ok)return;
+    const {games}=await response.json();
+    for(const game of games){
+      const item=document.createElement("li"),link=document.createElement("a");
+      link.className="activity-tile";
+      const play=new URL("custom/",location.href);
+      play.searchParams.set("block",block);
+      play.searchParams.set("game",game.id);
+      link.href=play.href;
+      addContents(link,game.title,{"sprint":"Quiz sprint","treasure":"Treasure hunt","checkpoint":"Checkpoint challenge"}[game.theme],{"sprint":"thumbnails/snowcourt.webp","treasure":"thumbnails/mission-vault.webp","checkpoint":"thumbnails/skyline.webp"}[game.theme]);
+      item.append(link);
+      el("game-cards").append(item);
+    }
+  }).catch(()=>{});
   fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
     body:JSON.stringify({action:"catalog",block})}).then(async response=>{
       if (!response.ok) throw Error();

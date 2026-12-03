@@ -25,9 +25,46 @@ input{width:min(100%,600px)}button{background:#49216d;color:white;cursor:pointer
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:11px;border-bottom:1px solid #eee}th{background:#ece3f5;position:sticky;top:0}
 .table-wrap{overflow:auto;max-height:58vh}code{font-size:13px} .pill{background:#e5f3f4;border-radius:99px;padding:4px 9px}
 a{color:#09646c}#access{max-width:700px}
-dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
-<body><header><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Mr. Wright’s Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div></header>
+dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style><link rel="stylesheet" href="./teacher-appearance.css"></head>
+<body data-appearance-key="tomcat-mr-wright-appearance-v1"><header><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Mr. Wright’s Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div><img id="dashboard-banner" alt="" hidden><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="teacher-builder-toggle" type="button" aria-controls="teacher-game-builder">Game Builder</button></header>
 <main>
+<details id="dashboard-appearance" class="panel">
+  <summary>Customize appearance</summary>
+  <form id="appearance-form">
+    <p class="muted">Settings are saved in this browser.</p>
+    <div class="appearance-grid">
+      <div><label for="teacher-accent">Header and button color</label><input id="teacher-accent" type="color" value="#49216d">
+        <input name="accent" aria-label="Header and button hex color" value="#49216d" pattern="#[0-9a-fA-F]{6}" required></div>
+      <div><label for="teacher-secondary">Secondary button color</label><input id="teacher-secondary" type="color" value="#087c84">
+        <input name="secondary" aria-label="Secondary button hex color" value="#087c84" pattern="#[0-9a-fA-F]{6}" required></div>
+      <div><label for="teacher-background">Page background</label><input id="teacher-background" type="color" value="#f6f4fa">
+        <input name="background" aria-label="Background hex color" value="#f6f4fa" pattern="#[0-9a-fA-F]{6}" required></div>
+      <div><label for="teacher-pattern">Background pattern</label><select id="teacher-pattern" name="pattern">
+        <option value="none">Solid</option><option value="dots">Dots</option><option value="grid">Grid</option><option value="diagonal">Diagonal lines</option>
+        <option value="checkerboard">Checkerboard</option><option value="waves">Waves</option><option value="topographic">Topographic</option><option value="stripes">Stripes</option>
+      </select></div>
+      <div><label for="teacher-font-choice">Dashboard font</label><select id="teacher-font-choice" name="fontChoice">
+        <option value="system-ui">System default</option>
+      </select>
+      <div id="teacher-custom-font" hidden><label for="teacher-font">Installed font name</label><input id="teacher-font" name="font" maxlength="80"></div></div>
+      <div><label for="teacher-zoom">Zoom</label><select id="teacher-zoom" name="zoom">
+        <option value="80">80%</option><option value="90">90%</option><option value="100" selected>100%</option>
+        <option value="110">110%</option><option value="125">125%</option><option value="150">150%</option>
+      </select></div>
+      <div><label for="teacher-image">Banner image</label><input id="teacher-image" name="image" type="file" accept="image/png,image/jpeg,image/webp">
+        <label><input name="removeImage" type="checkbox"> Remove saved banner</label></div>
+      <div><label for="teacher-font-file">Upload font (WOFF2)</label><input id="teacher-font-file" name="fontFile" type="file" accept=".woff2">
+        <label><input name="removeFont" type="checkbox"> Remove saved font file</label></div>
+    </div>
+    <div class="appearance-actions">
+      <button type="button" class="secondary" data-zoom-step="-1" aria-label="Zoom out">−</button>
+      <button type="button" class="secondary" data-zoom-step="1" aria-label="Zoom in">+</button>
+      <button type="submit">Save appearance</button>
+      <button type="button" class="secondary" id="reset-appearance">Reset appearance</button>
+    </div>
+    <p id="appearance-status" role="status"></p>
+  </form>
+</details>
 <section id="access" class="panel">
 <h2>Teacher sign-in</h2>
 <p id="sign-in-status">Open the private coverage link from Ms. Young. It expires at 11:59 p.m. Central on Saturday, Dec 26.</p>
@@ -87,6 +124,10 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 </main>
 <script src="./teacher-race.js?v=6"></script>
 <script src="./classroom/teacher-games.js?v=7"></script>
+<link rel="stylesheet" href="./classroom/teacher-builder.css?v=1">
+<script src="./classroom/teacher-builder.js?v=1"></script>
+<script src="./classroom/teacher-settings.js?v=1"></script>
+<script defer src="./teacher-appearance.js?v=3"></script>
 <script src="./classroom/teacher-focus.js?v=1"></script>
 <script src="./classroom/game-cards.js?v=6"></script>
 <script src="./classroom/teacher-makeup.js"></script>
@@ -412,6 +453,7 @@ const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
 window.initClassroomFocus?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
+window.initTeacherBuilder?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 $('#open-classroom-focus').addEventListener('click',()=>{
  const panel=$('#classroom-focus');
  if(panel)panel.open=true;
@@ -419,6 +461,7 @@ $('#open-classroom-focus').addEventListener('click',()=>{
 window.initTeacherClassHelp?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 window.initReviewDashboard?.({headers:teacherHeaders,signedIn:()=>Boolean(credential()),responseText,activityShelf});
 window.initAssessmentTeacher?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
+window.initTeacherSettings?.();
 openDashboard();
 setInterval(()=>{if(credential())refresh()},5000);
 })();

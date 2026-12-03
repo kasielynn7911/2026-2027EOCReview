@@ -23,7 +23,7 @@ const first=/^\p{L}[\p{L}\p{M}]*(?:[-'’]\p{L}[\p{L}\p{M}]*)*$/u;
 const usernamePattern=/^[a-z0-9_.-]{3,24}$/;
 const digestPattern=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const slots=/^(skyline|chess|coaster|race|winter:(court|rescue)|worksheet:[1-7]|test|mission:(flag|escape|rally|case|battleship|vault|patient))$/;
+const slots=/^(custom:[0-9a-f-]{36}|skyline|chess|coaster|race|winter:(court|rescue)|worksheet:[1-7]|test|mission:(flag|escape|rally|case|battleship|vault|patient))$/;
 const validPassword=(v:unknown):v is string=>typeof v==="string"&&v.length>=10&&v.length<=128;
 const publicAccount=({id,block,username,first_name,temporary_until}:any)=>({id,block,username,firstName:first_name,needsPassword:Boolean(temporary_until)});
 const accounts="tomcat_student_accounts", sessions="tomcat_student_sessions", progress="tomcat_student_progress";

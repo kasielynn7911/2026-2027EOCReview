@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const storageKey = 'tomcat-ms-young-appearance-v1';
+  const storageKey = document.body.dataset.appearanceKey || 'tomcat-ms-young-appearance-v1';
   const defaults = {
     accent: '#49216d', secondary: '#087c84', background: '#f6f4fa',
     pattern: 'none', font: 'system-ui', zoom: '100', image: '', fontFile: '',

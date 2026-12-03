@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Class game</title>
+<link rel="stylesheet" href="../obby/skyline.css?v=2"><link rel="stylesheet" href="../class-lock.css">
+<link rel="stylesheet" href="../review-dashboard.css?v=4">
+<script src="../student-account.js?v=1"></script>
+<script defer src="../student-focus.js?v=2" data-focus-activity="Teacher-built game"></script>
+<script defer src="../review-session.js?v=9" data-review="class"></script>
+<script defer src="../class-lock.js?v=2" data-guard="game"></script>
+<script type="module" src="game.mjs"></script>
+</head>
+<body>
+<header class="top"><a id="back" href="../">← Class activities</a></header>
+<main>
+<section class="hero"><h1 id="title">Class game</h1><p id="style"></p><button type="button" id="start" disabled>Start game</button></section>
+<section class="arena"><p id="score"></p><form id="question" hidden>
+<fieldset id="choices"></fieldset>
+<button id="answer" type="submit">Check answer</button>
+</form><button id="next" type="button" hidden>Next question</button><p id="status" role="status">Loading your game…</p></section>
+</main>
+</body>
+</html>

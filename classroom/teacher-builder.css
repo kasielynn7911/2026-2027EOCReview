@@ -1,0 +1,14 @@
+.teacher-builder { display:grid; justify-items:start; gap:.7rem; margin-top:.85rem; max-width:52rem; }
+.teacher-builder label { display:grid; gap:.3rem; width:100%; }
+.teacher-builder input, .teacher-builder textarea, .teacher-builder select { font:inherit; padding:.45rem; box-sizing:border-box; max-width:100%; }
+.teacher-builder textarea { width:100%; resize:vertical; }
+.teacher-builder p { margin:.1rem 0; }
+
+#teacher-settings { width:min(54rem, calc(100% - 2rem)); max-height:85dvh; overflow:auto; color:#242029; }
+.teacher-settings-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+#teacher-settings .panel { margin:.7rem 0; }
+#teacher-settings summary { cursor:pointer; font-weight:700; }
+#teacher-settings input[type=url] { width:min(100%,38rem); font:inherit; margin:.5rem 0; }
+#teacher-settings-toggle { margin-top:.65rem; background:#fff; color:#49216d; }
+.teacher-builder[hidden] { display:none; }
+#teacher-builder-toggle { margin-top:.65rem; background:#eae1f5; color:#49216d; }
