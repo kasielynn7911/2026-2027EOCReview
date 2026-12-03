@@ -1,4 +1,4 @@
-import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs';
+import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
 import { groups } from '../chess/questions.mjs';
 import { flag, rally, battleship, vault } from './competition.mjs';
 import { escape, investigation, patient } from './cooperation.mjs';

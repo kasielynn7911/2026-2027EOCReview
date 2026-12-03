@@ -1,6 +1,9 @@
-import { reviewVariants } from './review-variants.mjs';
+import { reviewVariants, extendedReviewVariants } from './review-variants.mjs?v=2';
 
-const variants = [reviewVariants(0), reviewVariants(1), reviewVariants(2)];
+const variants = [
+  reviewVariants(0), reviewVariants(1), reviewVariants(2),
+  ...Array.from({ length: 8 }, (_, index) => extendedReviewVariants(index))
+];
 const memory = new Map();
 
 export function addQuestionVariants(deck, block) {

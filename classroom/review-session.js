@@ -53,6 +53,13 @@
       ['Georgia', 'Georgia, serif'],
       ['Trebuchet', '"Trebuchet MS", sans-serif']
     ]);
+    const colors=new Map([
+      ['Original',''],
+      ['Cream','#fff4da'],
+      ['Soft yellow','#fff9cb'],
+      ['Pale blue','#e9f4ff'],
+      ['Lavender','#f2eafb']
+    ]);
     const saved=load(key)||{};
     const minimum=80, maximum=150, step=10;
     let zoom=Number.isInteger(saved.zoom)&&saved.zoom>=minimum&&saved.zoom<=maximum?saved.zoom:100;
@@ -60,9 +67,16 @@
     controls.className='review-reading-controls';
     const label=el('label','Font ');
     const choose=el('select');
+    choose.setAttribute('aria-label','Font');
     choose.append(...[...fonts.keys()].map(name=>new Option(name,name)));
     choose.value=fonts.has(saved.font)?saved.font:'System';
     label.append(choose);
+    const colorLabel=el('label','Reading color ');
+    const color=el('select');
+    color.setAttribute('aria-label','Reading color');
+    color.append(...[...colors.keys()].map(name=>new Option(name,name)));
+    color.value=colors.has(saved.color)?saved.color:'Original';
+    colorLabel.append(color);
     const decrease=el('button','−'), increase=el('button','+');
     decrease.type=increase.type='button';
     decrease.setAttribute('aria-label','Zoom out');
@@ -73,21 +87,26 @@
     zoomGroup.setAttribute('role','group');
     zoomGroup.setAttribute('aria-label','Zoom');
     zoomGroup.append(el('span','Zoom'),decrease,amount,increase);
-    controls.append(label,zoomGroup);
+    controls.append(label,colorLabel,zoomGroup);
     target.append(controls);
 
     function apply() {
       document.body.style.fontFamily=choose.value==='System'?'':fonts.get(choose.value);
       document.body.style.zoom=zoom/100;
+      const readingColor=colors.get(color.value);
+      document.body.toggleAttribute('data-reading-color',Boolean(readingColor));
+      if(readingColor)document.body.style.setProperty('--student-reading-background',readingColor);
+      else document.body.style.removeProperty('--student-reading-background');
       amount.textContent=zoom+'%';
       decrease.disabled=zoom<=minimum;
       increase.disabled=zoom>=maximum;
     }
     function update() {
       apply();
-      store(key,{font:choose.value,zoom});
+      store(key,{font:choose.value,zoom,color:color.value});
     }
     choose.addEventListener('change',update);
+    color.addEventListener('change',update);
     decrease.addEventListener('click',()=>{zoom=Math.max(minimum,zoom-step);update();});
     increase.addEventListener('click',()=>{zoom=Math.min(maximum,zoom+step);update();});
     apply();

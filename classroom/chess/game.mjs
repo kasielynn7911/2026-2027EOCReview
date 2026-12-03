@@ -1,4 +1,4 @@
-import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs';
+import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
 import { Chess } from './chess-engine.mjs';
 import { groups } from './questions.mjs';
 

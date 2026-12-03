@@ -23,3 +23,22 @@
 .review-dashboard .review-evidence h3 { margin: .4rem 0; }
 .review-dashboard .review-evidence p { margin: .35rem 0; }
 .review-dashboard .review-outcome { margin-left: .45rem; font-weight: 750; }
+
+body[data-reading-color] :is(article,.panel,.card,.scorecard,.challenge,.setup,.review-reading-controls,.review-session-dialog) {
+  background: var(--student-reading-background) !important;
+  color: #1c2633 !important;
+}
+body[data-reading-color] :is(article,.panel,.card,.scorecard,.challenge,.setup,.review-session-dialog)
+  :is(h1,h2,h3,h4,p,small,legend,summary,.muted,.eyebrow,.overline,.question,.prompt,.activity-tile-label) {
+  color: #1c2633 !important;
+}
+body[data-reading-color] :is(.option,.choices label,.options label,.proof textarea,article label,article td,article th) {
+  background: transparent !important;
+  color: #1c2633 !important;
+  line-height: 1.5;
+}
+body[data-reading-color] :is(.option,.choices label,.options label,article label):has(input:checked) {
+  outline: 2px solid #234977;
+  outline-offset: -2px;
+}
+body[data-reading-color] .review-reading-controls { padding: .3rem .5rem; border-radius: .45rem; }
