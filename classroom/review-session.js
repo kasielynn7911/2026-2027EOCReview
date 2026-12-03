@@ -16,7 +16,7 @@
   function store(key,value){memory.set(key,value);try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
   function remove(key){memory.delete(key);try{localStorage.removeItem(key)}catch{}}
   const prefix='tomcat-review-';
-  const namesKey=()=>prefix+'seats:'+block;
+  const namesKey=()=>prefix+'seats:'+block+(window.tomcatStudent?.account()?.id?':'+window.tomcatStudent.account().id:'');
   const seats=()=>load(namesKey())||[];
   const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
   const panel=document.createElement('div');
@@ -166,6 +166,8 @@
   }
 
   function requirePlayers(count,next) {
+    const account=window.tomcatStudent?.account();
+    if(account&&count===1){useName(account.firstName);next();return;}
     const list=seats();
     if(Array.from({length:count},(_,i)=>list[i]&&Date.now()-list[i].touch<inactivity).every(Boolean)){
       window.tomcatFocus?.start(list[0].name,block);

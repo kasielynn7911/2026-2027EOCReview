@@ -12,6 +12,13 @@ function start({day,block}){
  if(![1,2,3,4,5,6,7].includes(Number(day))||![1,3,4,5].includes(Number(block)))return false;
  const identityKey='tomcat-first-name-'+day+'-'+block;
  let identity;
+ const account=window.tomcatStudent?.account();
+ if(account){
+   identity={code:account.id.replaceAll('-','').slice(0,24).toUpperCase(),firstName:account.firstName};
+   activeCode=identity.code;activeFirstName=identity.firstName;
+   flush().catch(()=>{});
+   return true;
+ }
  try{identity=JSON.parse(sessionStorage.getItem(identityKey)||'null')}catch{}
  if(!identity || !/^[A-Z0-9-]{4,24}$/.test(identity.code) || !firstNamePattern.test(identity.firstName)){
    const raw=prompt('Enter your first name only.');

@@ -1,4 +1,6 @@
 "use strict";
+(async()=>{
+await window.tomcatStudent?.ready;
 
 const params=new URLSearchParams(location.search);
 const labels={1:"Block 1",3:"Block 3",4:"Block 4",5:"TCT"};
@@ -13,10 +15,12 @@ const jerseys={Purple:"#530f70",Red:"#982d36",Green:"#1b5a42",Navy:"#153e68"};
 const el=id=>document.getElementById(id);
 const safe=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const tokenKey="tomcat-winter-session-"+block+"-"+mode;
-let token=sessionStorage.getItem(tokenKey);
+const slot='winter:'+mode;
+let token=window.tomcatStudent?.get(slot,sessionStorage,tokenKey)||sessionStorage.getItem(tokenKey);
+if(window.tomcatStudent?.account())token=window.tomcatStudent.get(slot,sessionStorage,tokenKey);
 if (!token) {
   token=crypto.randomUUID();
-  sessionStorage.setItem(tokenKey,token);
+  if(!window.tomcatStudent?.account())sessionStorage.setItem(tokenKey,token);
 }
 let departure=null;
 let state=null, busy=false, visitPending=false, lastView="", lastScores="", hold=false, draftTimer, leaving=false, reading=false;
@@ -70,6 +74,7 @@ function joinView() {
       '<label>Gear <select name="gear"><option>Wristband</option><option>Headband</option><option>Arm sleeve</option></select></label></div>'+
       '<div id="portrait-sample"></div>')+'<button type="submit">'+(rescue?'Join your crew':'Tip off')+'</button></form>';
   const form=el("join-form");
+  if(window.tomcatStudent?.account()){form.elements.name.value=window.tomcatStudent.account().firstName;form.elements.name.readOnly=true;}
   if(!rescue){
     const update=()=>{el("portrait-sample").innerHTML=outfit(Number(form.elements.avatar.value),form.elements.jersey.value,form.elements.number.value,form.elements.gear.value);};
     form.addEventListener("input",update);
@@ -192,7 +197,10 @@ async function perform(action,fields) {
   try {
     const question=state?.question;
     const next=await request(action,fields);
-    if(action==="join"&&next.player)window.tomcatReview?.useName(next.player.name);
+    if(action==="join"&&next.player){
+      window.tomcatStudent?.set(slot,sessionStorage,tokenKey,token);
+      window.tomcatReview?.useName(next.player.name);
+    }
     if(action==="submit"&&question&&next.player){
       const result=next.player.last;
       const selections=question.choices||question.options;
@@ -223,6 +231,7 @@ async function poll() {
     const next=await request("state");
     if(!busy&&!visitPending) {
       if(state?.player?.frozen&&next.player&&!next.player.frozen)status("");
+      if(next.player&&!state?.player)window.tomcatReview?.useName(next.player.name);
       state=next;
       render();
     }
@@ -268,3 +277,5 @@ if(!labels[block]) {
   setInterval(poll,2500);
   poll();
 }
+
+})();

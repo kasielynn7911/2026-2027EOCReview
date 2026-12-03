@@ -3,6 +3,8 @@ import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
 import { Chess } from './chess-engine.mjs';
 import { groups } from './questions.mjs';
 
+await window.tomcatStudent?.ready;
+
 const $ = id => document.getElementById(id);
 const block = new URLSearchParams(location.search).get('block');
 $('class-link').href = '../?block=' + (['1', '3', '4', '5'].includes(block) ? block : '1');
@@ -45,7 +47,7 @@ function colorName(color) {
 }
 
 function save() {
-  if(state.mode!=='online')try { sessionStorage.setItem(storageKey, JSON.stringify({ ...state, moves: chess.history() })); } catch {}
+  if(state.mode!=='online')try { const value=JSON.stringify({ ...state, moves: chess.history() }); if(window.tomcatStudent)window.tomcatStudent.set('chess',sessionStorage,storageKey,value);else sessionStorage.setItem(storageKey,value); } catch {}
 }
 
 function question() {
@@ -337,7 +339,7 @@ for (const button of document.querySelectorAll('[data-start]')) button.addEventL
 $('restart').addEventListener('click', () => {
   if (state.phase !== 'over' && !confirm('End this match and return to match selection?')) return;
   stopComputer();
-  try { sessionStorage.removeItem(storageKey); } catch {}
+  try { if(window.tomcatStudent)window.tomcatStudent.set('chess',sessionStorage,storageKey,null);else sessionStorage.removeItem(storageKey); } catch {}
   state = undefined;
   $('match').hidden = true;
   $('setup').hidden = false;
@@ -363,7 +365,7 @@ $('resume').addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 try {
-  const cached = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+  const cached = JSON.parse((window.tomcatStudent ? window.tomcatStudent.get('chess',sessionStorage,storageKey) : sessionStorage.getItem(storageKey)) || 'null');
   if (cached) {
     for (const move of cached.moves) chess.move(move);
     state = cached;
@@ -377,7 +379,7 @@ try {
 } catch {
   chess.reset();
   state = undefined;
-  try { sessionStorage.removeItem(storageKey); } catch {}
+  try { if(window.tomcatStudent)window.tomcatStudent.set('chess',sessionStorage,storageKey,null);else sessionStorage.removeItem(storageKey); } catch {}
 }
 
 roomChannel=mountRoom({setup:$('setup'),game:'chess',block:block||'1',

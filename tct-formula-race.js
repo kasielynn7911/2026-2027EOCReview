@@ -1,5 +1,6 @@
-(() => {
+(async () => {
   'use strict';
+  await window.tomcatStudent?.ready;
   const endpoint = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-race-api';
   const $ = id => document.getElementById(id);
   const roomPattern = /^[A-F0-9]{8}$/;
@@ -99,8 +100,21 @@
     node.hidden = !value;
   }
 
+  function accountRace() {
+    return window.tomcatStudent?.account()?.block===(block||5);
+  }
+  function raceSave() {
+    if(!accountRace())return null;
+    const saved=JSON.parse(window.tomcatStudent.get('race',sessionStorage,'')||'null');
+    return saved?.room===room ? saved : null;
+  }
+  function saveRace(draft) {
+    if(!accountRace())return;
+    const saved=raceSave();
+    window.tomcatStudent.set('race',sessionStorage,'',JSON.stringify({room,token,draft:draft??saved?.draft}));
+  }
   function readToken() {
-    try { const value = sessionStorage.getItem('tct-race-' + room); return tokenPattern.test(value || '') ? value : ''; }
+    try { const value = accountRace()?raceSave()?.token:sessionStorage.getItem('tct-race-' + room); return tokenPattern.test(value || '') ? value : ''; }
     catch { return ''; }
   }
 
@@ -174,7 +188,7 @@
       $('question').textContent = '';
       $('options').innerHTML = window.EOCPacket.render(card,index,{});
       try {
-        const saved = JSON.parse(sessionStorage.getItem('tct-packet-work-' + room) || 'null');
+        const saved = accountRace()?raceSave()?.draft:JSON.parse(sessionStorage.getItem('tct-packet-work-' + room) || 'null');
         if(saved?.turn === question.turn)window.EOCPacket.restore($('options').querySelector('article'),card,saved.response);
       } catch {}
       $('options').hidden = false;
@@ -399,6 +413,7 @@
     } finally { busy = false; poll(); }
   }
 
+  if(accountRace()){$('name').value=window.tomcatStudent.account().firstName;$('name').readOnly=true;}
   $('join-form').addEventListener('submit',async event => {
     event.preventDefault();
     const code = $('room').value.trim().toUpperCase();
@@ -411,7 +426,7 @@
     try {
       await request('join',{name:$('name').value,character:$('character').value,outfit:$('outfit').value});
       window.tomcatReview?.useName($('name').value);
-      try { sessionStorage.setItem('tct-race-' + room,token); } catch {}
+      try { if(accountRace())saveRace();else sessionStorage.setItem('tct-race-' + room,token); } catch {}
       await poll();
     } catch (error) {
       token = '';
@@ -426,7 +441,7 @@
   $('options').addEventListener('input',() => {
     if(!block || !current || focusBlocked || waitingForNext) return;
     const turn=current.turn,response=packetAnswer();
-    try { sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn,response})); } catch {}
+    try { if(accountRace())saveRace({turn,response});else sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn,response})); } catch {}
     if(timedMode){
       clearTimeout(draftTimer);
       pendingDraft={turn,...response};

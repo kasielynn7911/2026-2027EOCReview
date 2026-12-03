@@ -1,6 +1,8 @@
 import { mountRoom } from '../remote-room.mjs?v=2';
 import { bounds, contracts, sections, survey, testTrack } from './track.mjs';
 
+await window.tomcatStudent?.ready;
+
 const $ = id => document.getElementById(id);
 const requested = Number(new URLSearchParams(location.search).get('block'));
 const block = [1,3,4,5].includes(requested) ? requested : 1;
@@ -25,10 +27,10 @@ function node(tag,text) {
   return element;
 }
 function save() {
-  try{sessionStorage.setItem(storageKey,JSON.stringify({current,selected,built,recorded}));}catch{}
+  try{const value=JSON.stringify({current,selected,built,recorded}); if(window.tomcatStudent)window.tomcatStudent.set('coaster',sessionStorage,storageKey,value);else sessionStorage.setItem(storageKey,value);}catch{}
 }
 try {
-  const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');
+  const saved=JSON.parse((window.tomcatStudent ? window.tomcatStudent.get('coaster',sessionStorage,storageKey) : sessionStorage.getItem(storageKey))||'null');
   if(Number.isInteger(saved?.current)&&contracts[saved.current]&&saved.built?.length===3){
     current=saved.current;
     selected=[0,1,2].includes(saved.selected)?saved.selected:0;

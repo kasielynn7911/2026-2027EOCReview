@@ -1,0 +1,6 @@
+.student-account-form { display:flex; flex-wrap:wrap; align-items:end; gap:.8rem; margin-top:.65rem; }
+.student-account-form p { flex-basis:100%; margin:0; }
+.student-account-form label { display:grid; gap:.25rem; }
+.student-account-form [hidden] { display:none; }
+.student-account-form input, .student-account-form select { font:inherit; padding:.5em; max-width:100%; }
+.student-account-form button { font:inherit; padding:.5em .8em; }

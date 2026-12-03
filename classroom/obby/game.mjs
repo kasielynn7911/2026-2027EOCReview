@@ -2,6 +2,8 @@ import { mountRoom } from '../remote-room.mjs?v=3';
 import { currentTier, nextRecord, projectFor, questionFor } from './questions.mjs';
 import { checkpointCount } from './course.mjs';
 
+await window.tomcatStudent?.ready;
+
 const el = id => document.getElementById(id);
 const block = Number(new URLSearchParams(location.search).get('block'));
 const hero = document.querySelector('.hero');
@@ -75,7 +77,7 @@ async function updateFocus() {
 }
 
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify(record)); } catch {}
+  try { const value=JSON.stringify(record); if(window.tomcatStudent)window.tomcatStudent.set('skyline',localStorage,storageKey,value);else localStorage.setItem(storageKey,value); } catch {}
 }
 
 function shuffle(options) {
@@ -298,7 +300,7 @@ async function start(kind, name) {
   el('project').removeAttribute('data-project');
   storageKey = 'skyline-obby:' + block + ':' + name.toLowerCase();
   const fresh = { mastered:0, index:0, recent:[], completed:0 };
-  try { record = {...fresh, ...JSON.parse(localStorage.getItem(storageKey) || 'null')}; }
+  try { record = {...fresh, ...JSON.parse((window.tomcatStudent ? window.tomcatStudent.get('skyline',localStorage,storageKey) : localStorage.getItem(storageKey)) || 'null')}; }
   catch { record = fresh; }
   cleared = kind === 'race' ? confirmedRace : record.completed;
   announce('Loading the skyline…');

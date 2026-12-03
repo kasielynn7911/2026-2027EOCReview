@@ -4,6 +4,8 @@ import { groups } from '../chess/questions.mjs';
 import { flag, rally, battleship, vault } from './competition.mjs';
 import { escape, investigation, patient } from './cooperation.mjs';
 
+await window.tomcatStudent?.ready;
+
 const missions = { flag, escape, rally, case: investigation, battleship, vault, patient };
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -68,7 +70,7 @@ function makeDeck(mode) {
 }
 
 function save() {
-  if(session.mode!=='online')try { sessionStorage.setItem(storageKey, JSON.stringify(session)); } catch {}
+  if(session.mode!=='online')try { const value=JSON.stringify(session); if(window.tomcatStudent)window.tomcatStudent.set('mission:'+key,sessionStorage,storageKey,value);else sessionStorage.setItem(storageKey,value); } catch {}
 }
 
 function question() {
@@ -334,7 +336,7 @@ for (const button of document.querySelectorAll('[data-mode]')) {
 $('restart').addEventListener('click', () => {
   if (session.phase !== 'finish' && !confirm('End this game and start over?')) return;
   session = undefined;
-  try { sessionStorage.removeItem(storageKey); } catch {}
+  try { if(window.tomcatStudent)window.tomcatStudent.set('mission:'+key,sessionStorage,storageKey,null);else sessionStorage.removeItem(storageKey); } catch {}
   $('match').hidden = true;
   $('setup').hidden = false;
   $('solo').focus();
@@ -356,7 +358,7 @@ $('resume').addEventListener('click', () => {
 });
 
 try {
-  const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+  const saved = JSON.parse((window.tomcatStudent ? window.tomcatStudent.get('mission:'+key,sessionStorage,storageKey) : sessionStorage.getItem(storageKey)) || 'null');
   if (saved?.deck?.length === 18 && saved.index >= 0 && saved.progress &&
       ['question', 'action', 'feedback', 'handoff', 'finish'].includes(saved.phase)) {
     session = saved;
@@ -367,7 +369,7 @@ try {
   }
 } catch {
   session = undefined;
-  try { sessionStorage.removeItem(storageKey); } catch {}
+  try { if(window.tomcatStudent)window.tomcatStudent.set('mission:'+key,sessionStorage,storageKey,null);else sessionStorage.removeItem(storageKey); } catch {}
 }
 
 roomChannel=mountRoom({setup:$('setup'),game:'mission:'+key,block,

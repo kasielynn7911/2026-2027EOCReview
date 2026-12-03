@@ -1,5 +1,6 @@
 'use strict';
-(() => {
+(async () => {
+  await window.tomcatStudent?.ready;
   const $=id=>document.getElementById(id);
   const api=document.body.dataset.assessmentApi;
   const input=new URLSearchParams(location.search);
@@ -25,13 +26,17 @@
     return data;
   }
   function saved(){
-    try{return JSON.parse(localStorage.getItem(storeKey)||'null');}catch{return null;}
+    try{return JSON.parse((window.tomcatStudent?window.tomcatStudent.get('test',localStorage,storeKey):localStorage.getItem(storeKey))||'null');}catch{return null;}
   }
   function persist(){
-    try{localStorage.setItem(storeKey,JSON.stringify({room:room?.id,token,flags:[...flags],focusName}));}catch{}
+    try{
+      const value=JSON.stringify({room:room?.id,token,flags:[...flags],focusName});
+      if(window.tomcatStudent)window.tomcatStudent.set('test',localStorage,storeKey,value);
+      else localStorage.setItem(storeKey,value);
+    }catch{}
   }
   function clearSaved(){
-    try{localStorage.removeItem(storeKey);}catch{}
+    try{if(window.tomcatStudent)window.tomcatStudent.set('test',localStorage,storeKey,null);else localStorage.removeItem(storeKey);}catch{}
     room=null;token='';flags.clear();
   }
   function table(rows){
@@ -189,6 +194,10 @@
       $('availability').textContent=room?'Enter your first name to begin.':'Your teacher hasn’t opened a test yet.';
     }catch{$('availability').textContent='Could not reach your class test. Retrying…';}
     finally{availabilityBusy=false;}
+  }
+  if(window.tomcatStudent?.account()){
+    $('first-name').value=window.tomcatStudent.account().firstName;
+    $('first-name').readOnly=true;
   }
   $('sign-in').addEventListener('submit',async event=>{
     event.preventDefault();
