@@ -116,7 +116,6 @@ window.initWinterLeague = ({headers,signedIn}) => {
   panel.addEventListener("toggle",refresh);
   get("pause").addEventListener("click",()=>{if(current)change("teacher_pause",{paused:!current.paused},!current.paused?"Game paused.":"Game released.");});
   get("release").addEventListener("click",()=>change("teacher_release_players",{},"Paused players were released."));
-  document.querySelector('[data-winter-controls]')?.addEventListener("click",()=>{panel.open=true;});
   get("reset").addEventListener("click",()=>{
     if(current&&confirm("Start a new round? All current answers and scores will be saved.")){
       student="";

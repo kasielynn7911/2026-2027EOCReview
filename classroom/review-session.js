@@ -24,6 +24,7 @@
   const status=el('span','');
   status.setAttribute('role','status');
   panel.append(open,finish,status);
+  installReadingControls(panel);
   (document.querySelector('main')||document.body).prepend(panel);
   const dialog=document.createElement('dialog');
   dialog.className='review-session-dialog';
@@ -42,6 +43,55 @@
   document.body.append(dialog);
   let pendingStart, requiredCount=1, lastInteraction=Date.now(), posting=false, finishing=false;
   let lastPing=0;
+
+  function installReadingControls(target) {
+    const key='tomcat-student-reading-preferences';
+    const fonts=new Map([
+      ['System', 'system-ui, sans-serif'],
+      ['Arial', 'Arial, sans-serif'],
+      ['Verdana', 'Verdana, sans-serif'],
+      ['Georgia', 'Georgia, serif'],
+      ['Trebuchet', '"Trebuchet MS", sans-serif']
+    ]);
+    const saved=load(key)||{};
+    const minimum=80, maximum=150, step=10;
+    let zoom=Number.isInteger(saved.zoom)&&saved.zoom>=minimum&&saved.zoom<=maximum?saved.zoom:100;
+    const controls=el('div');
+    controls.className='review-reading-controls';
+    const label=el('label','Font ');
+    const choose=el('select');
+    choose.append(...[...fonts.keys()].map(name=>new Option(name,name)));
+    choose.value=fonts.has(saved.font)?saved.font:'System';
+    label.append(choose);
+    const decrease=el('button','−'), increase=el('button','+');
+    decrease.type=increase.type='button';
+    decrease.setAttribute('aria-label','Zoom out');
+    increase.setAttribute('aria-label','Zoom in');
+    const amount=el('output');
+    amount.setAttribute('aria-label','Zoom level');
+    const zoomGroup=el('div');
+    zoomGroup.setAttribute('role','group');
+    zoomGroup.setAttribute('aria-label','Zoom');
+    zoomGroup.append(el('span','Zoom'),decrease,amount,increase);
+    controls.append(label,zoomGroup);
+    target.append(controls);
+
+    function apply() {
+      document.body.style.fontFamily=choose.value==='System'?'':fonts.get(choose.value);
+      document.body.style.zoom=zoom/100;
+      amount.textContent=zoom+'%';
+      decrease.disabled=zoom<=minimum;
+      increase.disabled=zoom>=maximum;
+    }
+    function update() {
+      apply();
+      store(key,{font:choose.value,zoom});
+    }
+    choose.addEventListener('change',update);
+    decrease.addEventListener('click',()=>{zoom=Math.max(minimum,zoom-step);update();});
+    increase.addEventListener('click',()=>{zoom=Math.min(maximum,zoom+step);update();});
+    apply();
+  }
 
   function showStatus() {
     const current=seats().filter(Boolean);

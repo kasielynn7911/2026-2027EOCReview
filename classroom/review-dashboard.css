@@ -1,6 +1,12 @@
 .review-session-student { display: flex; flex-wrap: wrap; gap: .45rem .75rem; align-items: center; margin: 0 0 .8rem; }
 .review-session-student button, .review-session-dialog button { cursor: pointer; font: inherit; font-weight: 750; padding: .38rem .75rem; border: 1px solid #a58bb8; border-radius: .45rem; color: #fff; background: #49216d; }
 .review-session-student [hidden] { display: none; }
+.review-reading-controls, .review-reading-controls > div { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.review-reading-controls { margin-inline-start: auto; }
+.review-reading-controls label { display: flex; gap: .35rem; align-items: center; margin: 0; }
+.review-reading-controls select { font: inherit; padding: .3rem; }
+.review-reading-controls output { min-width: 3rem; text-align: center; }
+.review-reading-controls button:disabled { opacity: .55; cursor: default; }
 .review-session-dialog { background: #faf7fc; color: #241a30; width: min(30rem,calc(100% - 1.6rem)); border: 1px solid #ae9cbc; border-radius: .7rem; padding: 1rem; }
 .review-session-dialog::backdrop { background: #221a2ad9; }
 .review-session-dialog label { display: grid; gap: .25rem; margin: .55rem 0; }

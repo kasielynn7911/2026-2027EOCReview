@@ -95,6 +95,11 @@ window.initTeacherActivityTiles = ({ headers }) => {
   }
 
   for (const option of mode.options) addControl(option.text, 'Game controls', winter, option.value, cards[option.value]?.image);
+  document.querySelector('[data-winter-controls]')?.addEventListener('click', () => {
+    const selected = buttons[mode.selectedIndex];
+    if (selected.getAttribute('aria-expanded') !== 'true') selected.click();
+    else winter.open = true;
+  });
   addControl(cards.races.title, cards.races.detail, race, null, cards.races.image);
   const directGames = new Map();
   for (const [key, card] of Object.entries(cards)) {
