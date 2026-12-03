@@ -3,10 +3,13 @@
 <link rel="stylesheet" href="./class-lock.css"><link rel="stylesheet" href="./review-dashboard.css"><script defer src="./review-session.js" data-review="class"></script>
 <script defer src="./class-lock.js" data-guard="game"></script>
 <script>
-const rescue=new URLSearchParams(location.search).get("game")==="rescue";
-const design=document.createElement("link");
-design.rel="stylesheet"; design.href=rescue?"../holiday-preview/whiteout/mission.css?v=night":"../holiday-preview/winter.css?v=whiteout";
-document.head.append(design);
+{
+  const rescue=new URLSearchParams(location.search).get("game")==="rescue";
+  const design=document.createElement("link");
+  design.rel="stylesheet";
+  design.href=rescue?"../holiday-preview/whiteout/mission.css?v=night":"../holiday-preview/winter.css?v=whiteout";
+  document.head.append(design);
+}
 </script>
 <link rel="stylesheet" href="play.css"><script defer src="play.js?v=3"></script><link rel="stylesheet" href="./class-help.css"><script defer src="./class-help.js" data-student-help="class"></script>
 </head>
