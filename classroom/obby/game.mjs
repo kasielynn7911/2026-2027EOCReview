@@ -7,6 +7,8 @@ const block = Number(new URLSearchParams(location.search).get('block'));
 const hero = document.querySelector('.hero');
 const dialog = el('checkpoint');
 const stage = el('stage');
+const focusDialog = el('focus-hold');
+const focusApi = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api';
 const cover = stage.firstElementChild;
 const keys = new Set();
 const keyboard = new Map([
@@ -17,10 +19,61 @@ const keyboard = new Map([
 const classValid = [1, 3, 4, 5].includes(block);
 let world, room, record, storageKey, opening = 0;
 let phase = 'idle', mode = '', question, firstTry, cleared = 0;
+let identity, focusPending, held = false, restoreQuestion = false;
 let pendingRace = 0, confirmedRace = 0, raceCode = '', syncing = false, jumpTimer;
 
 function announce(message) { el('status').textContent = message; }
-function blocked() { return !classValid || Boolean(window.tomcatPlayGate?.blocked()); }
+function blocked() { return !classValid || held || Boolean(window.tomcatPlayGate?.blocked()); }
+function focusState(frozen, paused) {
+  const next = frozen || paused;
+  if (held === next) return;
+  held = next;
+  keys.clear();
+  if (held) {
+    restoreQuestion = dialog.open;
+    if (restoreQuestion) dialog.close();
+    el('focus-heading').textContent = frozen ? 'Your teacher froze your game' : 'Your teacher paused this class';
+    if (!focusDialog.open) focusDialog.showModal();
+  } else {
+    focusDialog.close();
+    if (restoreQuestion && ['question','reason','earned'].includes(phase)) dialog.showModal();
+    else if (phase === 'run') stage.focus({preventScroll:true});
+    restoreQuestion = false;
+  }
+}
+focusDialog.addEventListener('cancel', event => event.preventDefault());
+
+function seatFor(name) {
+  const key = 'skyline-seat:' + block + ':' + name.toLowerCase();
+  let token = crypto.randomUUID();
+  try {
+    token = sessionStorage.getItem(key) || token;
+    sessionStorage.setItem(key, token);
+  } catch {}
+  return {name, token};
+}
+
+async function updateFocus() {
+  if (!identity || focusPending === identity || document.hidden) return;
+  const player = identity;
+  focusPending = player;
+  try {
+    const response = await fetch(focusApi, {
+      method:'POST', cache:'no-store', signal:AbortSignal.timeout(5500),
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'obby_presence', block, ...player})
+    });
+    const status = await response.json();
+    if (identity !== player) return;
+    if (response.status === 423 && status.gamesLocked) window.tomcatPlayGate?.locked(block);
+    if (response.ok) focusState(status.frozen === true, status.paused === true);
+  } catch {
+    // Keep the last teacher instruction when the connection drops.
+  } finally {
+    if (focusPending === player) focusPending = null;
+  }
+}
+
 function save() {
   try { localStorage.setItem(storageKey, JSON.stringify(record)); } catch {}
 }
@@ -200,11 +253,11 @@ el('respawn').addEventListener('click', () => {
 });
 
 async function syncRace() {
-  if (mode !== 'race' || syncing || pendingRace <= confirmedRace || !room.canAct()) return;
+  if (mode !== 'race' || blocked() || syncing || pendingRace <= confirmedRace || !room.canAct()) return;
   const code = raceCode;
   syncing = true;
   try {
-    while (mode === 'race' && raceCode === code && pendingRace > confirmedRace && room.canAct()) {
+    while (mode === 'race' && !blocked() && raceCode === code && pendingRace > confirmedRace && room.canAct()) {
       const next = confirmedRace + 1;
       if (!await room.raceCheckpoint(next)) break;
       if (raceCode === code) confirmedRace = Math.max(confirmedRace, next);
@@ -238,6 +291,8 @@ async function start(kind, name) {
   stage.replaceChildren(cover);
   dialog.close();
   mode = kind;
+  identity = seatFor(name);
+  void updateFocus();
   phase = 'loading';
   el('solo').disabled = true;
   el('project').removeAttribute('data-project');
@@ -294,6 +349,8 @@ if (classValid) {
       stage.replaceChildren(cover);
       mode = '';
       phase = 'idle';
+      identity = null;
+      focusState(false, false);
       dialog.close();
       display();
       el('solo').disabled = false;
@@ -308,6 +365,7 @@ if (classValid) {
     });
   });
   setInterval(() => void syncRace(), 1600);
+  setInterval(() => void updateFocus(), 2500);
 } else {
   el('solo').disabled = true;
   announce('Open Skyline Obby through your class link in Clever.');
@@ -333,7 +391,13 @@ window.addEventListener('keyup', event => {
   if (movement !== 'jump') keys.delete(movement);
 });
 window.addEventListener('blur', () => keys.clear());
-document.addEventListener('visibilitychange', () => keys.clear());
+document.addEventListener('visibilitychange', () => {
+  keys.clear();
+  if (!document.hidden) void updateFocus();
+});
+stage.addEventListener('pointerdown', () => {
+  if (!blocked() && phase === 'run') stage.focus({preventScroll:true});
+});
 for (const button of el('touch').querySelectorAll('button')) {
   const movement = button.dataset.key;
   button.addEventListener('pointerdown', event => {

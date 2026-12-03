@@ -49,7 +49,14 @@ window.initTeacherActivityTiles = ({ headers }) => {
   toolbar.append(block.closest('label'), access, accessStatus, winter.querySelector('#winter-link'));
   const oldSelector = mode.closest('.row');
   oldSelector.hidden = true;
-  controls.append(winter, race, post);
+  const skyline = document.createElement('details');
+  skyline.id = 'skyline-focus';
+  skyline.className = 'panel';
+  const skylineSummary = document.createElement('summary');
+  skylineSummary.textContent = 'Skyline Obby · Game controls';
+  skyline.append(skylineSummary);
+  controls.append(winter, skyline, race, post);
+  window.initSkylineFocus?.({classSelect:block, headers, panel:skyline});
   const makeup = document.createElement('section');
   makeup.className = 'panel';
   makeup.innerHTML = '<h2>Make-up work</h2><p class="muted">Links posted here appear on this class’s student page.</p>' +
@@ -68,7 +75,7 @@ window.initTeacherActivityTiles = ({ headers }) => {
     return item;
   }
 
-  const panels = [winter, race, post];
+  const panels = [winter, skyline, race, post];
   const buttons = [];
   function select(button, panel, title, game) {
     const show = button.getAttribute('aria-expanded') !== 'true';
@@ -102,9 +109,11 @@ window.initTeacherActivityTiles = ({ headers }) => {
   }
   document.querySelector('[data-winter-controls]')?.addEventListener('click', openWinter);
   addControl(cards.races.title, cards.races.detail, race, null, cards.races.image);
+  addControl(cards.obby.title, 'Freeze, unfreeze, or open the game', skyline, null, cards.obby.image);
+  const skylineTile = buttons.at(-1);
   const directGames = new Map();
   for (const [key, card] of Object.entries(cards)) {
-    if (key === 'races' || [...mode.options].some(option => option.value === key)) continue;
+    if (key === 'races' || key === 'obby' || [...mode.options].some(option => option.value === key)) continue;
     const link = document.createElement('a');
     link.href = linkFor(key, block.value);
     link.target = '_blank';
@@ -115,6 +124,7 @@ window.initTeacherActivityTiles = ({ headers }) => {
   addControl('Post an activity', 'Add a link to the class page', post);
   for (const panel of panels) { panel.open = false; panel.hidden = true; }
   if (location.hash === '#winter-league') openWinter();
+  if (location.hash === '#skyline-focus') skylineTile.click();
 
   let catalogRequest;
   async function loadCatalog() {
