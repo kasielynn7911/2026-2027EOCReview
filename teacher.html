@@ -5,7 +5,7 @@
 <meta property="og:image:alt" content="Tomcat Algebra I: Games, Tests, Live Results">
 <link rel="icon" type="image/png" href="https://kasielynn7911.github.io/2026-2027EOCReview/classroom/thumbnails/tomcat-algebra-i.png">
 <link rel="stylesheet" href="./teacher-appearance.css">
-<link rel="stylesheet" href="./classroom/activity-grid.css?v=6">
+<link rel="stylesheet" href="./classroom/activity-grid.css?v=7">
 <link rel="stylesheet" href="./classroom/class-help.css">
 <link rel="stylesheet" href="./classroom/review-dashboard.css?v=2">
 <link rel="stylesheet" href="./classroom/tests/assessment.css">
@@ -120,10 +120,10 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <script src="./classroom/game-cards.js?v=6"></script>
 <script src="./classroom/teacher-makeup.js"></script>
 <script src="./classroom/class-help.js"></script>
-<script src="./classroom/review-dashboard.js?v=4"></script>
+<script src="./classroom/review-dashboard.js?v=5"></script>
 <script src="./classroom/tests/teacher.js?v=2"></script>
 <script src="./classroom/obby/teacher-focus.js?v=1"></script>
-<script src="./classroom/activity-tiles.js?v=8"></script>
+<script src="./classroom/activity-tiles.js?v=9"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
 <script src="./tct-day1.js"></script>
@@ -428,11 +428,11 @@ const csv=[cols.join(','),...records.map(r=>cols.map(c=>clean(c==='answers'?(Num
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='tomcat_eoc_results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})??(()=>{});
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
-window.initTeacherActivityTiles?.({headers:teacherHeaders});
+const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
 window.initClassroomFocus?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 window.initTeacherStudentAccounts?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 window.initTeacherClassHelp?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
-window.initReviewDashboard?.({headers:teacherHeaders,signedIn:()=>Boolean(credential()),responseText});
+window.initReviewDashboard?.({headers:teacherHeaders,signedIn:()=>Boolean(credential()),responseText,activityShelf});
 window.initAssessmentTeacher?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 openDashboard();
 setInterval(()=>{if(credential())refresh()},5000);

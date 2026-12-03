@@ -125,7 +125,7 @@
     if(report.events.length)region.append(create('h3','Answer history'),recent.scroll);
   }
 
-  window.initReviewDashboard=({headers,signedIn,responseText})=>{
+  window.initReviewDashboard=({headers,signedIn,responseText,activityShelf})=>{
     const panel=create('details');
     panel.className='panel review-dashboard';
     panel.open=true;
@@ -133,10 +133,12 @@
     const toolbar=create('div');
     toolbar.className='review-toolbar';
     const choose=create('label','Class ');
-    const block=create('select');
-    block.setAttribute('aria-label','Class');
-    block.append(new Option('All classes','all'),...Object.entries(labels).map(([id,label])=>new Option(label,id)));
-    choose.append(block);
+    const block=activityShelf?.block || create('select');
+    if(!activityShelf){
+      block.setAttribute('aria-label','Class');
+      block.append(new Option('All classes','all'),...Object.entries(labels).map(([id,label])=>new Option(label,id)));
+      choose.append(block);
+    }
     const current=create('label','Show ');
     const filter=create('select');
     filter.setAttribute('aria-label','Show sessions');
@@ -145,7 +147,8 @@
     const status=create('span');
     status.className='review-status';
     status.setAttribute('role','status');
-    toolbar.append(choose,current,status);
+    if(!activityShelf)toolbar.append(choose);
+    toolbar.append(current,status);
     const overview=table(['Student','Class','Session','Overall score','Highest standard score','Lowest standard score','Latest activity','Latest answer']);
     const evidence=create('div');
     evidence.className='review-evidence';
@@ -158,12 +161,94 @@
     const testRoster=table(['Student','Class','Test','On question','Responses','Status']);
     const testStatus=create('p');
     testStatus.className='review-status';
-    panel.append(toolbar,create('h3','Tests in progress'),testStatus,testRoster.scroll,create('h3','Live game activity and session reports'),overview.scroll,evidence,
+    const sessions=create('details');
+    sessions.append(create('summary','Full session reports'),overview.scroll,evidence);
+    panel.append(toolbar,create('h3','Tests in progress'),testStatus,testRoster.scroll,sessions,
       create('h3','Worksheets in progress'),worksheetStatus,worksheets.scroll,worksheetEvidence);
-    document.querySelector('#app').prepend(panel);
+    if(activityShelf)activityShelf.controls.after(panel);
+    else document.querySelector('#app').prepend(panel);
     let rows=[], selected='', signature='', revision=0;
     let drafts=[], selectedDraft='', draftSignature='', liveTests=[], testSignature='';
     let busy=false;
+    const gamePanels=activityShelf?.progressPanels || new Map();
+    const activityKeys=new Map(Object.entries(window.tomcatGameCards?.cards || {})
+      .map(([key,card])=>[card.title.toLowerCase(),key]));
+    for(const name of ['Timed Packet Race','Packet Race','TCT Formula Race'])activityKeys.set(name.toLowerCase(),'races');
+    const gameSelections=new Map();
+    const gameSignatures=new Map();
+    let gameRows=new Map();
+    for(const [key,panel] of gamePanels){
+      panel.details.addEventListener('toggle',()=>{
+        if(panel.details.open)drawGame(key);
+        else{
+          panel.content.replaceChildren();
+          gameSignatures.delete(key);
+        }
+      });
+    }
+    function drawGame(key){
+      const panel=gamePanels.get(key);
+      const reports=gameRows.get(key)||[];
+      panel.summary.textContent='Student progress'+(reports.length?' · '+reports.length:'');
+      if(!panel.details.open)return;
+      const selected=gameSelections.get(key);
+      const previous=gameSignatures.get(key);
+      const next=JSON.stringify([reports,selected]);
+      if(previous===next)return;
+      gameSignatures.set(key,next);
+      const selection=reports.find(report=>report.id===selected);
+      if(!reports.length){
+        panel.content.replaceChildren(create('p','No game responses for this block yet.'));
+        return;
+      }
+      const list=table(['Student','Session','Score','Latest standard']);
+      for(const report of reports){
+        const row=create('tr');
+        const button=create('button',name(report));
+        button.type='button';
+        button.className='review-select secondary';
+        button.dataset.gameSession=report.id;
+        button.setAttribute('aria-pressed',String(selected===report.id));
+        button.addEventListener('click',()=>{
+          gameSelections.set(key,report.id);
+          drawGame(key);
+        });
+        cell(row).append(button);
+        cell(row,report.status);
+        const score=totals(report);
+        bar(cell(row),score.correct,score.total);
+        cell(row,report.events.at(-1)?.standard||'—');
+        list.body.append(row);
+      }
+      const detail=create('div');
+      detail.className='review-evidence';
+      const focusId=document.activeElement?.dataset.gameSession;
+      panel.content.replaceChildren(list.scroll,detail);
+      showEvidence(detail,selection);
+      if(focusId)for(const button of list.body.querySelectorAll('button')){
+        if(button.dataset.gameSession===focusId)button.focus({preventScroll:true});
+      }
+    }
+    function drawGames(reports){
+      gameRows=new Map();
+      for(const report of reports){
+        const eventsByGame=new Map();
+        for(const event of report.events){
+          const key=activityKeys.get(event.activity?.trim().toLowerCase());
+          if(!key)continue;
+          if(!eventsByGame.has(key))eventsByGame.set(key,[]);
+          eventsByGame.get(key).push(event);
+        }
+        for(const [key,events] of eventsByGame){
+          if(!gameRows.has(key))gameRows.set(key,[]);
+          gameRows.get(key).push({
+            id:report.id,first_name:report.first_name,block:report.block,status:report.status,events
+          });
+        }
+      }
+      for(const key of gamePanels.keys())drawGame(key);
+    }
+
     function drawTests(){
       const rows=liveTests.map(attempt=>{
         const row=create('tr'), inspect=create('button',attempt.name||'Student');
@@ -223,6 +308,7 @@
     function draw(){
       const visible=rows.filter(row=>filter.value==='all'||(filter.value==='active')===(row.status==='Active'))
         .sort((first,second)=>Number(second.status==='Active')-Number(first.status==='Active'));
+      drawGames(visible);
       const controls=new Map([...overview.body.querySelectorAll('button')].map(button=>[button.dataset.session,button]));
       const items=[];
       for(const report of visible){
@@ -290,6 +376,7 @@
     document.addEventListener('visibilitychange',refresh);
     filter.addEventListener('change',draw);
     block.addEventListener('change',()=>{
+      gameSelections.clear();
       revision++;rows=[];signature='';selected='';drafts=[];draftSignature='';selectedDraft='';
       liveTests=[];testSignature='';testStatus.textContent='Loading tests…';
       status.textContent='Loading class…';worksheetStatus.textContent='Loading class…';

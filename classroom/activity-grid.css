@@ -80,3 +80,19 @@
 .dashboard-dropdown > summary { cursor: pointer; font-size: 1.12rem; font-weight: 750; }
 .dashboard-dropdown > summary:focus-visible { outline: 3px solid #1764a7; outline-offset: 4px; }
 .dashboard-dropdown > summary + p { margin-top: .65rem; }
+
+:is(#app, .page) .activity-grid .game-with-progress .activity-tile { height: auto; }
+.game-progress { margin-top: .35rem; }
+.game-progress > summary {
+  cursor: pointer;
+  padding: .45rem .6rem;
+  border: 1px solid #d4cbd6;
+  border-radius: .55rem;
+  font-weight: 650;
+}
+.game-progress-content { padding: .55rem 0; }
+.activity-grid .game-with-progress:has(> .game-progress[open]) { grid-column: 1 / -1; }
+.game-with-progress:has(> .game-progress[open]) > .activity-tile {
+  max-width: 16rem;
+}
+.game-progress-content > p { margin: .1rem .5rem; }

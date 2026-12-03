@@ -66,11 +66,31 @@ window.initTeacherActivityTiles = ({ headers }) => {
   const makeupEmpty = makeup.querySelector('.makeup-empty');
   window.initTeacherMakeupLog?.(makeup, block);
 
-  function tile(element, title, detail, image, list = grid) {
+  const progressPanels = new Map();
+  function tile(element, title, detail, image, list = grid, gameKey) {
     const item = document.createElement('li');
     element.className = 'activity-tile';
     addContents(element, title, detail, image);
     item.append(element);
+    if (gameKey) {
+      item.classList.add('game-with-progress');
+      const details = document.createElement('details');
+      details.className = 'game-progress';
+      details.name = 'teacher-game-progress';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Student progress';
+      summary.setAttribute('aria-label', title + ' student progress');
+      const content = document.createElement('div');
+      content.className = 'game-progress-content';
+      details.append(summary, content);
+      item.append(details);
+      progressPanels.set(gameKey, { details, content, summary });
+      details.addEventListener('toggle', () => {
+        if (details.open) for (const other of progressPanels.values()) {
+          if (other.details !== details) other.details.open = false;
+        }
+      });
+    }
     list.append(item);
     return item;
   }
@@ -91,14 +111,14 @@ window.initTeacherActivityTiles = ({ headers }) => {
     }
   }
 
-  function addControl(title, detail, panel, game, image) {
+  function addControl(title, detail, panel, game, image, progressKey = game) {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-expanded', 'false');
     button.setAttribute('aria-controls', panel.id);
     button.addEventListener('click', () => select(button, panel, title, game));
     buttons.push(button);
-    tile(button, title, detail, image);
+    tile(button, title, detail, image, grid, progressKey);
   }
 
   for (const option of mode.options) addControl(option.text, 'Game controls', winter, option.value, cards[option.value]?.image);
@@ -108,8 +128,8 @@ window.initTeacherActivityTiles = ({ headers }) => {
     else winter.open = true;
   }
   document.querySelector('[data-winter-controls]')?.addEventListener('click', openWinter);
-  addControl(cards.races.title, cards.races.detail, race, null, cards.races.image);
-  addControl(cards.obby.title, 'Freeze, unfreeze, or open the game', skyline, null, cards.obby.image);
+  addControl(cards.races.title, cards.races.detail, race, null, cards.races.image, 'races');
+  addControl(cards.obby.title, 'Freeze, unfreeze, or open the game', skyline, null, cards.obby.image, 'obby');
   const skylineTile = buttons.at(-1);
   const directGames = new Map();
   for (const [key, card] of Object.entries(cards)) {
@@ -119,7 +139,7 @@ window.initTeacherActivityTiles = ({ headers }) => {
     link.target = '_blank';
     link.rel = 'noopener';
     directGames.set(key, link);
-    tile(link, card.title, card.detail, card.image);
+    tile(link, card.title, card.detail, card.image, grid, key);
   }
   addControl('Post an activity', 'Add a link to the class page', post);
   for (const panel of panels) { panel.open = false; panel.hidden = true; }
@@ -203,4 +223,5 @@ window.initTeacherActivityTiles = ({ headers }) => {
     if (event.detail.block === block.value) loadCatalog();
   });
   loadCatalog();
+  return { block, progressPanels, controls };
 };
