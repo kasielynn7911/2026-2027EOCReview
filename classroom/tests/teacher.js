@@ -1,0 +1,200 @@
+'use strict';
+(() => {
+  const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
+  const time=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
+  const date=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const labels={1:'Block 1',3:'Block 3',4:'Block 4',5:'TCT'};
+  const defaultApi='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-assessment-api';
+  const status=(attempt,room)=>attempt.submitted_at?'Submitted':room?.closed_at?'Closed':attempt.frozen?'Frozen':room?.paused?'Paused':'Testing';
+  function scoreText(attempt,room){
+    const score=attempt.score;
+    const final=Boolean(attempt.submitted_at||room?.closed_at);
+    const denominator=final?score.total:score.answered;
+    if(!denominator)return 'No scored answers';
+    return score.right+'/'+denominator+' · '+Math.round(score.right/denominator*100)+'%'+(final?'':' of answered');
+  }
+  function button(label,listener){
+    const element=node('button',label);element.type='button';element.className='secondary';
+    element.addEventListener('click',listener);
+    return element;
+  }
+  function cell(row,text){const column=node('td',text);row.append(column);return column;}
+  function table(headings){
+    const wrap=node('div'), element=node('table'), head=node('thead'), row=node('tr'), body=node('tbody');
+    wrap.className='test-table-wrap';
+    for(const label of headings){const th=node('th',label);th.scope='col';row.append(th);}
+    head.append(row);element.append(head,body);wrap.append(element);
+    return {wrap,body};
+  }
+  function showResponses(root,attempt,room){
+    root.replaceChildren();
+    if(!attempt)return;
+    const title=node('h3',attempt.name+' · '+status(attempt,room));
+    const heading=node('p',scoreText(attempt,room)+' · '+attempt.score.answered+' of '+attempt.score.total+' complete');
+    root.append(title,heading);
+    for(const [index,q] of attempt.report.entries()){
+      const part=node('article');
+      const outcome=q.correct===true?'Correct':q.correct===false?'Incorrect':'Incomplete';
+      part.append(node('h4','Question '+(index+1)+' · '+outcome),
+        node('p',q.standard+' · DOK '+q.dok),node('p',q.prompt));
+      if(q.table){
+        const element=table(q.table[0]);
+        for(const data of q.table.slice(1)){const row=node('tr');for(const value of data)cell(row,value);element.body.append(row);}
+        part.append(element.wrap);
+      }
+      part.append(node('p','Student chose: '+(q.choices[q.response.choice]||'No answer')),node('p','Answer key: '+q.choices[q.key]));
+      if(q.reasons)part.append(node('p','Student chose for reasoning: '+(q.reasons[q.response.reason]||'No answer')),
+        node('p','Expected reasoning: '+q.reasons[q.reasonKey]));
+      root.append(part);
+    }
+  }
+
+  function init({headers=()=>({}),signedIn=()=>true,classes,api=defaultApi,root=document.querySelector('#app')}={}){
+    if(!root||root.querySelector('.teacher-tests'))return;
+    const selectedClasses=classes||Object.entries(labels).map(([id,name])=>({id,name,studentUrl:'classroom/tests/?block='+id}));
+    if(!selectedClasses.length)return;
+    const panel=node('details');panel.className='panel dashboard-dropdown teacher-tests';panel.id='assessment-controls';
+    panel.append(node('summary','Tests'));
+    const toolbar=node('div');toolbar.className='test-actions';
+    const classLabel=node('label','Class ');
+    const classSelect=node('select');classSelect.append(...selectedClasses.map(({id,name})=>new Option(name,id)));classLabel.append(classSelect);
+    const roomLabel=node('label','Test session ');
+    const roomSelect=node('select');roomLabel.append(roomSelect);
+    const open=button('Open Algebra 1 Readiness Test',()=>modify('teacher_open'));
+    const studentLink=node('a','Open student test');
+    toolbar.append(classLabel,roomLabel,open,studentLink);
+    const notice=node('p');notice.setAttribute('role','status');
+    const actions=node('div');actions.className='test-actions';
+    const focus=button('Turn Focus off',()=>modify('teacher_focus',{value:!currentRoom.focus}));
+    const pause=button('Pause class',()=>modify('teacher_pause',{value:!currentRoom.paused}));
+    const release=button('Unfreeze all students',()=>modify('teacher_release_all'));
+    const close=button('Close test',()=>{
+      if(confirm('Close this test to further work? Student responses will stay in your dashboard.'))modify('teacher_close');
+    });
+    actions.append(focus,pause,release,close);
+    const roster=table(['Student','Status','On question','Responses','Current score','Departures','Controls']);
+    const detail=node('div');detail.className='live-test-detail';
+    panel.append(toolbar,notice,actions,roster.wrap,detail);
+    const live=root.querySelector('.review-dashboard');
+    if(live)live.after(panel);else root.prepend(panel);
+    let rooms=[], chosenRoom='', selected='', currentRoom=null, rows=[], generation=0, reading=false, writing=false;
+    let rosterSignature='',detailSignature='';
+    function say(text){if(notice.textContent!==text)notice.textContent=text;}
+    async function request(action,fields={}){
+      const classroom=selectedClasses.find(item=>String(item.id)===classSelect.value);
+      const target=classes?{classId:classroom.id}:{block:Number(classroom.id)};
+      const res=await fetch(api,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(7000),
+        headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action,...target,room:chosenRoom||undefined,...fields})});
+      const body=await res.json();
+      if(!res.ok)throw Error(body.error||'Could not reach test service.');
+      return body;
+    }
+    function setSessions(next){
+      rooms=next;
+      const previous=chosenRoom;
+      if(!rooms.some(room=>room.id===chosenRoom))chosenRoom=rooms.find(room=>!room.closed_at)?.id||rooms[0]?.id||'';
+      roomSelect.replaceChildren(...(rooms.length?rooms.map(room=>new Option(room.title+' · '+date.format(new Date(room.opened_at))+(room.closed_at?' · Closed':' · Open'),room.id)):[new Option('No tests yet','')]));
+      roomSelect.value=chosenRoom;
+      if(previous!==chosenRoom){selected='';currentRoom=null;rows=[];rosterSignature='';detailSignature='';detail.replaceChildren();}
+    }
+    function updateButtons(){
+      open.disabled=writing||rooms.some(room=>!room.closed_at);
+      actions.hidden=!currentRoom||Boolean(currentRoom.closed_at);
+      if(!currentRoom)return;
+      focus.textContent=currentRoom.focus?'Focus on · Turn off':'Focus off · Turn on';
+      focus.setAttribute('aria-pressed',String(currentRoom.focus));
+      pause.textContent=currentRoom.paused?'Resume class':'Pause class';
+      for(const control of [focus,pause,close])control.disabled=writing;
+      release.disabled=writing||!rows.some(r=>r.frozen&&!r.submitted_at);
+    }
+    function drawRoster(){
+      const sig=JSON.stringify([rows,currentRoom?.paused,currentRoom?.closed_at,selected,writing]);
+      if(sig===rosterSignature)return;
+      rosterSignature=sig;
+      const existing=new Map([...roster.body.querySelectorAll('[data-attempt]')].map(control=>[control.dataset.attempt,control]));
+      const items=rows.map(attempt=>{
+        const row=node('tr');
+        let watch=existing.get(attempt.id);
+        if(!watch){
+          watch=button(attempt.name,()=>{selected=attempt.id;generation++;drawRoster();void refresh();});
+          watch.dataset.attempt=attempt.id;
+        }
+        watch.setAttribute('aria-pressed',String(selected===attempt.id));
+        const name=cell(row);name.append(watch,node('div','Started '+time.format(new Date(attempt.joined_at))));
+        cell(row,status(attempt,currentRoom));
+        cell(row,attempt.submitted_at?'—':String(attempt.position+1));
+        cell(row,attempt.score.answered+'/'+attempt.score.total);
+        cell(row,scoreText(attempt,currentRoom));
+        cell(row,String(attempt.departures));
+        const control=cell(row);
+        if(currentRoom&&!currentRoom.closed_at&&!attempt.submitted_at){
+          const freeze=button(attempt.frozen?'Unfreeze':'Freeze',()=>modify('teacher_freeze',{attempt:attempt.id,value:!attempt.frozen}));
+          freeze.setAttribute('aria-label',(attempt.frozen?'Unfreeze ':'Freeze ')+attempt.name);
+          freeze.disabled=writing;control.append(freeze);
+        }
+        return row;
+      });
+      if(!items.length){const row=node('tr');cell(row,chosenRoom?'No students have started this test.':'Open a test to let students join.').colSpan=7;items.push(row);}
+      roster.body.replaceChildren(...items);
+    }
+    async function refresh(){
+      if(!panel.open||!signedIn()||reading||writing||document.hidden)return;
+      reading=true;const epoch=generation;
+      try{
+        if(!chosenRoom){
+          const data=await request('teacher_list');
+          if(epoch!==generation)return;
+          setSessions(data.rooms);
+        }
+        if(chosenRoom){
+          const data=await request('teacher_view',{attempt:selected||undefined});
+          if(epoch!==generation)return;
+          currentRoom=data.room;
+          rooms=rooms.map(room=>room.id===data.room.id?data.room:room);
+          rows=data.attempts;
+          const sig=JSON.stringify([data.detail,currentRoom.paused,currentRoom.closed_at]);
+          if(sig!==detailSignature){detailSignature=sig;showResponses(detail,data.detail,currentRoom);}
+        }
+        drawRoster();updateButtons();
+        say(currentRoom?'Updated '+time.format(new Date()):'Choose a class and open a test.');
+      }catch(error){if(epoch===generation)say(error.message);}
+      finally{reading=false;if(epoch!==generation)void refresh();}
+    }
+    async function list(){
+      const epoch=++generation;
+      try{
+        const data=await request('teacher_list');
+        if(epoch!==generation)return;
+        setSessions(data.rooms);updateButtons();
+      }catch(error){if(epoch===generation)say(error.message);}
+    }
+    async function modify(action,fields={}){
+      if(writing)return;
+      generation++;writing=true;updateButtons();drawRoster();
+      try{
+        const data=await request(action,fields);
+        if(data.room)chosenRoom=data.room.id;
+        if(action==='teacher_open'||action==='teacher_close')await list();
+      }catch(error){say(error.message);return;}
+      finally{writing=false;updateButtons();drawRoster();}
+      void refresh();
+    }
+    function linkClass(){
+      studentLink.href=selectedClasses.find(item=>String(item.id)===classSelect.value).studentUrl;
+    }
+    classSelect.addEventListener('change',async()=>{
+      generation++;rooms=[];chosenRoom='';selected='';currentRoom=null;rows=[];detail.replaceChildren();linkClass();
+      updateButtons();drawRoster();await list();void refresh();
+    });
+    roomSelect.addEventListener('change',()=>{
+      generation++;chosenRoom=roomSelect.value;selected='';currentRoom=null;rows=[];detail.replaceChildren();drawRoster();updateButtons();void refresh();
+    });
+    panel.addEventListener('toggle',()=>{if(panel.open&&!reading)void refresh();});
+    document.addEventListener('visibilitychange',refresh);
+    setInterval(refresh,1600);
+    drawRoster();updateButtons();linkClass();
+  }
+  window.initAssessmentTeacher=init;
+  const pilot=document.querySelector('[data-pilot-tests]');
+  if(pilot)init({root:pilot,classes:JSON.parse(pilot.dataset.pilotTests),api:'/api/tests'});
+})();

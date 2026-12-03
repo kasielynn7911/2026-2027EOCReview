@@ -63,6 +63,8 @@ if (!labels[block]) {
   el("makeup").hidden = true;
 } else {
   el("class-name").textContent = labels[block];
+  el("student-tests").hidden = false;
+  el("student-test-link").href = "./tests/?block=" + block;
   window.tomcatClassLock.watch(block,status=>{
     gamesOpen = status === "open";
     el("game-cards").hidden = !gamesOpen;

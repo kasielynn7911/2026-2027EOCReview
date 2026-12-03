@@ -21,6 +21,11 @@
   const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
   const panel=document.createElement('div');
   panel.className='review-session-student';
+  if(script.hasAttribute('data-reading-only')){
+    installReadingControls(panel);
+    (document.querySelector('main')||document.body).prepend(panel);
+    return;
+  }
   const open=el('button','Start review session');
   open.type='button';
   const finish=el('button','Finish review session');

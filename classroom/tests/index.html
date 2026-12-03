@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex"><title>Assessment Room</title>
+  <link rel="stylesheet" href="assessment.css">
+  <link rel="stylesheet" href="../review-dashboard.css?v=4">
+  <script defer src="../review-session.js?v=6" data-reading-only></script>
+  <script defer src="student.js"></script>
+</head>
+<body data-assessment-api="https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-assessment-api">
+  <header class="assessment-header"><a id="class-link" href="../">← Class activities</a><span>Assessment Room</span></header>
+  <main class="assessment-shell">
+    <section class="assessment-card" id="test-join">
+      <h1 id="test-title">Class test</h1>
+      <p id="availability" role="status">Checking for an open test…</p>
+      <form id="sign-in" hidden>
+        <label for="first-name">First name</label>
+        <input id="first-name" name="firstName" required maxlength="40" autocomplete="off">
+        <button type="submit">Start test</button>
+      </form>
+    </section>
+    <section id="test-room" hidden>
+      <h1 id="test-heading">Class test</h1>
+      <p id="sync-status" role="status"></p>
+      <section id="test-hold" class="assessment-card" aria-label="Test paused" hidden>
+        <h2>Test paused</h2><p id="hold-detail"></p>
+      </section>
+      <div class="test-layout" id="test-work">
+        <nav class="assessment-card test-navigation" aria-label="Test questions">
+          <h2>Questions</h2>
+          <p id="answered-count"></p>
+          <div id="question-list"></div>
+          <button id="check-submit" type="button" class="secondary">Review and submit</button>
+        </nav>
+        <section class="assessment-card question-card" aria-labelledby="question-heading">
+          <p id="question-heading" class="question-count"></p>
+          <div id="question-content"></div>
+          <div class="test-actions">
+            <button id="previous" type="button" class="secondary">Previous</button>
+            <button id="next" type="button">Next question</button>
+            <label class="mark"><input id="flag" type="checkbox"> Mark for review</label>
+          </div>
+        </section>
+      </div>
+      <section id="test-result" class="assessment-card" hidden>
+        <h2>Test submitted</h2>
+        <p id="final-score"></p>
+        <div id="feedback"></div>
+      </section>
+    </section>
+  </main>
+  <dialog id="submit-dialog" aria-labelledby="submit-heading">
+    <h2 id="submit-heading">Submit your test?</h2>
+    <p id="submit-summary"></p>
+    <div class="test-actions"><button id="return" type="button" class="secondary">Keep working</button><button id="submit-test" type="button">Submit test</button></div>
+  </dialog>
+</body>
+</html>
