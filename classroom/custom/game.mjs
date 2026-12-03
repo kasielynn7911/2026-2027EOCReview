@@ -5,7 +5,8 @@ const block=Number(params.get('block')), id=params.get('game');
 const api='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-teacher-builder';
 const storage='teacher-game:'+block+':'+id;
 const slot='custom:'+id;
-let game, player, index=0, points=0, attempt=0, ready=false, busy=false;
+const mechanics=window.TomcatGameStyles;
+let game, player, run, index=0, attempt=0, ready=false, busy=false;
 const make=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
 el('back').href='../?block='+block;
 function message(text){el('status').textContent=text;}
@@ -17,18 +18,29 @@ async function call(action,extra={}){
   return data;
 }
 function score(){
-  const unit={sprint:'points',treasure:'treasure tokens',checkpoint:'checkpoints'}[game.theme];
-  el('score').textContent=points+' '+unit+' · '+index+' / '+game.total+' questions completed';
+  el('score').textContent=mechanics.metric(run)+' · '+index+' / '+game.total+' questions completed';
+  mechanics.render(el('game-board'),run,{active:ready,
+    onChoice(value){
+      if(!ready||busy||window.tomcatPlayGate?.blocked())return;
+      mechanics.select(run,value);
+      save();score();
+    },
+    onFlip(tile){
+      if(busy||window.tomcatPlayGate?.blocked()||!mechanics.flip(run,tile))return;
+      save();score();
+      if(!ready&&index>=game.total)message(mechanics.ending(run));
+    }
+  });
 }
 function draw(){
-  score();
   const q=game.questions[index];
   ready=Boolean(q);
+  score();
   el('question').hidden=!q;
   el('next').hidden=true;
   el('answer').disabled=false;
   el('choices').replaceChildren();
-  if(!q){message('Game complete.');return;}
+  if(!q){message(mechanics.ending(run));return;}
   el('choices').append(make('legend',q.prompt));
   const list=[0,1,2,3];
   for(let i=list.length-1;i>0;i--){
@@ -52,14 +64,19 @@ function cached(value){
     sessionStorage.setItem(key,JSON.stringify(value));
   }
 }
-function save(){try{cached({index,points});}catch{}}
+function save(){try{cached({index,run});}catch{}}
 el('start').onclick=()=>window.tomcatReview?.requirePlayers(1,()=>{
   player=window.tomcatReview.studentName();
   if(!player)return;
+  run=mechanics.initial(game.theme,game.total);
   try{
     const saved=JSON.parse(cached()||'null');
-    index=saved?.index??0;points=saved?.points??0;
+    if(Number.isInteger(saved?.index))index=Math.max(0,Math.min(saved.index,game.total));
+    if(saved?.run?.theme===game.theme)run={...run,...saved.run};
+    else if(Number.isInteger(saved?.points))run=mechanics.initial(game.theme,game.total,saved.points);
   }catch{}
+  mechanics.memoryBoard(run,game.total);
+  if(game.theme==='memory')save();
   window.tomcatFocus?.start(player,block,game.title);
   el('start').disabled=true;
   message('');
@@ -79,10 +96,10 @@ el('question').addEventListener('submit',async event=>{
     const question=game.questions[index];
     window.tomcatReview?.note({activity:game.title,standard:question.standard,prompt:question.prompt,
       response:question.choices[choice],expected:result.expected,correct:result.correct});
-    if(result.correct)points++;
+    mechanics.answer(run,result.correct);
     index++;
-    save();score();
     ready=false;
+    save();score();
     el('question').hidden=true;
     el('choices').replaceChildren();
     el('next').hidden=false;
@@ -105,13 +122,13 @@ document.addEventListener('tomcat-focus-departure',()=>{
 try{
   game=await call('play');
   document.title=el('title').textContent=game.title;
-  const art={sprint:'snowcourt.webp',treasure:'mission-vault.webp',checkpoint:'skyline.webp'}[game.theme];
+  const style=mechanics.styles[game.theme]||mechanics.styles.sprint;
+  const art=style.art;
   const hero=el('title').closest('.hero');
   hero.style.backgroundImage='linear-gradient(90deg,#202354 22%,#202354a8),url("../thumbnails/'+art+'")';
   hero.style.backgroundSize='cover';
   hero.style.backgroundPosition='center';
-  el('style').textContent={sprint:'Answer questions to earn sprint points.',treasure:'Find a treasure token with each correct answer.',
-    checkpoint:'Clear checkpoints by answering correctly.'}[game.theme];
+  el('style').textContent=style.hint;
   el('start').disabled=false;
   message('');
 }catch(error){message(error.message);}

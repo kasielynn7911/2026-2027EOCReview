@@ -6,7 +6,8 @@ const origin="https://kasielynn7911.github.io";
 const headers={"Content-Type":"application/json","Access-Control-Allow-Origin":origin,
   "Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"content-type,x-teacher-browser","Cache-Control":"no-store"};
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
-const blocks=[1,3,4,5], themes=["sprint","treasure","checkpoint"];
+const blocks=[1,3,4,5];
+const themes=["sprint","treasure","checkpoint","tower","reactor","hoops","escape","memory"];
 const games="tomcat_teacher_games", profiles="tomcat_teacher_profiles";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const clean=(v:unknown,n:number)=>typeof v==="string"?v.trim().slice(0,n):"";

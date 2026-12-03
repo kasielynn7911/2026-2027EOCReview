@@ -23,18 +23,65 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   const library=make('select');
   const title=make('input');
   title.maxLength=85;
+  const games=window.TomcatGameStyles;
   const themes=make('select');
-  for(const [name,value] of [['Quiz sprint','sprint'],['Treasure hunt','treasure'],['Checkpoint challenge','checkpoint']])
-    themes.add(new Option(name,value));
+  const styleHint=make('p');
+  styleHint.id='teacher-game-style-hint';
+  themes.setAttribute('aria-describedby',styleHint.id);
+  for(const [value,style] of Object.entries(games.styles))themes.add(new Option(style.label,value));
+  function describeStyle(){styleHint.textContent=games.styles[themes.value]?.hint||'';}
+  themes.addEventListener('change',describeStyle);
+  describeStyle();
   const block=make('select');
   for(const [name,value] of [['Draft only',''],['Block 1','1'],['Block 3','3'],['Block 4','4'],['TCT','5']])
     block.add(new Option(name,value));
-  const ai=area(3,'Example: Make a 10-question treasure hunt on quadratic functions. Include four choices and short feedback.');
+  const ai=area(3,'Example: Make a 6-question treasure hunt on quadratic functions. Include four choices and short feedback.');
   const standards=area(2,'List your standards or learning targets.');
   const input=area(7,'Question,Choice A,Choice B,Choice C,Choice D,Answer (A–D),Standard,Explanation');
   const upload=Object.assign(make('input'),{type:'file',accept:'.csv,.tsv,.json,.txt'});
   const aiStatus=make('p');
   let saved=[], current='', running=false, connected=false, browserAI=false, loaded=false;
+  let localWorker, localJob;
+  const canRunLocal=typeof Worker==='function'&&typeof WebAssembly==='object';
+  const localApprovalKey='tomcat-local-game-model-v1';
+  const cancel=button('Cancel AI draft',()=>stopLocal('AI draft stopped.'));
+  cancel.hidden=true;
+  function stopLocal(message){
+    localWorker?.terminate();
+    localWorker=null;
+    localJob?.reject(Error(message));
+  }
+  function localDraft(previous){
+    let approved=false;
+    try{approved=localStorage.getItem(localApprovalKey)==='yes';}catch{}
+    if(!approved){
+      const accepted=confirm('Download the browser AI model? The first use needs about 525 MB of downloads. Later drafts can reuse the download.');
+      if(!accepted)throw Error('AI download canceled.');
+      try{localStorage.setItem(localApprovalKey,'yes');}catch{}
+    }
+    localWorker??=new Worker(new URL('classroom/local-game-ai-worker.mjs?v=1',location.href),{type:'module'});
+    cancel.hidden=false;
+    return new Promise((resolve,reject)=>{
+      const finish=(callback,value)=>{
+        clearTimeout(timer);
+        localJob=null;
+        cancel.hidden=true;
+        callback(value);
+      };
+      const timer=setTimeout(()=>stopLocal('The browser AI took too long. Try again after the download finishes.'),360000);
+      localJob={reject:error=>finish(reject,error)};
+      localWorker.onerror=()=>stopLocal('Chrome could not load the AI model. The model download may be blocked on this network.');
+      localWorker.onmessage=({data})=>{
+        if(data.status==='complete')finish(resolve,{game:data.draft});
+        if(data.status==='error')finish(reject,Error(data.message));
+        if(data.status==='loading')status.textContent='Loading the browser AI model…';
+        if(data.status==='download')status.textContent='Downloading the browser AI model · '+data.percent+'%';
+        if(data.status==='ready'||data.status==='writing')status.textContent='Writing your game draft in this browser…';
+      };
+      status.textContent='Loading the browser AI model…';
+      localWorker.postMessage({instruction:ai.value,standards:standards.value,theme:themes.value,themes:Object.keys(games.styles),previous});
+    });
+  }
   async function request(action,fields={}){
     if(demoRequest)return demoRequest(action,fields);
     const response=await fetch(api,{method:'POST',cache:'no-store',headers:headers(),signal:AbortSignal.timeout(action==='generate'?40000:8000),
@@ -96,6 +143,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   function use(draft){
     title.value=draft?.title||'';
     themes.value=draft?.theme||'sprint';
+    describeStyle();
     input.value=draft?.questions?encode(draft.questions):'';
   }
   function choose(){
@@ -117,10 +165,11 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     library.replaceChildren(new Option('New game',''),...saved.map(item=>new Option(item.title,item.id)));
     library.value=current;
     aiStatus.textContent=connected?'Review the draft and answer key before publishing.':
-      'AI generation needs a connected provider or an available Chrome AI model. You can build and publish with your own questions.';
+      canRunLocal?'AI drafts run in this browser. The first use downloads the model. Review the questions and answer key.':
+        'This browser cannot run the local AI model. You can still upload and publish questions.';
     browserAI=Boolean(globalThis.LanguageModel&&await globalThis.LanguageModel.availability().then(value=>value==='available').catch(()=>false));
     if(!connected&&browserAI)aiStatus.textContent='Drafts use the AI model installed in this browser. Review every answer before publishing.';
-    generate.disabled=!(connected||browserAI);
+    generate.disabled=!(connected||browserAI||canRunLocal);
   }
   const generate=button('Ask AI to draft or revise',()=>void act(async()=>{
     if(!ai.value.trim())throw Error('Describe the game or change you want.');
@@ -130,13 +179,14 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     else if(browserAI){
       const session=await globalThis.LanguageModel.create();
       try{
-        const raw=await session.prompt('Create or revise a teacher game. Return a single JSON object with title, theme (sprint, treasure, or checkpoint), and questions. Each question needs prompt, standard, choices (exactly four distinct strings), answer (0-based index), and explanation. Follow the requested standards and subject. '+JSON.stringify({instruction:ai.value,standards:standards.value,previous}));
+        const raw=await session.prompt('Create or revise a teacher game. Return a single JSON object with title, theme (one of '+Object.keys(games.styles).join(', ')+'), and questions. Each question needs prompt, standard, choices (exactly four distinct strings), answer (0-based index), and explanation. Follow the requested standards and subject. '+JSON.stringify({instruction:ai.value,standards:standards.value,previous}));
         data={game:JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,''))};
         if(!data.game?.title||!Array.isArray(data.game.questions)||!data.game.questions.length||
           data.game.questions.some(q=>!q.prompt||q.choices?.length!==4||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))
           throw Error('The AI draft was incomplete. Try a more specific request.');
       }finally{session.destroy();}
-    }else return;
+    }else if(canRunLocal)data=await localDraft(previous);
+    else return;
     use(data.game);
     status.textContent='Draft is ready. Check the questions and correct answers before publishing.';
   },'Drafting your game…'));
@@ -241,22 +291,40 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     try{
       const draft=game();
       if(!draft.title.trim()||!draft.questions.length)throw Error('Add a title and a question to preview.');
-      let index=0, correct=0;
+      let index=0,active=true;
+      const run=games.initial(draft.theme,draft.questions.length);
+      games.memoryBoard(run,draft.questions.length);
+      const board=make('div'), tally=make('p');
+      tally.setAttribute('aria-live','polite');
       preview.hidden=false;
+      function update(){
+        tally.textContent=games.metric(run);
+        games.render(board,run,{active,
+          onChoice(action){games.select(run,action);update();},
+          onFlip(tile){if(games.flip(run,tile))update();}
+        });
+      }
       function renderQuestion(){
         const q=draft.questions[index];
-        if(!q){preview.replaceChildren(make('h3','Preview complete'),make('p',correct+' / '+draft.questions.length+' correct'));return;}
+        active=Boolean(q);
+        if(!q){
+          preview.replaceChildren(make('h3','Preview complete'),tally,board,make('p',games.ending(run)));
+          update();return;
+        }
         const response=make('p');
         response.setAttribute('role','status');
         const options=q.choices.map((choice,i)=>button(choice,()=>{
           for(const button of options)button.disabled=true;
-          if(i===q.answer)correct++;
+          active=false;
+          games.answer(run,i===q.answer);
+          update();
           response.textContent=i===q.answer?'Correct.':'Correct answer: '+q.choices[q.answer]+'.';
           next.hidden=false;
         }));
         const next=button('Next question',()=>{index++;renderQuestion();});
         next.hidden=true;
-        preview.replaceChildren(make('h3',draft.title),make('p',q.prompt),...options,response,next);
+        preview.replaceChildren(make('h3',draft.title),tally,board,make('p',q.prompt),...options,response,next);
+        update();
       }
       renderQuestion();
       preview.scrollIntoView({block:'nearest'});
@@ -267,8 +335,8 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   const controls=make('div');
   controls.className='teacher-builder';
   controls.append(field('Saved games',library),
-    field('Describe the game or what you want changed',ai),field('Standards or learning targets',standards),field('Upload standards',standardsUpload),generate,aiStatus,
-    field('Game title',title),field('Game style',themes),classField,
+    field('Describe the game or what you want changed',ai),field('Standards or learning targets',standards),field('Upload standards',standardsUpload),generate,cancel,aiStatus,
+    field('Game title',title),field('Game style',themes),styleHint,classField,
     field('Upload questions and standards',upload),
     make('p','CSV columns go in this order. Question, four choices, correct answer letter, standard, and optional explanation.'),
     field('Edit questions',input),previewButton,save,status,preview);

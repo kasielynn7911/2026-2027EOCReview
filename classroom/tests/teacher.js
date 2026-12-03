@@ -49,7 +49,7 @@
     }
   }
 
-  function init({headers=()=>({}),signedIn=()=>true,classes,api=defaultApi,root=document.querySelector('#app')}={}){
+  function init({headers=()=>({}),signedIn=()=>true,classes,api=defaultApi,root=document.querySelector('#app'),answerKey=false}={}){
     if(!root||root.querySelector('.teacher-tests'))return;
     const selectedClasses=classes||Object.entries(labels).map(([id,name])=>({id,name,studentUrl:'classroom/tests/?block='+id}));
     if(!selectedClasses.length)return;
@@ -63,6 +63,52 @@
     const open=button('Open Algebra 1 Readiness Test',()=>modify('teacher_open'));
     const studentLink=node('a','Open student test');
     toolbar.append(classLabel,roomLabel,open,studentLink);
+    if(answerKey){
+      const dialog=node('dialog');
+      dialog.setAttribute('aria-labelledby','assessment-key-heading');
+      const title=node('h2','Answer key');
+      title.id='assessment-key-heading';
+      const keyBody=node('div');
+      const close=button('Close answer key',()=>dialog.close());
+      let revision=0;
+      dialog.append(close,title,keyBody);
+      dialog.addEventListener('close',()=>{revision++;keyBody.replaceChildren();});
+      root.append(dialog);
+      document.getElementById('lock')?.addEventListener('click',()=>dialog.close());
+      toolbar.append(button('Answer key',async()=>{
+        if(!signedIn()||dialog.open)return;
+        const requested=++revision;
+        title.textContent='Answer key';
+        keyBody.replaceChildren(node('p','Loading answer key…'));
+        dialog.showModal();
+        try{
+          const data=await request('teacher_key');
+          if(requested!==revision||!signedIn()||!dialog.open)return;
+          title.textContent=data.title+' · Answer key';
+          const rows=data.questions.map((q,index)=>{
+            const part=node('article');
+            part.append(node('h3','Question '+(index+1)),node('p',q.standard+' · DOK '+q.dok),node('p',q.prompt));
+            if(q.table){
+              const values=table(q.table[0]);
+              for(const line of q.table.slice(1)){
+                const row=node('tr');
+                for(const value of line)cell(row,value);
+                values.body.append(row);
+              }
+              part.append(values.wrap);
+            }
+            part.append(node('p','Correct answer: '+q.letter+'. '+q.answer));
+            if(q.reason)part.append(node('p','Correct reasoning: '+q.reason));
+            if(q.explanation)part.append(node('p',q.explanation));
+            return part;
+          });
+          keyBody.replaceChildren(node('p','Students receive the questions in shuffled order. Match the key by question text.'),...rows);
+        }catch(error){
+          if(requested===revision&&dialog.open)keyBody.replaceChildren(node('p',error.message));
+        }
+      }));
+    }
+
     const notice=node('p');notice.setAttribute('role','status');
     const actions=node('div');actions.className='test-actions';
     const focus=button('Turn Focus off',()=>modify('teacher_focus',{value:!currentRoom.focus}));

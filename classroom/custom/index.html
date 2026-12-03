@@ -9,13 +9,15 @@
 <script defer src="../student-focus.js?v=2" data-focus-activity="Teacher-built game"></script>
 <script defer src="../review-session.js?v=9" data-review="class"></script>
 <script defer src="../class-lock.js?v=2" data-guard="game"></script>
-<script type="module" src="game.mjs"></script>
+<link rel="stylesheet" href="../custom-game-styles.css?v=1">
+<script src="../custom-game-styles.js?v=1"></script>
+<script type="module" src="game.mjs?v=2"></script>
 </head>
 <body>
 <header class="top"><a id="back" href="../">← Class activities</a></header>
 <main>
 <section class="hero"><h1 id="title">Class game</h1><p id="style"></p><button type="button" id="start" disabled>Start game</button></section>
-<section class="arena"><p id="score"></p><form id="question" hidden>
+<section class="arena"><p id="score" aria-live="polite"></p><div id="game-board" hidden></div><form id="question" hidden>
 <fieldset id="choices"></fieldset>
 <button id="answer" type="submit">Check answer</button>
 </form><button id="next" type="button" hidden>Next question</button><p id="status" role="status">Loading your game…</p></section>

@@ -95,7 +95,8 @@ if (!labels[block]) {
       play.searchParams.set("block",block);
       play.searchParams.set("game",game.id);
       link.href=play.href;
-      addContents(link,game.title,{"sprint":"Quiz sprint","treasure":"Treasure hunt","checkpoint":"Checkpoint challenge"}[game.theme],{"sprint":"thumbnails/snowcourt.webp","treasure":"thumbnails/mission-vault.webp","checkpoint":"thumbnails/skyline.webp"}[game.theme]);
+      const style=window.TomcatGameStyles.styles[game.theme]||window.TomcatGameStyles.styles.sprint;
+      addContents(link,game.title,style.label,'thumbnails/'+style.art);
       item.append(link);
       el("game-cards").append(item);
     }
