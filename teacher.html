@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ms. Young's Dashboard</title>
+<link rel="stylesheet" href="./teacher-appearance.css">
 <style>
 :root{font-family:system-ui,-apple-system,sans-serif;color:#23152d;background:#f6f4fa}
 *{box-sizing:border-box}body{margin:0}header{background:#49216d;color:white;padding:22px clamp(18px,4vw,48px)}
@@ -19,8 +20,43 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 .table-wrap{overflow:auto;max-height:58vh}code{font-size:13px} .pill{background:#e5f3f4;border-radius:99px;padding:4px 9px}
 a{color:#09646c}#access{max-width:700px}
 dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
-<body><header><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Ms. Young's Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div></header>
+<body><header><div class="dashboard-heading"><div><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Ms. Young's Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div></div>
+<img id="dashboard-banner" alt="" hidden></div></header>
 <main>
+<details id="dashboard-appearance" class="panel">
+  <summary>Customize appearance</summary>
+  <form id="appearance-form">
+    <p class="muted">Settings are saved in this browser.</p>
+    <div class="appearance-grid">
+      <div><label for="teacher-accent">Header and button color</label><input id="teacher-accent" type="color" value="#49216d">
+        <input name="accent" aria-label="Header and button hex color" value="#49216d" pattern="#[0-9a-fA-F]{6}" required></div>
+      <div><label for="teacher-secondary">Secondary button color</label><input id="teacher-secondary" type="color" value="#087c84">
+        <input name="secondary" aria-label="Secondary button hex color" value="#087c84" pattern="#[0-9a-fA-F]{6}" required></div>
+      <div><label for="teacher-background">Page background</label><input id="teacher-background" type="color" value="#f6f4fa">
+        <input name="background" aria-label="Background hex color" value="#f6f4fa" pattern="#[0-9a-fA-F]{6}" required></div>
+      <div><label for="teacher-pattern">Background pattern</label><select id="teacher-pattern" name="pattern">
+        <option value="none">Solid</option><option value="dots">Dots</option><option value="grid">Grid</option><option value="diagonal">Diagonal lines</option>
+        <option value="checkerboard">Checkerboard</option><option value="waves">Waves</option><option value="topographic">Topographic</option><option value="stripes">Stripes</option>
+      </select></div>
+      <div><label for="teacher-font">Font name</label><input id="teacher-font" name="font" maxlength="80" value="system-ui"></div>
+      <div><label for="teacher-zoom">Zoom</label><select id="teacher-zoom" name="zoom">
+        <option value="80">80%</option><option value="90">90%</option><option value="100" selected>100%</option>
+        <option value="110">110%</option><option value="125">125%</option><option value="150">150%</option>
+      </select></div>
+      <div><label for="teacher-image">Banner image</label><input id="teacher-image" name="image" type="file" accept="image/png,image/jpeg,image/webp">
+        <label><input name="removeImage" type="checkbox"> Remove saved banner</label></div>
+      <div><label for="teacher-font-file">Upload font (WOFF2)</label><input id="teacher-font-file" name="fontFile" type="file" accept=".woff2">
+        <label><input name="removeFont" type="checkbox"> Remove saved font file</label></div>
+    </div>
+    <div class="appearance-actions">
+      <button type="button" class="secondary" data-zoom-step="-1" aria-label="Zoom out">−</button>
+      <button type="button" class="secondary" data-zoom-step="1" aria-label="Zoom in">+</button>
+      <button type="submit">Save appearance</button>
+      <button type="button" class="secondary" id="reset-appearance">Reset appearance</button>
+    </div>
+    <p id="appearance-status" role="status"></p>
+  </form>
+</details>
 <section id="access" class="panel">
 <h2>Teacher sign-in</h2>
 <p id="sign-in-status">Open your private setup link once to remember this browser.</p>
@@ -69,6 +105,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   <ol id="live-answer-items"></ol>
 </dialog>
 </main>
+<script defer src="./teacher-appearance.js"></script>
 <script src="./teacher-race.js?v=6"></script>
 <script src="./classroom/teacher-games.js"></script>
 <script src="./eoc-packet.js?v=2"></script>

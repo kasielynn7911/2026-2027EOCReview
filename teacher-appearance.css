@@ -1,0 +1,32 @@
+:root[data-teacher-pattern] {
+  background: var(--teacher-background);
+  font-family: var(--teacher-font);
+}
+:root[data-teacher-pattern] body { min-height: 100vh; zoom: var(--teacher-zoom); }
+:root[data-teacher-pattern] header,
+:root[data-teacher-pattern] button:not(.secondary) {
+  background: var(--teacher-accent);
+  color: var(--teacher-accent-text);
+}
+:root[data-teacher-pattern] button.secondary {
+  background: var(--teacher-secondary);
+  color: var(--teacher-secondary-text);
+}
+:root[data-teacher-pattern] .metric { border-left-color: var(--teacher-secondary); }
+header .dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+#dashboard-banner { width: min(32vw, 220px); max-height: 92px; object-fit: contain; }
+#dashboard-appearance summary { cursor: pointer; font-weight: 750; }
+#dashboard-appearance form { margin-top: 12px; }
+.appearance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px 16px; }
+.appearance-grid input:not([type=checkbox]), .appearance-grid select { width: 100%; min-width: 0; }
+.appearance-grid input[type=color] { height: 44px; padding: 4px; margin: 0 0 7px; }
+.appearance-grid input[type=checkbox] { width: auto; }
+.appearance-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+[data-teacher-pattern="dots"] body { background-image: radial-gradient(#7775 1px, transparent 1.5px); background-size: 18px 18px; }
+[data-teacher-pattern="grid"] body { background-image: linear-gradient(#7774 1px, transparent 1px), linear-gradient(90deg, #7774 1px, transparent 1px); background-size: 26px 26px; }
+[data-teacher-pattern="diagonal"] body { background-image: repeating-linear-gradient(45deg, transparent 0 12px, #7774 12px 14px); }
+[data-teacher-pattern="checkerboard"] body { background-image: conic-gradient(#7774 25%, transparent 0 50%, #7774 0 75%, transparent 0); background-size: 32px 32px; }
+[data-teacher-pattern="waves"] body { background-image: repeating-radial-gradient(ellipse at 50% 100%, transparent 0 12px, #7774 13px 14px); background-size: 48px 27px; }
+[data-teacher-pattern="topographic"] body { background-image: repeating-radial-gradient(ellipse at 25% 30%, transparent 0 11px, #7774 12px 13px); background-size: 98px 64px; }
+[data-teacher-pattern="stripes"] body { background-image: repeating-linear-gradient(90deg, transparent 0 12px, #7774 12px 14px); }
