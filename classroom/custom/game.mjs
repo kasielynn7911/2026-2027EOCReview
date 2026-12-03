@@ -68,7 +68,9 @@ el('start').onclick=()=>window.tomcatReview?.requirePlayers(1,()=>{
 el('question').addEventListener('submit',async event=>{
   event.preventDefault();
   if(!ready||busy||window.tomcatPlayGate?.blocked())return;
-  const choice=Number(new FormData(event.target).get('choice'));
+  const selected=new FormData(event.target).get('choice');
+  if(selected===null)return;
+  const choice=Number(selected);
   const stamp=attempt;
   busy=true;el('answer').disabled=true;
   try{

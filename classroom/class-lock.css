@@ -11,3 +11,4 @@
 .class-game-lock a { color: #174e69; font-weight: 700; }
 .class-game-lock::backdrop { background: #1b1f26df; }
 .lock-notice { margin-top: .75rem; }
+dialog[aria-labelledby="classroom-focus-title"]::backdrop { background:#1b1f26; }

@@ -12,3 +12,5 @@
 #teacher-settings-toggle { margin-top:.65rem; background:#fff; color:#49216d; }
 .teacher-builder[hidden] { display:none; }
 #teacher-builder-toggle { margin-top:.65rem; background:#eae1f5; color:#49216d; }
+.teacher-builder [hidden] { display:none; }
+.teacher-builder [aria-label="Game preview"] button { margin: .18rem; }

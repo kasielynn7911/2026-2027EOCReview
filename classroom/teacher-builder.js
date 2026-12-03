@@ -234,14 +234,44 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   profileStatus.setAttribute('role','status');
   settings.append(profileStatus);
   new MutationObserver(()=>{profileStatus.textContent=status.textContent;}).observe(status,{childList:true});
+  const preview=make('section');
+  preview.hidden=true;
+  preview.setAttribute('aria-label','Game preview');
+  const previewButton=button('Preview game',()=>{
+    try{
+      const draft=game();
+      if(!draft.title.trim()||!draft.questions.length)throw Error('Add a title and a question to preview.');
+      let index=0, correct=0;
+      preview.hidden=false;
+      function renderQuestion(){
+        const q=draft.questions[index];
+        if(!q){preview.replaceChildren(make('h3','Preview complete'),make('p',correct+' / '+draft.questions.length+' correct'));return;}
+        const response=make('p');
+        response.setAttribute('role','status');
+        const options=q.choices.map((choice,i)=>button(choice,()=>{
+          for(const button of options)button.disabled=true;
+          if(i===q.answer)correct++;
+          response.textContent=i===q.answer?'Correct.':'Correct answer: '+q.choices[q.answer]+'.';
+          next.hidden=false;
+        }));
+        const next=button('Next question',()=>{index++;renderQuestion();});
+        next.hidden=true;
+        preview.replaceChildren(make('h3',draft.title),make('p',q.prompt),...options,response,next);
+      }
+      renderQuestion();
+      preview.scrollIntoView({block:'nearest'});
+    }catch(error){status.textContent=error.message;}
+  });
+  const classField=field('Class',block);
+  classField.hidden=Boolean(demoRequest);
   const controls=make('div');
   controls.className='teacher-builder';
   controls.append(field('Saved games',library),
     field('Describe the game or what you want changed',ai),field('Standards or learning targets',standards),field('Upload standards',standardsUpload),generate,aiStatus,
-    field('Game title',title),field('Game style',themes),field('Class',block),
+    field('Game title',title),field('Game style',themes),classField,
     field('Upload questions and standards',upload),
     make('p','CSV columns go in this order. Question, four choices, correct answer letter, standard, and optional explanation.'),
-    field('Edit questions',input),save,status);
+    field('Edit questions',input),previewButton,save,status,preview);
   panel.append(make('summary','Game Builder'),controls);
   document.getElementById('app').append(panel,settings,archive);
   archive.id='teacher-class-archive';
