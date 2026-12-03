@@ -24,7 +24,11 @@ async function request(action,fields={},options={}) {
   const response=await fetch(api,{method:"POST",cache:"no-store",keepalive:options.keepalive??false,
     headers:{"Content-Type":"application/json"},body:JSON.stringify({action,block,mode,token,round:state?.round,...fields})});
   const result=await response.json();
-  if (!response.ok) throw Error(result.error||"Unable to connect to the game.");
+  if (!response.ok) {
+    const error=Error(result.error||"Unable to connect to the game.");
+    error.status=response.status;
+    throw error;
+  }
   return result;
 }
 function status(message) {
@@ -79,7 +83,7 @@ function updateStandings() {
   const signature=JSON.stringify(state.standings);
   if(signature===lastScores)return;
   lastScores=signature;
-  const rows=state.standings.map((row,i)=>'<li><span>'+(i+1)+'. '+safe(row.name)+
+  const rows=state.standings.map((row,i)=>'<li><span class="standing-name">'+(rescue?'':picture(row.avatar))+(i+1)+'. '+safe(row.name)+
     (row.id===(rescue?state.player.team:state.player.id)?' <small>(you)</small>':'')+
     '</span><strong>'+row.points+(rescue?' packs':' pts')+'</strong>'+(row.finished?' · Finished':'')+'</li>');
   el("standings").innerHTML='<h2>'+ (rescue?'Crew standings':'Scoreboard')+'</h2><ol class="scoreboard">'+rows.join("")+'</ol>';
@@ -213,7 +217,14 @@ async function reportLeave() {
   try{
     state=await request("leave",{}, {keepalive:true});
     visitPending=false;
-  }catch{}finally{leaving=false;render();}
+  }catch(error){
+    if(error.status===409||error.status===401){
+      try {
+        const next=await request("state");
+        if(next.round!==state.round||!next.player){state=next;visitPending=false;}
+      }catch{}
+    }
+  }finally{leaving=false;render();}
 }
 function departed(){
   if(!state?.player||(rescue?state.crew.finished:state.player.turn>=10))return;

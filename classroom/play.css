@@ -14,3 +14,4 @@
 #portrait-sample{margin:.65rem 0}
 .rescue #status:empty,.court #status:empty{display:none}
 .rescue .challenge [id="road-graph"]{max-width:100%}
+.court #intro{min-height:clamp(220px,30vw,365px);display:grid;align-content:end;padding:clamp(1rem,4vw,3rem);color:#fff;background:linear-gradient(90deg,#061810f8,#071e17cf 37%,#061e1730 85%),url("../holiday-preview/court.webp") 62% center/cover}.court #intro p{color:#fff}.court #intro .overline{color:#f2ca73}.standing-name{display:flex;align-items:center;gap:.42rem}.standing-name .portrait{width:36px;border-radius:5px}
