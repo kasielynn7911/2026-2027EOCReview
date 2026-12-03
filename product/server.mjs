@@ -61,6 +61,18 @@ db.exec(`
     bank INTEGER NOT NULL CHECK (bank BETWEEN 1 AND 5)
   );
   CREATE INDEX IF NOT EXISTS assignments_by_class ON assignments(class_id);
+  CREATE TABLE IF NOT EXISTS review_sessions (
+    id TEXT PRIMARY KEY, class_id TEXT NOT NULL REFERENCES classes(id),
+    token_hash TEXT NOT NULL, first_name TEXT NOT NULL, started_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL, finished_at TEXT, UNIQUE(class_id, token_hash)
+  );
+  CREATE INDEX IF NOT EXISTS review_sessions_by_class ON review_sessions(class_id,last_seen_at);
+  CREATE TABLE IF NOT EXISTS review_attempts (
+    session_id TEXT NOT NULL REFERENCES review_sessions(id), assignment_id TEXT NOT NULL REFERENCES assignments(id),
+    receipt TEXT NOT NULL, question INTEGER NOT NULL, activity TEXT NOT NULL, standard TEXT NOT NULL,
+    prompt TEXT NOT NULL, response TEXT NOT NULL, expected TEXT NOT NULL, correct INTEGER NOT NULL, recorded_at TEXT NOT NULL,
+    PRIMARY KEY (session_id,assignment_id,receipt,question)
+  );
   CREATE TABLE IF NOT EXISTS question_sets (
     id TEXT PRIMARY KEY, teacher_id TEXT NOT NULL REFERENCES teachers(id),
     title TEXT NOT NULL, questions TEXT NOT NULL
@@ -121,6 +133,9 @@ const assets = new Map([
   ['/class-help.js', ['text/javascript', readFileSync(new URL('./public/class-help.js', import.meta.url))]],
   ['/class-help.css', ['text/css', readFileSync(new URL('./public/class-help.css', import.meta.url))]],
   ['/game-access.js', ['text/javascript', readFileSync(new URL('./public/game-access.js', import.meta.url))]],
+  ['/review-dashboard.js', ['text/javascript', readFileSync(new URL('./public/review-dashboard.js', import.meta.url))]],
+  ['/review-dashboard.css', ['text/css', readFileSync(new URL('./public/review-dashboard.css', import.meta.url))]],
+  ['/review-session.js', ['text/javascript', readFileSync(new URL('./public/review-session.js', import.meta.url))]],
 ]);
 const loginAttempts = new Map();
 const unknownSalt = randomBytes(16).toString('hex');
@@ -292,6 +307,79 @@ function gamesLocked(classId) {
   return Boolean(db.prepare('SELECT 1 FROM class_game_locks WHERE class_id = ?').get(classId));
 }
 
+const reviewInactivity=12*60*1000;
+const reviewTokenPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const reviewNamePattern=/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} '’-]{0,39}$/u;
+function reviewSession(classId, token, name) {
+  if(!reviewTokenPattern.test(token||'')||!reviewNamePattern.test(name||'')) return null;
+  const time=new Date().toISOString(),key=digest(token);
+  db.prepare(`
+    INSERT INTO review_sessions (id,class_id,token_hash,first_name,started_at,last_seen_at)
+    VALUES (?,?,?,?,?,?) ON CONFLICT(class_id,token_hash) DO NOTHING
+  `).run(randomUUID(),classId,key,name,time,time);
+  return db.prepare('SELECT * FROM review_sessions WHERE class_id=? AND token_hash=?').get(classId,key);
+}
+function reviewClosed(session) {
+  return session.finished_at || Date.now()-Date.parse(session.last_seen_at)>=reviewInactivity;
+}
+function updateReview(session, finish=false) {
+  const time=new Date().toISOString();
+  db.prepare('UPDATE review_sessions SET last_seen_at=?,finished_at=? WHERE id=? AND finished_at IS NULL')
+    .run(time,finish?time:null,session.id);
+}
+function saveReviewAnswer(session,assignment,receipt,index,choice,question) {
+  db.prepare(`
+    INSERT INTO review_attempts VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(session_id,assignment_id,receipt,question) DO UPDATE SET
+      response=excluded.response,correct=excluded.correct,recorded_at=excluded.recorded_at
+    WHERE review_attempts.response<>excluded.response
+  `).run(session.id,assignment.id,receipt,index,assignment.title,question.standard||'',question.prompt,
+    question.choices[choice],question.choices[question.correct],Number(choice===question.correct),new Date().toISOString());
+}
+function review(res,req,values) {
+  const send=(status,payload)=>respond(res,status,JSON.stringify(payload),'application/json');
+  const action=values.get('action');
+  if(action==='teacher_sessions') {
+    const teacher=signedInTeacher(req);
+    if(!teacher)return send(401,{error:'Teacher sign-in required.'});
+    const classroom=db.prepare('SELECT id FROM classes WHERE id=? AND teacher_id=?')
+      .get(values.get('classId')||'',teacher.owner_id||teacher.id);
+    if(!classroom)return send(404,{error:'Choose a class you can access.'});
+    const rows=db.prepare(`
+      SELECT id,first_name,started_at,last_seen_at,finished_at FROM review_sessions
+      WHERE class_id=? AND last_seen_at>=? ORDER BY last_seen_at DESC LIMIT 100
+    `).all(classroom.id,new Date(Date.now()-36*3600000).toISOString());
+    const activity=db.prepare(`
+      SELECT activity,standard,prompt,response,expected,correct,recorded_at FROM review_attempts
+      WHERE session_id=? ORDER BY recorded_at, question
+    `);
+    return send(200,{sessions:rows.map(row=>({...row,status:row.finished_at?'Finished':reviewClosed(row)?'Ended after inactivity':'Active',
+      events:activity.all(row.id).map(event=>({...event,correct:Boolean(event.correct)}))}))});
+  }
+  if(!['review_ping','review_event','review_finish'].includes(action))return send(400,{error:'Unknown review action.'});
+  const classroom=db.prepare('SELECT id FROM classes WHERE join_token=?').get(values.get('classToken')||'');
+  if(!classroom)return send(404,{error:'Open review from your class link.'});
+  const session=reviewSession(classroom.id,values.get('token'),values.get('name')?.trim());
+  if(!session)return send(400,{error:'Start a review session first.'});
+  if(reviewClosed(session))return send(200,{closed:true});
+  if(action==='review_event'){
+    if(gamesLocked(classroom.id))return send(423,{error:'Games are locked for this class.'});
+    const assignment=db.prepare("SELECT * FROM assignments WHERE id=? AND class_id=? AND format='game'")
+      .get(values.get('assignment')||'',classroom.id);
+    const receipt=values.get('receipt'), index=Number(values.get('index')), choice=Number(values.get('choice'));
+    const question=assignment&&assignmentQuestions(assignment)[index];
+    if(!question||!reviewTokenPattern.test(receipt||'')||!/^[0-9]$/.test(values.get('choice')||'')||
+      !/^[0-9]{1,2}$/.test(values.get('index')||'')||choice>=question.choices.length){
+      return send(400,{error:'Enter a valid game answer.'});
+    }
+    if(db.prepare('SELECT 1 FROM results WHERE assignment_id=? AND receipt=?').get(assignment.id,receipt)){
+      return send(200,{ok:true});
+    }
+    saveReviewAnswer(session,assignment,receipt,index,choice,question);
+  }
+  updateReview(session,action==='review_finish');
+  return send(200,{ok:true});
+}
 function makeupLinks(classId) {
   return db.prepare('SELECT date, title, url FROM class_makeup_links WHERE class_id = ? ORDER BY date DESC, rowid DESC').all(classId);
 }
@@ -448,6 +536,7 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/health') return respond(res, 200, 'ok', 'text/plain');
   if (method === 'POST' && pathname === '/login') return login(req, res, await form(req));
   if (method === 'POST' && pathname === '/api/help') return help(res,req,await form(req,10_000));
+  if (method === 'POST' && pathname === '/api/review') return review(res,req,await form(req,10_000));
 
   if (pathname === '/teacher' || pathname.startsWith('/teacher/')) {
     const teacher = signedInTeacher(req);
@@ -657,7 +746,12 @@ async function handle(req, res) {
     ON CONFLICT(assignment_id, receipt) DO NOTHING
   `).run(assignment.id, receipt, nickname, JSON.stringify(responses), score, questions.length,
     new Date().toISOString(), active?.departures || 0);
-  const saved = db.prepare('SELECT score, total FROM results WHERE assignment_id = ? AND receipt = ?').get(assignment.id, receipt);
+  const saved = db.prepare('SELECT score, total, responses FROM results WHERE assignment_id = ? AND receipt = ?').get(assignment.id, receipt);
+  const session=reviewSession(classroom.id,values.get('reviewToken'),nickname);
+  if(session&&!reviewClosed(session)){
+    JSON.parse(saved.responses).forEach(({choice},index)=>saveReviewAnswer(session,assignment,receipt,index,choice,questions[index]));
+    updateReview(session);
+  }
   db.prepare('DELETE FROM activity WHERE assignment_id = ? AND receipt = ?').run(assignment.id, receipt);
   return respond(res, 200, receiptPage(classroom, assignment, saved));
 }

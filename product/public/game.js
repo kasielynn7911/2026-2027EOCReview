@@ -26,7 +26,7 @@ function move(direction) {
 
 document.querySelector('.game-nav').hidden = false;
 previous.addEventListener('click', () => move(-1));
-next.addEventListener('click', () => move(1));
+next.addEventListener('click', () => { window.levelUpReview?.record(shot); move(1); });
 for (const question of questions) question.addEventListener('change', display);
 document.querySelector('.practice').addEventListener('invalid', event => {
   const index = questions.indexOf(event.target.closest('.question'));

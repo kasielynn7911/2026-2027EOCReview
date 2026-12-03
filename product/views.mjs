@@ -7,7 +7,7 @@ const h = escapeHtml;
 const brand = 'Level Up Lab';
 export const patterns = ['none', 'grid', 'dots', 'diagonal', 'checkerboard', 'waves', 'topographic', 'stripes', 'hexagon'];
 
-export function page(title, body, { theme = '', script = '', help = '', access = false } = {}) {
+export function page(title, body, { theme = '', script = '', help = '', access = false, review = '' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)} · ${brand}</title>
 <link rel="stylesheet" href="/style.css">${theme ? `<link rel="stylesheet" href="${h(theme)}">` : ''}
@@ -15,6 +15,7 @@ ${help ? '<link rel="stylesheet" href="/class-help.css"><script defer src="/clas
   (help==='student'?' data-student-help':'')+'></script>' : ''}
 ${help==='teacher'?'<script defer src="/teacher-makeup.js"></script>':''}
 ${access?'<script defer src="/game-access.js"></script>':''}
+${review?'<link rel="stylesheet" href="/review-dashboard.css"><script defer src="/review-'+review+'.js"></script>':''}
 ${script ? `<script src="/${script}.js" defer></script>` : ''}</head>
 <body><header><div class="shell"><p class="brand">${brand}</p><h1>${h(title)}</h1></div></header>
 <main class="shell">${body}</main></body></html>`;
@@ -120,7 +121,7 @@ export function dashboardPage(teacher, classes, assignments, sets, origin, error
         <span>${item.submissions} ${item.submissions === 1 ? 'submission' : 'submissions'}${item.average === null ? '' : ' · ' + item.average + '% average'}</span>
       </a></li>`).join('')}</ul>`
       : '<p class="muted">No activities posted yet.</p>'}</article>`;
-  }).join('') : '<p class="panel">No classes yet.</p>'}</section>`, { theme: '/teacher/theme.css', script: 'dashboard', help: teacher.assistant?'':'teacher' });
+  }).join('') : '<p class="panel">No classes yet.</p>'}</section>`, { theme: '/teacher/theme.css', script: 'dashboard', help: teacher.assistant?'':'teacher',review:'dashboard' });
 }
 
 function questionEditor(question = {}, number = 1) {
@@ -191,7 +192,7 @@ export function classPage(classroom, assignments) {
     : '<p>No activities posted yet.</p>'}</section>
     <section class="panel"><h2>Make-up work</h2>
     ${classroom.makeup?.length?'<ul class="activity-grid">'+classroom.makeup.map(item=>`<li><a class="activity-tile" href="${h(item.url)}"><strong>${h(item.title)}</strong><span>${h(item.date)}</span></a></li>`).join('')+'</ul>':'<p>No make-up work posted.</p>'}</section>`,
-    { theme: '/class/' + classroom.join_token + '/theme.css', help:'student' });
+    { theme: '/class/' + classroom.join_token + '/theme.css', help:'student',review:'session' });
 }
 
 export function assignmentPage(classroom, assignment, questions, receipt, error = '', values = new URLSearchParams()) {
@@ -204,6 +205,7 @@ export function assignmentPage(classroom, assignment, questions, receipt, error 
     <section class="panel setup"><p class="muted">${formats[assignment.format]} · ${questions.length} questions</p>
     <label>Fictional nickname <input name="nickname" value="${h(values.get('nickname'))}" maxlength="40" required autocomplete="off"></label>
     <input type="hidden" name="receipt" value="${receipt}">
+    <input type="hidden" name="reviewToken" value="">
     ${game ? '<p>Take one free throw per question. Earn two points for each correct shot.</p><p id="game-progress" aria-live="polite"></p><progress id="game-meter" max="' + questions.length + '" value="0" aria-label="Shots answered"></progress>' : ''}
     ${worksheet ? '<p>Choose an answer and show your work in the space provided. Use your browser’s Print option for a paper copy.</p>' : ''}
     </section>
@@ -217,7 +219,7 @@ export function assignmentPage(classroom, assignment, questions, receipt, error 
     <button type="submit" id="submit-practice">${game ? 'Finish game' : 'Submit ' + assignment.format}</button>
     <p role="status" class="activity-status"></p>
   </form>${test ? '<dialog id="review-focus"><h2>Review Focus</h2><p id="focus-status" role="status">Waiting for your teacher to resume.</p></dialog>' : ''}`,
-  { theme: '/class/' + classroom.join_token + '/theme.css', script: game ? 'game' : test ? 'focus' : '',help:'student',access:game });
+  { theme: '/class/' + classroom.join_token + '/theme.css', script: game ? 'game' : test ? 'focus' : '',help:'student',access:game,review:'session' });
 }
 
 export function receiptPage(classroom, assignment, { score, total }) {
