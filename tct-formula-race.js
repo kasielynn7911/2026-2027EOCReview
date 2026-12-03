@@ -330,6 +330,7 @@
       const state = await request('state');
       if(version!==departureVersion)return;
       me = state.me;
+      if(me?.first_name){window.tomcatReview?.setBlock(state.room.block);window.tomcatReview?.useName(me.first_name);}
       raceRunning=Boolean(state.room.started_at);
       pausedCount=Math.max(pausedCount,me.pauses);
       focusBlocked=Boolean(state.room.focus_paused_at||me.focus_frozen);
@@ -361,6 +362,18 @@
     for (const el of controls) el.disabled = true;
     try {
       const result = await request('answer',block?{turn:current.turn,...choice}:{turn:current.turn,choice});
+      const tracker=window.tomcatReview;
+      if(tracker){
+        const card=block?packetDeck()[current.number-1]:null;
+        const number=current.number;
+        const reviewStandard=number<=6?'A1.A.REI.D.5':number<=12?'A1.A.CED.A.2':number<=18?'A1.F.IF.B.6':number<=25?'A1.F.IF.C.9':
+          ['A1.A.APR.A.1','A1.A.REI.B.2.a','A1.S.ID.C.5','A1.F.IF.B.6','A1.F.LE.A.2'][number-26];
+        const actual=block?(result.reviewChoice??(card.options?
+          [choice.answer].flat().map(value=>card.options[Number(value)]).filter(Boolean).join(' · '):String(choice.answer??''))):current.choices[choice];
+        tracker.note({activity:timedMode?'Timed Packet Race':block?'Packet Race':'TCT Formula Race',
+          standard:block?reviewStandard:tracker.standard(current.standard),prompt:card?.prompt||current.prompt,
+          response:actual,expected:result.answer||'',correct:timedMode?(result.reviewScore??null):result.review?null:result.correct});
+      }
       if(timedMode){
         lockedTurn=current.turn;
         $('play').hidden=true;
@@ -396,6 +409,7 @@
     message('join-error','');
     try {
       await request('join',{name:$('name').value,character:$('character').value,outfit:$('outfit').value});
+      window.tomcatReview?.useName($('name').value);
       try { sessionStorage.setItem('tct-race-' + room,token); } catch {}
       await poll();
     } catch (error) {
@@ -449,6 +463,7 @@
       try {
         const next=await request('resolve_room');
         window.tomcatPlayGate?.setBlock(next.block);
+        window.tomcatReview?.setBlock(next.block);
         if(next.code!==room&&openReplacement({replacement:next.code,block:next.block}))return;
       } catch {}
       setRoom(room);

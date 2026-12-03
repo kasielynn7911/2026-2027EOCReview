@@ -268,8 +268,11 @@ $('question-form').addEventListener('submit', event => {
   event.preventDefault();
   if (session.phase !== 'question' || session.paused) return;
   const answers = new FormData(event.currentTarget);
-  const { standard, level, explanation, reason, answers: options } = question();
+  const { standard, level, explanation, reason, prompt, answers: options } = question();
   const right = answers.get('answer') === '0' && (!reason || answers.get('reason') === '0');
+  window.tomcatReview?.note({activity:game.title,standard,dok:level,prompt,correct:right,
+    response:[options[Number(answers.get('answer'))],reason?.[1][Number(answers.get('reason'))]].filter(Boolean).join(' · '),
+    expected:[options[0],reason?.[1][0]].filter(Boolean).join(' · ')},side());
   session.records.push({ standard, level, right, side: side() });
   session.feedback = (right ? 'Correct. Choose your next action. ' : 'The correct answer is ' + options[0] + '. ') + explanation;
   session.event = right ? '' : game.miss?.(session.progress, side()) || 'No action earned this turn.';
@@ -294,7 +297,11 @@ $('decision-form').addEventListener('submit', event => {
 });
 $('next-turn').addEventListener('click', () => { if (!session.paused) continueGame(); });
 for (const button of document.querySelectorAll('[data-mode]')) {
-  button.addEventListener('click', () => start(button.dataset.mode));
+  button.addEventListener('click', () => {
+    const mode=button.dataset.mode;
+    if(window.tomcatReview)window.tomcatReview.requirePlayers(mode==='pair'?2:1,()=>start(mode));
+    else start(mode);
+  });
 }
 $('restart').addEventListener('click', () => {
   if (session.phase !== 'finish' && !confirm('End this game and start over?')) return;

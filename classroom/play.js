@@ -189,7 +189,20 @@ function render() {
 async function perform(action,fields) {
   busy=true;
   try {
+    const question=state?.question;
     const next=await request(action,fields);
+    if(action==="join"&&next.player)window.tomcatReview?.useName(next.player.name);
+    if(action==="submit"&&question&&next.player){
+      const result=next.player.last;
+      const selections=question.choices||question.options;
+      const response=[selections?.[Number(fields.choice)]||String(fields.choice??""),question.reasons?.[Number(fields.reason)]]
+        .filter(Boolean).join(" · ");
+      if(result&&typeof result.correct==="boolean"){
+        window.tomcatReview?.useName(next.player.name);
+        window.tomcatReview?.note({activity:rescue?"Operation Whiteout":"Snowcourt Shootout",standard:question.standard,
+          dok:question.dok,prompt:question.prompt,response,expected:result.feedback,correct:result.correct});
+      }
+    }
     if(action==="submit"&&!rescue)hold=true;
     state=next;
     status("");

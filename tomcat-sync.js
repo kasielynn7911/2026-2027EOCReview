@@ -65,6 +65,7 @@ async function send(item){
  const r=await fetch(url,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({...item,action:Number(item.day)>=6?'submit_packet':'submit'})});
  if(!r.ok){if(r.status===409)throw Error('This code already has a submission for this day and class.');throw Error('Submission server unavailable ('+r.status+').')}
  const z=await r.json();if(!z.ok||z.submissionId!==item.submissionId)throw Error('Submission not confirmed');
+ document.dispatchEvent(new CustomEvent('tomcat-worksheet-saved',{detail:{item,grades:z.reviewGrades}}));
 }
 async function flush(){
  if(flushing)return flushing;

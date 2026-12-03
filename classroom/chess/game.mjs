@@ -275,6 +275,10 @@ $('question-form').addEventListener('submit', event => {
   const data = new FormData(event.currentTarget);
   const q = question();
   const right = data.get('answer') === '0' && (!q.reason || data.get('reason') === '0');
+  const response = [q.options[Number(data.get('answer'))], q.reason?.[1][Number(data.get('reason'))]].filter(Boolean).join(' · ');
+  window.tomcatReview?.note({activity:'Algebra Checkmate',standard:q.standard,dok:q.level,prompt:q.prompt,
+    response,expected:[q.options[0],q.reason?.[1][0]].filter(Boolean).join(' · '),correct:right},
+    state.mode==='pair'&&chess.turn()==='b'?1:0);
   state.attempts += 1;
   if (right) state.correct += 1;
   if (!state.covered.includes(q.standard)) state.covered.push(q.standard);
@@ -310,7 +314,11 @@ function start(mode) {
   nextQuestion();
   $('match').scrollIntoView({ block: 'start' });
 }
-for (const button of document.querySelectorAll('[data-start]')) button.addEventListener('click', () => start(button.dataset.start));
+for (const button of document.querySelectorAll('[data-start]')) button.addEventListener('click', () => {
+  const mode=button.dataset.start;
+  if(window.tomcatReview)window.tomcatReview.requirePlayers(mode==='pair'?2:1,()=>start(mode));
+  else start(mode);
+});
 $('restart').addEventListener('click', () => {
   if (state.phase !== 'over' && !confirm('End this match and return to match selection?')) return;
   stopComputer();
