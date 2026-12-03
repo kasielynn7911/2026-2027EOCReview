@@ -149,11 +149,12 @@
     }
   }
   function validName(value){return typeof value==='string'&&value.length<=40&&namePattern.test(value);}
-  function useName(name,index=0,newSession=false) {
+  function useName(name,index=0,newSession=false,startFocus=true) {
     const clean=String(name||'').trim().normalize('NFC');
     if(!validName(clean))return;
     const list=seats();
     const previous=list[index];
+    if(index===0&&!newSession&&startFocus)window.tomcatFocus?.start(clean,block);
     if(!newSession&&previous?.name.toLowerCase()===clean.toLowerCase()&&Date.now()-previous.touch<inactivity)return previous;
     const student={name:clean,token:crypto.randomUUID(),touch:Date.now()};
     list[index]=student;
@@ -167,6 +168,7 @@
   function requirePlayers(count,next) {
     const list=seats();
     if(Array.from({length:count},(_,i)=>list[i]&&Date.now()-list[i].touch<inactivity).every(Boolean)){
+      window.tomcatFocus?.start(list[0].name,block);
       next();
       return;
     }
@@ -190,7 +192,7 @@
     event.preventDefault();
     const values=Array.from({length:requiredCount},(_,index)=>form.elements['name'+index].value.trim().normalize('NFC'));
     if(values.some(value=>!validName(value))){formStatus.textContent='Enter a first name for each player.';return;}
-    values.forEach(useName);
+    values.forEach((value,index)=>useName(value,index));
     dialog.close();
     pendingStart?.();
   });

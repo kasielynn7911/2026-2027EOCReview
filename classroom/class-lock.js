@@ -83,7 +83,7 @@
   const setLink = () => { back.href = new URL('?block=' + activeBlock, base); };
   setLink();
   window.tomcatPlayGate = {
-    blocked: () => currentState !== 'open',
+    blocked: () => currentState !== 'open' || Boolean(window.tomcatFocus?.blocked()),
     setBlock(value) {
       const numeric = Number(value);
       activeBlock = numeric === 0 ? 5 : numeric;

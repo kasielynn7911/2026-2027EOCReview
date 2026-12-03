@@ -16,7 +16,7 @@
   let room=null,token='',view=null,questions=[],answers={},position=0,flags=new Set(),blocked=false;
   const pending=new Map();
   let availabilityBusy=false,networkBusy=false,showingReport=false,moving=false,attentionAway=false;
-  let departure='';
+  let departure='', focusName='';
   async function send(action,fields={}){
     const reply=await fetch(api,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(7000),
       headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...scope,room:room?.id,token,...fields})});
@@ -28,7 +28,7 @@
     try{return JSON.parse(localStorage.getItem(storeKey)||'null');}catch{return null;}
   }
   function persist(){
-    try{localStorage.setItem(storeKey,JSON.stringify({room:room?.id,token,flags:[...flags]}));}catch{}
+    try{localStorage.setItem(storeKey,JSON.stringify({room:room?.id,token,flags:[...flags],focusName}));}catch{}
   }
   function clearSaved(){
     try{localStorage.removeItem(storeKey);}catch{}
@@ -122,6 +122,12 @@
   }
   function setState(data,initial=false){
     view=data;room=data.room;
+    focusName ||= data.first_name || data.name || '';
+    if(data.submitted_at||room.closed_at)window.tomcatFocus?.finish();
+    else if(focusName){
+      window.tomcatFocus?.setAutomatic(room.focus!==false);
+      window.tomcatFocus?.start(focusName,block,room.title||'Test');
+    }
     if(initial){
       questions=data.questions||[];
       answers=data.answers||{};
@@ -165,6 +171,7 @@
     availabilityBusy=true;
     try{
       const previous=saved();
+      focusName=previous?.focusName||'';
       const {room:open}=await send('available');
       if(previous?.room&&previous.token&&(!open||open.id===previous.room)){
         room={id:previous.room};token=previous.token;flags=new Set(previous.flags||[]);
@@ -191,7 +198,9 @@
     try{
       // Persist the token before requesting an attempt so a retry can resume it.
       persist();
-      const data=await send('join',{name:$('first-name').value});
+      focusName=$('first-name').value.trim();
+      const data=await send('join',{name:focusName});
+      persist();
       setState(data,true);
     }catch(error){
       if(error.status&&error.status<500)clearSaved();
@@ -222,6 +231,7 @@
     finally{networkBusy=false;$('submit-test').disabled=false;}
   });
   function away(){
+    if(window.tomcatFocus?.active())return;
     if(!view?.room.focus||view.submitted_at||view.room.closed_at||attentionAway)return;
     attentionAway=true;displayStatus();
     departure=crypto.randomUUID();

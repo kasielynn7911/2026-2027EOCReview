@@ -298,6 +298,7 @@
     return reportingDeparture;
   }
   function markAway(){
+    if(window.tomcatFocus?.active())return;
     if(!raceRunning||!me||focusBlocked||away||pendingDeparture||me.score>=raceGoal()||(timedMode&&timing?.phase!=='answer'))return;
     away=true;
     departureVersion++;

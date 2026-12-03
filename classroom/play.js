@@ -246,6 +246,7 @@ async function reportLeave() {
   }finally{leaving=false;if(!visitPending&&!document.hidden)departure=null;render();}
 }
 function departed(){
+  if(window.tomcatFocus?.active())return;
   if(departure||!state?.player||state.player.frozen||(rescue?state.crew.finished:state.player.turn>=10))return;
   departure=crypto.randomUUID();
   visitPending=true;
