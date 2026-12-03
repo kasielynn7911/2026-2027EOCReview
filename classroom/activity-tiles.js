@@ -4,6 +4,7 @@ window.initTeacherActivityTiles = () => {
   const winter = document.querySelector('#winter-league');
   const race = document.querySelector('#tct-race');
   if (!winter || !race) return;
+  const { cards, addContents, linkFor, thumbnailFor } = window.tomcatGameCards;
 
   const shelf = document.createElement('section');
   shelf.className = 'panel';
@@ -35,11 +36,10 @@ window.initTeacherActivityTiles = () => {
   oldSelector.hidden = true;
   controls.append(winter, race, post);
 
-  function tile(element, title, detail) {
+  function tile(element, title, detail, image) {
     const item = document.createElement('li');
     element.className = 'activity-tile';
-    element.append(Object.assign(document.createElement('strong'), { textContent: title }),
-      Object.assign(document.createElement('span'), { textContent: detail }));
+    addContents(element, title, detail, image);
     item.append(element);
     grid.append(item);
     return item;
@@ -61,18 +61,28 @@ window.initTeacherActivityTiles = () => {
     }
   }
 
-  function addControl(title, detail, panel, game) {
+  function addControl(title, detail, panel, game, image) {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-expanded', 'false');
     button.setAttribute('aria-controls', panel.id);
     button.addEventListener('click', () => select(button, panel, title, game));
     buttons.push(button);
-    tile(button, title, detail);
+    tile(button, title, detail, image);
   }
 
-  for (const option of mode.options) addControl(option.text, 'Game controls', winter, option.value);
-  addControl('Class Races', 'Packet and TCT', race);
+  for (const option of mode.options) addControl(option.text, 'Game controls', winter, option.value, cards[option.value]?.image);
+  addControl(cards.races.title, cards.races.detail, race, null, cards.races.image);
+  const directGames = new Map();
+  for (const [key, card] of Object.entries(cards)) {
+    if (key === 'races' || [...mode.options].some(option => option.value === key)) continue;
+    const link = document.createElement('a');
+    link.href = linkFor(key, block.value);
+    link.target = '_blank';
+    link.rel = 'noopener';
+    directGames.set(key, link);
+    tile(link, card.title, card.detail, card.image);
+  }
   addControl('Post an activity', 'Add a link to the class page', post);
   for (const panel of panels) { panel.open = false; panel.hidden = true; }
 
@@ -103,14 +113,17 @@ window.initTeacherActivityTiles = () => {
         const date = new Date(entry.date + 'T12:00:00Z');
         const label = Number.isNaN(date.valueOf()) ? 'Posted activity' :
           date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-        tile(link, entry.title, label).dataset.postedActivity = '';
+        tile(link, entry.title, label, thumbnailFor(url)).dataset.postedActivity = '';
       }
     } catch {
       if (!request.signal.aborted) feedback.textContent = 'Posted activities could not be loaded.';
     }
   }
 
-  block.addEventListener('change', loadCatalog);
+  block.addEventListener('change', () => {
+    for (const [key, link] of directGames) link.href = linkFor(key, block.value);
+    loadCatalog();
+  });
   post.addEventListener('winter-activity-posted', event => {
     if (event.detail.block === block.value) loadCatalog();
   });

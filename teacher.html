@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ms. Young's Dashboard</title>
 <link rel="stylesheet" href="./teacher-appearance.css">
-<link rel="stylesheet" href="./classroom/activity-grid.css">
+<link rel="stylesheet" href="./classroom/activity-grid.css?v=3">
 <style>
 :root{font-family:system-ui,-apple-system,sans-serif;color:#23152d;background:#f6f4fa}
 *{box-sizing:border-box}body{margin:0}header{background:#49216d;color:white;padding:22px clamp(18px,4vw,48px)}
@@ -39,7 +39,10 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
         <option value="none">Solid</option><option value="dots">Dots</option><option value="grid">Grid</option><option value="diagonal">Diagonal lines</option>
         <option value="checkerboard">Checkerboard</option><option value="waves">Waves</option><option value="topographic">Topographic</option><option value="stripes">Stripes</option>
       </select></div>
-      <div><label for="teacher-font">Font name</label><input id="teacher-font" name="font" maxlength="80" value="system-ui"></div>
+      <div><label for="teacher-font-choice">Dashboard font</label><select id="teacher-font-choice" name="fontChoice">
+        <option value="system-ui">System default</option>
+      </select>
+      <div id="teacher-custom-font" hidden><label for="teacher-font">Installed font name</label><input id="teacher-font" name="font" maxlength="80"></div></div>
       <div><label for="teacher-zoom">Zoom</label><select id="teacher-zoom" name="zoom">
         <option value="80">80%</option><option value="90">90%</option><option value="100" selected>100%</option>
         <option value="110">110%</option><option value="125">125%</option><option value="150">150%</option>
@@ -106,10 +109,11 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   <ol id="live-answer-items"></ol>
 </dialog>
 </main>
-<script defer src="./teacher-appearance.js"></script>
+<script defer src="./teacher-appearance.js?v=2"></script>
 <script src="./teacher-race.js?v=6"></script>
 <script src="./classroom/teacher-games.js?v=2"></script>
-<script src="./classroom/activity-tiles.js"></script>
+<script src="./classroom/game-cards.js"></script>
+<script src="./classroom/activity-tiles.js?v=3"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
 <script>

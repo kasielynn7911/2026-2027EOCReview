@@ -46,3 +46,22 @@
 @media (max-width: 32rem) {
   .activity-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); }
 }
+
+.activity-grid .activity-tile:has(.activity-thumbnail) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  overflow: hidden;
+  gap: 0;
+  padding: 0;
+}
+.activity-thumbnail {
+  display: block;
+  width: 100%;
+  height: clamp(3.6rem, 8vw, 6rem);
+  object-fit: cover;
+  background: #34333d;
+}
+.activity-tile .activity-tile-label { display: grid; gap: .22rem; font-size: 1em; color: inherit; }
+.activity-tile:has(.activity-thumbnail) .activity-tile-label { padding: .55rem .8rem .65rem; }

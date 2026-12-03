@@ -2,6 +2,7 @@
 const labels = { 1: "Block 1", 3: "Block 3", 4: "Block 4", 5: "TCT" };
 const block = Number(new URLSearchParams(location.search).get("block"));
 const el = id => document.getElementById(id);
+const { cards, addContents, linkFor, thumbnailFor } = window.tomcatGameCards;
 const api = "https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api";
 const review = ["Algebra review · Day 1", "Algebra review · Day 2", "Algebra review · Day 3", "Algebra review · Day 4", "Algebra review · Day 5", "Anchor chart packet", "Deliberate practice packet"];
 const dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-02", "2026-12-02"];
@@ -29,12 +30,9 @@ function render() {
       try { url = new URL(entry.url, document.baseURI); } catch { continue; }
       if (!["http:", "https:"].includes(url.protocol)) continue;
       const item = document.createElement("li"), link = document.createElement("a");
-      const title = document.createElement("strong"), label = document.createElement("span");
       link.className = "activity-tile";
       link.href = url.href;
-      title.textContent = entry.title;
-      label.textContent = dayText.format(date);
-      link.append(title, label);
+      addContents(link, entry.title, dayText.format(date), thumbnailFor(url));
       item.append(link);
       list.push(item);
     }
@@ -48,7 +46,15 @@ if (!labels[block]) {
   el("games").hidden = true;
 } else {
   el("class-name").textContent = labels[block];
-  for (const mode of ["court","rescue"]) el(mode).href = "play.html?block="+block+"&game="+mode;
+  for (const [mode, card] of Object.entries(cards)) {
+    if (mode === "races") continue;
+    const item = document.createElement("li"), link = document.createElement("a");
+    link.className = "activity-tile";
+    link.href = linkFor(mode, block);
+    addContents(link, card.title, card.detail, card.image);
+    item.append(link);
+    el("game-cards").append(item);
+  }
   fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
     body:JSON.stringify({action:"catalog",block})}).then(async response=>{
       if (!response.ok) throw Error();

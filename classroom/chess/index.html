@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Algebra Checkmate</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="game.mjs"></script>
+</head>
+<body>
+<header class="site-header"><div class="shell"><a id="class-link" href="../?block=1">← Class games</a><h1>Algebra Checkmate</h1></div></header>
+<main class="shell">
+  <section id="setup" class="setup">
+    <div><h2>Choose a match</h2><p>Solve an Algebra 1 challenge to earn your chess move. On a miss, the computer plays a legal move for your side.</p>
+    <div class="actions"><button type="button" data-start="solo">Play the computer</button><button type="button" data-start="pair" class="secondary">Two players · same device</button></div></div>
+  </section>
+  <div id="match" class="match" hidden>
+    <section class="table">
+      <div class="board-heading"><h2 id="side">White to move</h2><button id="restart" class="secondary" type="button">New match</button></div>
+      <p id="position-status" class="position-status" role="status"></p>
+      <div id="board" class="board" role="group" aria-label="Chessboard. Use arrow keys to explore squares and Enter to select."></div>
+      <details class="moves"><summary>Move history</summary><p id="notation">No moves yet.</p></details>
+    </section>
+    <section class="scorecard" aria-labelledby="challenge">
+      <div class="score-strip"><p id="score"></p><p id="coverage"></p></div>
+      <h2 id="challenge">Algebra challenge</h2>
+      <p id="standard" class="muted"></p>
+      <form id="question-form">
+        <fieldset id="answer-field"><legend id="prompt"></legend><div id="answers"></div></fieldset>
+        <fieldset id="reason-field" hidden><legend id="reason-prompt"></legend><div id="reasons"></div></fieldset>
+        <button type="submit" id="check">Check answer</button>
+      </form>
+      <p id="feedback" aria-live="polite"></p>
+      <button type="button" id="computer-turn" hidden>Let the computer move</button>
+    </section>
+  </div>
+</main>
+<dialog id="focus"><h2>Review Focus</h2><p>Your chessboard and answer choices are paused. Resume when you’re back on this tab.</p><button id="resume" type="button">Resume match</button></dialog>
+<dialog id="promotion"><form method="dialog"><h2>Promote your pawn</h2><div class="actions">
+  <button value="q">Queen</button><button value="r">Rook</button><button value="b">Bishop</button><button value="n">Knight</button>
+</div></form></dialog>
+</body></html>
