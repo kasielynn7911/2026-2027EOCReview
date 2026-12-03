@@ -11,7 +11,7 @@
   dialog.append(heading, message);
   document.body.append(dialog);
   dialog.addEventListener('cancel', event => event.preventDefault());
-  let session, sending, automatic = true;
+  let session, sending, automatic = true, awayNotified = false;
   const memory = new Map();
   const read = key => {
     try { return localStorage.getItem(key) ?? memory.get(key); }
@@ -77,8 +77,14 @@
 
   function away() {
     const person = session;
-    if (!person || !automatic || person.pending || person.paused) return;
-    person.pending = crypto.randomUUID();
+    if (!person || !automatic) return;
+    const alreadyPaused = person.pending || person.paused;
+    if(!alreadyPaused)person.pending=crypto.randomUUID();
+    if(!awayNotified){
+      awayNotified=true;
+      document.dispatchEvent(new Event('tomcat-focus-departure'));
+    }
+    if(alreadyPaused)return;
     write(person.pendingKey, person.pending);
     const body = JSON.stringify(request(person, person.pending));
     if (!navigator.sendBeacon?.(api, body)) {
@@ -96,15 +102,20 @@
     const token = read(key) || crypto.randomUUID();
     const pendingKey = key + ':departure';
     write(key, token);
+    awayNotified=false;
     session = {key, token, pendingKey, pending:read(pendingKey), block:Number(block), name:clean,
       activity:label, paused:false, reason:'', revision:0, connecting:true};
     draw();
     void sync();
   }
 
-  document.addEventListener('visibilitychange', () => document.hidden ? away() : void sync());
+  function back(){
+    if(!document.hidden&&document.hasFocus())awayNotified=false;
+    void sync();
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? away() : back());
   window.addEventListener('blur', away);
-  window.addEventListener('focus', () => void sync());
+  window.addEventListener('focus', back);
   window.addEventListener('pagehide', away);
   window.addEventListener('pageshow', () => void sync());
   window.addEventListener('online', () => void sync());

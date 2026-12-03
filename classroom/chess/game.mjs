@@ -1,5 +1,5 @@
 import { mountRoom } from '../remote-room.mjs?v=2';
-import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
+import { addQuestionVariants, replaceReviewForm, reviewQuestion } from '../review-deck.mjs?v=3';
 import { Chess } from './chess-engine.mjs';
 import { groups } from './questions.mjs';
 
@@ -21,7 +21,7 @@ let pendingPromotion = [];
 let selected = '';
 let timer;
 let state, roomChannel;
-const canInteract=()=>!state.paused&&(state.mode!=='online'||roomChannel.canAct());
+const canInteract=()=>!window.tomcatPlayGate?.blocked()&&!state.paused&&(state.mode!=='online'||roomChannel.canAct());
 function postRoom(next=false){
   if(state.mode==='online')return roomChannel.submit({...state,moves:chess.history()},next);
 }
@@ -273,6 +273,35 @@ $('board').addEventListener('keydown', event => {
   squares[target].focus();
 });
 
+
+const questionSwapKey=storageKey+':question-swap';
+function swapState(next, roomCode) {
+  try {
+    const swapped=JSON.parse(sessionStorage.getItem(questionSwapKey)||'null');
+    if(swapped?.code===roomCode&&swapped.index===next.index&&next.phase==='question'){
+      next.deck=[...next.deck];
+      next.deck[next.index % next.deck.length]=swapped.slot;
+      Object.assign(next,swapped.choices);
+    }
+  }catch{}
+}
+
+document.addEventListener('tomcat-focus-departure',()=>{
+  if(state?.phase!=='question')return;
+  const room=roomChannel?.current();
+  if(state.mode==='online'&&(!room||room.turn!==room.seat))return;
+  const index=state.index % state.deck.length;
+  const slot=replaceReviewForm(groups,state.deck[index]);
+  state.deck=[...state.deck];
+  state.deck[index]=slot;
+  const choices={answer:null,reason:null,answerOrder:shuffle([0,1,2,3]),
+    reasonOrder:shuffle([0,1,2]),feedback:'A new question replaced the one that was open when you left.'};
+  Object.assign(state,choices);
+  if(room)try{sessionStorage.setItem(questionSwapKey,JSON.stringify({code:room.code,index:state.index,slot,choices}));}catch{}
+  renderChallenge();
+  save();
+});
+
 $('question-form').addEventListener('change', () => {
   if (!state || !canInteract()) return;
   const answers = new FormData($('question-form'));
@@ -394,6 +423,7 @@ roomChannel=mountRoom({setup:$('setup'),game:'chess',block:block||'1',
     chess.reset();
     for(const move of data.state.moves)chess.move(move);
     state={...data.state,paused:false};
+    swapState(state,data.code);
     $('match').hidden=false;
     $('setup').hidden=true;
     $('restart').hidden=true;

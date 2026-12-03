@@ -1,5 +1,5 @@
 import { mountRoom } from '../remote-room.mjs?v=2';
-import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
+import { addQuestionVariants, replaceReviewForm, reviewQuestion } from '../review-deck.mjs?v=3';
 import { groups } from '../chess/questions.mjs';
 import { flag, rally, battleship, vault } from './competition.mjs';
 import { escape, investigation, patient } from './cooperation.mjs';
@@ -17,7 +17,7 @@ const storageKey = 'algebra-mission-v1:' + block + ':' + key;
 const focus = $('focus');
 let session, roomChannel;
 let passTimer, passFor='';
-const canInteract=()=>!session.paused&&(session.mode!=='online'||roomChannel.canAct());
+const canInteract=()=>!window.tomcatPlayGate?.blocked()&&!session.paused&&(session.mode!=='online'||roomChannel.canAct());
 function postRoom(next=false){if(session.mode==='online')return roomChannel.submit(session,next);}
 function onlineHandoff(allowed){
   const room=roomChannel?.current();
@@ -285,6 +285,35 @@ function continueGame() {
   postRoom(session.phase==='question');
 }
 
+
+const questionSwapKey=storageKey+':question-swap';
+function swapState(next, roomCode) {
+  try {
+    const swapped=JSON.parse(sessionStorage.getItem(questionSwapKey)||'null');
+    if(swapped?.code===roomCode&&swapped.index===next.index&&next.phase==='question'){
+      next.deck=[...next.deck];
+      next.deck[next.index]=swapped.slot;
+      Object.assign(next,swapped.choices);
+    }
+  }catch{}
+}
+
+document.addEventListener('tomcat-focus-departure',()=>{
+  if(session?.phase!=='question')return;
+  const room=roomChannel?.current();
+  if(session.mode==='online'&&(!room||room.turn!==room.seat))return;
+  const index=session.index;
+  const slot=replaceReviewForm(groups,session.deck[index]);
+  session.deck=[...session.deck];
+  session.deck[index]=slot;
+  const choices={answer:null,reason:null,answerOrder:shuffle([0,1,2,3]),
+    reasonOrder:shuffle([0,1,2]),feedback:'A new question replaced the one that was open when you left.'};
+  Object.assign(session,choices);
+  if(room)try{sessionStorage.setItem(questionSwapKey,JSON.stringify({code:room.code,index:session.index,slot,choices}));}catch{}
+  render();
+  save();
+});
+
 $('question-form').addEventListener('change', () => {
   if (session.phase !== 'question' || !canInteract()) return;
   const answers = new FormData($('question-form'));
@@ -379,6 +408,7 @@ roomChannel=mountRoom({setup:$('setup'),game:'mission:'+key,block,
   onState(data){
     if(focus.open)focus.close();
     session={...data.state,paused:false};
+    swapState(session,data.code);
     $('match').hidden=false;
     $('setup').hidden=true;
     $('restart').hidden=true;

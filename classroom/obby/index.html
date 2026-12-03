@@ -9,18 +9,18 @@
 
   <link rel="stylesheet" href="../class-help.css">
   <link rel="stylesheet" href="../remote-room.css">
-  <link rel="stylesheet" href="skyline.css">
-  <link rel="stylesheet" href="../class-lock.css"><script defer src="../student-focus.js?v=1" data-focus-activity="Skyline Obby"></script><link rel="stylesheet" href="../student-account.css?v=1"><script src="../student-account.js?v=1"></script><script defer src="../review-session.js?v=9" data-review="class"></script>
+  <link rel="stylesheet" href="skyline.css?v=2">
+  <link rel="stylesheet" href="../class-lock.css"><script defer src="../student-focus.js?v=2" data-focus-activity="Skyline Obby"></script><link rel="stylesheet" href="../student-account.css?v=1"><script src="../student-account.js?v=1"></script><script defer src="../review-session.js?v=9" data-review="class"></script>
   <script defer src="../class-lock.js?v=2" data-guard="game"></script>
   <script defer src="../class-help.js" data-student-help="class"></script>
-  <script type="module" src="game.mjs?v=10"></script>
+  <script type="module" src="game.mjs?v=11"></script>
 </head>
 <body>
   <header class="top"><a id="class-link" href="../">← Class activities</a></header>
   <main>
     <section class="hero">
       <h1>Skyline <em>Obby</em></h1>
-      <p>Jump across the skyline. Answer Algebra 1 questions to earn bridge pieces. Build your route and take on harder challenges as you go.</p>
+      <p>Earn skyway parts with Algebra 1. Build three pieces, then outrun the patrol drone through moving platforms, sweepers, and crumbling landings.</p>
       <button id="solo" type="button">Play solo</button>
     </section>
     <section class="arena" aria-label="Obstacle course">
@@ -32,12 +32,14 @@
         <img src="../thumbnails/skyline.webp" alt="A blocky explorer jumps between platforms above a neon city">
       </div>
       <div class="build" id="build" hidden>
-        <label>Bridge color <select id="bridge-color">
+        <strong id="build-count">0 of 3 pieces placed</strong>
+        <label>Part shape <select id="piece-shape"><option value="deck">Wide deck</option><option value="step">Raised step</option></select></label>
+        <label>Part color <select id="bridge-color">
           <option value="13630048">Lime</option>
           <option value="5632750">Aqua</option>
           <option value="16092100">Pink</option>
         </select></label>
-        <button id="install" type="button">Place earned bridge</button>
+        <div id="sockets" aria-label="Skyway build positions"></div>
       </div>
       <button id="open-question" type="button" hidden>Open level question</button>
       <div id="touch" hidden aria-label="Movement controls">

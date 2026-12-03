@@ -28,14 +28,14 @@ export function currentTier(record) {
 
 export function questionFor(record) {
   const tier = currentTier(record);
-  if (tier === 4) return projectFor(record.index).question;
+  if (tier === 4) return projectFor(record.index, record.questionVariant || 0).question;
   const group = record.index % standards.length;
   const forms = bank[tier - 1][group];
-  return forms[Math.floor(record.index / standards.length) % forms.length];
+  return forms[(Math.floor(record.index / standards.length)+(record.questionVariant||0)) % forms.length];
 }
 
 export function nextRecord(record, correct, group) {
-  const next = { ...record, index: record.index + 1 };
+  const next = { ...record, index: record.index + 1, questionVariant:0 };
   if (record.mastered === 3) return next;
   const recent = [...record.recent, { correct, group }].slice(-27);
   const strong = standards.every((_, groupIndex) =>
@@ -46,15 +46,15 @@ export function nextRecord(record, correct, group) {
   return { ...next, recent };
 }
 
-export function projectFor(index) {
+export function projectFor(index, variant = 0) {
   const number = Math.floor(index / 3) + 1;
   const step = index % 3;
   const laborRate = 2 + number % 7;
-  const length = 8 + number % 13;
+  const length = 8 + number % 13 + variant;
   const fixed = 9 + number % 16;
   const costA = fixed + laborRate * length;
   const costB = (laborRate + 1) * length;
-  const budget = Math.min(costA, costB) + 4;
+  const budget = Math.min(costA, costB) + 4 + variant;
   const prompts = [
     ['Route A costs ' + fixed + ' credits to start plus ' + laborRate + ' per meter. Find the cost of building ' + length + ' meters.', costA],
     ['Route B has no startup cost and costs ' + (laborRate + 1) + ' credits per meter. Find the cost of building ' + length + ' meters.', costB],

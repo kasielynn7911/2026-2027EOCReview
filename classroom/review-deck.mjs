@@ -26,3 +26,14 @@ export function addQuestionVariants(deck, block) {
 export function reviewQuestion(groups, [group, level, form = 0]) {
   return form ? variants[form - 1][group][level] : groups[group][1][level];
 }
+
+// Keep the standard and depth while replacing a question that was exposed.
+export function replaceReviewForm(groups, slot) {
+  const [group, level, form = 0] = slot;
+  const previous = reviewQuestion(groups, slot)[0];
+  for (let step=1; step<=variants.length; step++) {
+    const candidate=[group,level,(form+step)%(variants.length+1)];
+    if(reviewQuestion(groups,candidate)[0]!==previous)return candidate;
+  }
+  return slot;
+}

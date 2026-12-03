@@ -1,6 +1,6 @@
 import { mountRoom } from '../remote-room.mjs?v=3';
-import { currentTier, nextRecord, projectFor, questionFor } from './questions.mjs';
-import { checkpointCount } from './course.mjs';
+import { currentTier, nextRecord, projectFor, questionFor } from './questions.mjs?v=2';
+import { buildCount, checkpointCount } from './course.mjs?v=2';
 
 await window.tomcatStudent?.ready;
 
@@ -121,6 +121,21 @@ function showQuestion() {
   renderChoices(question.prompt, question.options);
 }
 
+document.addEventListener('tomcat-focus-departure',()=>{
+  if(!record||!['question','reason'].includes(phase))return;
+  const previous=question.prompt;
+  do { record.questionVariant=(record.questionVariant||0)+1; }
+  while (questionFor(record).prompt===previous);
+  phase='ready';
+  keys.clear();
+  restoreQuestion=false;
+  el('question').replaceChildren();
+  dialog.close();
+  save();
+  display();
+  announce('Your question was replaced. Open the new one when your teacher releases the pause.');
+});
+
 function reviewAttempt(prompt, options, value, correct) {
   window.tomcatReview?.note({
     activity: 'Skyline Obby', standard: question.standard, dok: question.dok,
@@ -133,7 +148,7 @@ function clearQuestion() {
   const project = tierBefore === 4 ? projectFor(record.index) : null;
   const updated = nextRecord(record, firstTry, question.group);
   record = {
-    ...updated, missed: false, earned: true,
+    ...updated, missed: false, earned: true, pieces:[],
     finishedProject: project?.step === 2 ? project.number : record.finishedProject
   };
   save();
@@ -141,7 +156,7 @@ function clearQuestion() {
   el('answer').hidden = true;
   el('continue').hidden = false;
   el('feedback').textContent = currentTier(record) === tierBefore ?
-    'Bridge earned. Place it to open this stretch of the course.' :
+    'Build kit earned. Place three parts to open this stretch.' :
     'DOK ' + tierBefore + ' mastered and locked. DOK ' + currentTier(record) + ' opens next.';
   el('continue').focus();
 }
@@ -175,7 +190,7 @@ el('continue').addEventListener('click', () => {
   if (blocked()) return;
   dialog.close();
   display();
-  el('install').focus();
+  el('sockets').querySelector('button:not([disabled])')?.focus();
 });
 el('open-question').addEventListener('click', showQuestion);
 
@@ -186,6 +201,7 @@ function display() {
     (record.mastered ? ' · DOK ' + (record.mastered > 1 ? '1–' + record.mastered : '1') + ' locked' : '');
   el('open-question').hidden = phase !== 'ready';
   el('build').hidden = phase !== 'earned' || dialog.open;
+  if(phase==='earned')drawBuild();
   el('touch').hidden = phase !== 'run';
   el('respawn').disabled = phase !== 'run';
   el('projects').hidden = tier !== 4;
@@ -239,14 +255,36 @@ function updateProject(design) {
   panel.replaceChildren(projectLabel, brief, form);
 }
 
-el('install').addEventListener('click', () => {
-  if (blocked() || phase !== 'earned' || !world) return;
-  world.install(Number(el('bridge-color').value));
-  phase = 'run';
+function drawBuild() {
+  const pieces=record.pieces||[];
+  el('build-count').textContent=pieces.filter(Boolean).length+' of '+buildCount+' pieces placed';
+  el('sockets').replaceChildren(...Array.from({length:buildCount},(_,index)=>{
+    const label=['Dock edge','Midspan','Landing'][index];
+    const button=Object.assign(document.createElement('button'),{
+      type:'button',textContent:pieces[index]?label+' ✓':'Place '+label.toLowerCase(),disabled:Boolean(pieces[index])
+    });
+    button.addEventListener('click',()=>{
+      if(blocked()||phase!=='earned'||pieces[index])return;
+      const piece={shape:el('piece-shape').value,color:Number(el('bridge-color').value)};
+      pieces[index]=piece;
+      record.pieces=pieces;
+      world.install(index,piece.shape,piece.color);
+      save();
+      if(pieces.filter(Boolean).length===buildCount)beginRun();
+      else {
+        drawBuild();
+        el('sockets').querySelector('button:not([disabled])')?.focus();
+      }
+    });
+    return button;
+  }));
+}
+function beginRun() {
+  phase='run';
   stage.focus({preventScroll:true});
   display();
-  announce('Bridge installed. Cross it, jump between the platforms, and land under the next gate.');
-});
+  announce('Route built. Cross it and outrun the drone. Jump over sweepers and keep moving on orange platforms.');
+}
 el('respawn').addEventListener('click', () => {
   if (blocked() || phase !== 'run') return;
   keys.clear();
@@ -273,6 +311,7 @@ function reachGate() {
   cleared++;
   record.completed++;
   record.earned = false;
+  record.pieces=[];
   save();
   if (mode === 'race') {
     pendingRace++;
@@ -306,15 +345,19 @@ async function start(kind, name) {
   announce('Loading the skyline…');
   const callbacks = {
     onCheckpoint: reachGate,
-    onFall: () => announce('Back at your checkpoint. Try jumping closer to the platform edge.'),
+    onFall: hit => {
+      keys.clear();
+      announce(hit==='drone'?'The patrol drone caught you. Try again from your checkpoint.':
+        hit==='sweeper'?'A sweeper caught you. Jump as it crosses your path.':'Back at your checkpoint. Your built route is still in place.');
+    },
     paused: () => phase !== 'run' || document.hidden || blocked()
   };
   try {
-    const { buildWorld } = await import('./scene.mjs');
+    const { buildWorld } = await import('./scene.mjs?v=2');
     if (token !== opening) return;
     try { world = buildWorld(stage, keys, callbacks); }
     catch {
-      const { buildFlatWorld } = await import('./flat.mjs');
+      const { buildFlatWorld } = await import('./flat.mjs?v=2');
       if (token !== opening) return;
       world = buildFlatWorld(stage, keys, callbacks);
     }
@@ -327,8 +370,16 @@ async function start(kind, name) {
   }
   world.reset(cleared % checkpointCount);
   phase = record.earned ? 'earned' : 'ready';
-  display();
-  announce(record.earned ? 'Place your earned bridge to continue.' : 'Open the level question to earn your first bridge for this stretch.');
+  if(record.earned){
+    for(const [index,piece] of (record.pieces||[]).entries()){
+      if(piece)world.install(index,piece.shape,piece.color);
+    }
+  }
+  if(record.earned&&record.pieces?.filter(Boolean).length===buildCount)beginRun();
+  else{
+    display();
+    announce(record.earned?'Place your skyway pieces to continue.':'Open the level question to earn a build kit.');
+  }
   stage.scrollIntoView({block:'nearest'});
 }
 

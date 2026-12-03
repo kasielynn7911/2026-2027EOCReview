@@ -60,15 +60,30 @@
   let latestTrack = '', winnerId = '';
   let focusBlocked = false, raceRunning = false, pendingDeparture = 0, reportingDeparture = null, departureVersion = 0;
   let timing = null, localDeadline = 0, firedRound = -1, pausedCount = 0, away = false;
-  let lockedTurn = -1, draftTimer, pendingDraft = null;
+  let lockedTurn = -1, draftTimer, pendingDraft = null, pendingSwap = null;
   const packetDeck = () => timedMode ? window.TimedPacket.questions : window.DeliberatePacket.questions;
   const pauseStorageKey = () => 'tct-race-pauses-' + room;
   const pendingStorageKey = () => pauseStorageKey() + '-pending';
 
+  const swapKey=()=> 'tct-race-question-swap:'+room;
+  const cardIndex=question=>question.cardIndex??question.number-1;
+  document.addEventListener('tomcat-focus-departure',()=>{
+    if(!current||waitingForNext||lockedTurn===current.turn||$('play').hidden||pendingSwap)return;
+    pendingSwap={turn:current.turn,departure:crypto.randomUUID()};
+    try{sessionStorage.setItem(swapKey(),JSON.stringify(pendingSwap));}catch{}
+    clearTimeout(draftTimer);
+    pendingDraft=null;
+    $('play').hidden=true;
+    $('question').textContent='';
+    $('options').replaceChildren();
+    current=null;
+    void poll();
+  });
   function restorePauses(){
     try {
       pausedCount = Number(sessionStorage.getItem(pauseStorageKey())) || 0;
       pendingDeparture = Number(sessionStorage.getItem(pendingStorageKey())) || 0;
+      pendingSwap=JSON.parse(sessionStorage.getItem(swapKey())||'null');
     } catch {}
   }
 
@@ -176,20 +191,20 @@
   }
 
   function showQuestion(question) {
-    if (current?.turn === question.turn) return;
+    if (current?.turn === question.turn && current?.revision === question.revision) return;
     current = question;
     $('play').hidden = false;
     $('submit-packet').hidden = !block;
     $('submit-packet').disabled = false;
     $('options').classList.toggle('packet-mode',Boolean(block));
     if (block) {
-      const index = question.number - 1, card = packetDeck()[index];
+      const index = cardIndex(question), card = packetDeck()[index];
       $('standard').textContent = 'Question ' + question.number + ' of ' + raceGoal();
       $('question').textContent = '';
       $('options').innerHTML = window.EOCPacket.render(card,index,{});
       try {
         const saved = accountRace()?raceSave()?.draft:JSON.parse(sessionStorage.getItem('tct-packet-work-' + room) || 'null');
-        if(saved?.turn === question.turn)window.EOCPacket.restore($('options').querySelector('article'),card,saved.response);
+        if(saved?.turn === question.turn && (saved.revision??null)===(question.revision??null))window.EOCPacket.restore($('options').querySelector('article'),card,saved.response);
       } catch {}
       $('options').hidden = false;
       $('reveal').hidden = true;
@@ -341,6 +356,15 @@
     polling = true;
     try {
       if(pendingDeparture)await reportDeparture();
+      if(pendingSwap){
+        const swap=pendingSwap;
+        try{await request('replace_question',swap);}
+        catch(error){if(error.status!==409&&error.status!==401)throw error;}
+        if(pendingSwap===swap){
+          pendingSwap=null;
+          try{sessionStorage.removeItem(swapKey());}catch{}
+        }
+      }
       const version=departureVersion;
       const state = await request('state');
       if(version!==departureVersion)return;
@@ -370,17 +394,17 @@
   }
 
   async function submit(choice) {
-    if (busy || focusBlocked || waitingForNext || !current) return;
+    if (busy || focusBlocked || pendingSwap || window.tomcatPlayGate?.blocked() || waitingForNext || !current) return;
     busy = true;
     message('game-error','');
     const controls = block ? [...$('options').querySelectorAll('input,textarea'),$('submit-packet')] : [...$('options').children];
     for (const el of controls) el.disabled = true;
     try {
-      const result = await request('answer',block?{turn:current.turn,...choice}:{turn:current.turn,choice});
+      const result = await request('answer',block?{turn:current.turn,revision:current.revision,...choice}:{turn:current.turn,revision:current.revision,choice});
       const tracker=window.tomcatReview;
       if(tracker){
-        const card=block?packetDeck()[current.number-1]:null;
-        const number=current.number;
+        const card=block?packetDeck()[cardIndex(current)]:null;
+        const number=cardIndex(current)+1;
         const reviewStandard=number<=6?'A1.A.REI.D.5':number<=12?'A1.A.CED.A.2':number<=18?'A1.F.IF.B.6':number<=25?'A1.F.IF.C.9':
           ['A1.A.APR.A.1','A1.A.REI.B.2.a','A1.S.ID.C.5','A1.F.IF.B.6','A1.F.LE.A.2'][number-26];
         const actual=block?(result.reviewChoice??(card.options?
@@ -435,16 +459,16 @@
     } finally { $('join-button').disabled = false; }
   });
   function packetAnswer(){
-    const card = packetDeck()[current.number-1];
+    const card = packetDeck()[cardIndex(current)];
     return window.EOCPacket.read($('options').querySelector('article'),card);
   }
   $('options').addEventListener('input',() => {
     if(!block || !current || focusBlocked || waitingForNext) return;
-    const turn=current.turn,response=packetAnswer();
-    try { if(accountRace())saveRace({turn,response});else sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn,response})); } catch {}
+    const turn=current.turn,revision=current.revision,response=packetAnswer();
+    try { if(accountRace())saveRace({turn,revision,response});else sessionStorage.setItem('tct-packet-work-' + room,JSON.stringify({turn,revision,response})); } catch {}
     if(timedMode){
       clearTimeout(draftTimer);
-      pendingDraft={turn,...response};
+      pendingDraft={turn,revision,...response};
       draftTimer=setTimeout(flushDraft,450);
     }
   });
@@ -452,7 +476,7 @@
     if(!current || busy || waitingForNext)return;
     const response = packetAnswer();
     if(!window.EOCPacket.complete(response)){message('game-error','Enter your answer first.');return;}
-    if(timedMode && window.TimedPacket.workRequired.includes(current.number-1) && !response.work){
+    if(timedMode && window.TimedPacket.workRequired.includes(cardIndex(current)) && !response.work){
       message('game-error','Enter your reasoning or graphing work before locking in.');return;
     }
     submit(response);

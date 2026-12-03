@@ -22,6 +22,9 @@ if (!token) {
   token=crypto.randomUUID();
   if(!window.tomcatStudent?.account())sessionStorage.setItem(tokenKey,token);
 }
+const swapKey=tokenKey+':swap:'+token;
+let pendingSwap;
+try{pendingSwap=JSON.parse(sessionStorage.getItem(swapKey)||'null');}catch{}
 let departure=null;
 let state=null, busy=false, visitPending=false, lastView="", lastScores="", hold=false, draftTimer, leaving=false, reading=false;
 
@@ -162,7 +165,7 @@ function renderGame() {
   paintGraph();
   const form=el("answer-form");
   if(form) {
-    const fields=()=>({index:q.index,...Object.fromEntries(new FormData(form))});
+    const fields=()=>({index:q.index,revision:q.revision,...Object.fromEntries(new FormData(form))});
     form.addEventListener("input",()=>{
       clearTimeout(draftTimer);
       const draft=fields();
@@ -170,7 +173,7 @@ function renderGame() {
     });
     form.addEventListener("submit",event=>{
       event.preventDefault();
-      if(busy||visitPending)return;
+      if(busy||visitPending||pendingSwap||window.tomcatPlayGate?.blocked())return;
       clearTimeout(draftTimer);
       perform("submit",fields());
     });
@@ -179,7 +182,7 @@ function renderGame() {
 function render() {
   if(!state)return;
   const joined=Boolean(state.player);
-  const frozen=joined&&(state.player.frozen||visitPending);
+  const frozen=joined&&(state.player.frozen||visitPending||pendingSwap);
   el("join").hidden=joined;
   el("play").hidden=!joined||frozen;
   el("standings").hidden=!joined;
@@ -187,7 +190,7 @@ function render() {
   if(!joined){hold=false;lastView="";joinView();return;}
   if(el("join-form")) {el("join").replaceChildren();lastScores="";}
   updateStandings();
-  const signature=JSON.stringify([state.round,hold,frozen,state.question?.index,state.crew,state.player.last]);
+  const signature=JSON.stringify([state.round,hold,frozen,state.question?.index,state.question?.revision,state.crew,state.player.last]);
   if(signature===lastView)return;
   lastView=signature;
   if(!frozen)renderGame();
@@ -228,6 +231,19 @@ async function poll() {
   reading=true;
   try {
     if(visitPending){await reportLeave();return;}
+    if(pendingSwap){
+      const queued=pendingSwap;
+      try{
+        state=await request("replace_question",queued,{keepalive:true});
+      }catch(error){
+        if(error.status!==409&&error.status!==401)throw error;
+      }
+      if(pendingSwap===queued){
+        pendingSwap=null;
+        try{sessionStorage.removeItem(swapKey);}catch{}
+      }
+      status("The question was replaced after you left the page.");
+    }
     const next=await request("state");
     if(!busy&&!visitPending) {
       if(state?.player?.frozen&&next.player&&!next.player.frozen)status("");
@@ -254,6 +270,16 @@ async function reportLeave() {
     }
   }finally{leaving=false;if(!visitPending&&!document.hidden)departure=null;render();}
 }
+document.addEventListener("tomcat-focus-departure",()=>{
+  if(pendingSwap||!state?.question||!el("answer-form")||el("play").hidden)return;
+  pendingSwap={round:state.round,index:state.question.index,departure:crypto.randomUUID()};
+  try{sessionStorage.setItem(swapKey,JSON.stringify(pendingSwap));}catch{}
+  clearTimeout(draftTimer);
+  el("play").hidden=true;
+  el("answer-form")?.remove();
+  lastView="";
+  void poll();
+});
 function departed(){
   if(window.tomcatFocus?.active())return;
   if(departure||!state?.player||state.player.frozen||(rescue?state.crew.finished:state.player.turn>=10))return;

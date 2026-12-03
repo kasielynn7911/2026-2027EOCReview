@@ -16,6 +16,7 @@ const xPixel = x => 50 + x * (width - 100) / 150;
 const startCar = {x:0,y:4,speed:0};
 const approach = {start:0,end:14,height:()=>4};
 let current = 0, selected = 0, built = [null,null,null], recorded = [null,null,null];
+let exposedContracts = [];
 let car = startCar, track = [], playing = null, frame = 0, started = false, roomChannel;
 
 $('class-link').href = '../?block=' + block;
@@ -27,12 +28,13 @@ function node(tag,text) {
   return element;
 }
 function save() {
-  try{const value=JSON.stringify({current,selected,built,recorded}); if(window.tomcatStudent)window.tomcatStudent.set('coaster',sessionStorage,storageKey,value);else sessionStorage.setItem(storageKey,value);}catch{}
+  try{const value=JSON.stringify({current,selected,built,recorded,exposedContracts}); if(window.tomcatStudent)window.tomcatStudent.set('coaster',sessionStorage,storageKey,value);else sessionStorage.setItem(storageKey,value);}catch{}
 }
 try {
   const saved=JSON.parse((window.tomcatStudent ? window.tomcatStudent.get('coaster',sessionStorage,storageKey) : sessionStorage.getItem(storageKey))||'null');
   if(Number.isInteger(saved?.current)&&contracts[saved.current]&&saved.built?.length===3){
     current=saved.current;
+    if(Array.isArray(saved.exposedContracts))exposedContracts=saved.exposedContracts;
     selected=[0,1,2].includes(saved.selected)?saved.selected:0;
     built=saved.built;
     if(saved.recorded?.length===3)recorded=saved.recorded;
@@ -59,6 +61,7 @@ function readSpecs(){return sections(contracts[current],current);}
 function drawControl() {
   const specs=readSpecs(), contract=contracts[current];
   $('contract').value=String(current);
+  for(const option of $('contract').options)option.disabled=exposedContracts.includes(Number(option.value));
   $('park').textContent=contract.name+' · Track survey';
   $('blueprint').replaceChildren(...[
     ['Lift release',contract.crest+' m'],['Valley clearance','≥ '+contract.floor+' m'],
@@ -278,7 +281,7 @@ function test(){
   frame=requestAnimationFrame(animate);
 }
 function switchContract(index){
-  if(playing||!contracts[index])return;
+  if(playing||!contracts[index]||exposedContracts.includes(index))return;
   current=index;
   selected=0;
   built=[null,null,null];
@@ -288,6 +291,16 @@ function switchContract(index){
   drawControl();
   drawTrack();
 }
+document.addEventListener('tomcat-focus-departure',()=>{
+  if(!started||playing||$('challenge').hidden)return;
+  const candidates=contracts.map((_,index)=>index).filter(index=>index!==current&&!exposedContracts.includes(index));
+  if(!candidates.length)exposedContracts=[];
+  exposedContracts.push(current);
+  const next=candidates.find(index=>Math.floor(index/6)===Math.floor(current/6))??
+    candidates[0]??((current+1)%contracts.length);
+  switchContract(next);
+  $('status').textContent='A new build contract replaced the one that was open when you left.';
+});
 $('start').addEventListener('click',()=>{
   if(window.tomcatReview)window.tomcatReview.requirePlayers(1,begin);
   else begin();

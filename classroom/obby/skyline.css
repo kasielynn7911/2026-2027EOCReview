@@ -39,3 +39,6 @@ fieldset input { flex:none; }
 #install { background:var(--accent); }
 #open-question { margin-top:.7rem; }
 .project-entry { display:block; width:100%; margin:.4em 0 .8em; }
+#build-count { flex-basis: 100%; }
+#sockets { display: flex; flex-wrap: wrap; gap: .5rem; }
+#sockets button:not(:disabled) { background: var(--accent); }

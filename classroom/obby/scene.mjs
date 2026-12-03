@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.mjs';
-import { bridgeFor, makeCourse, stepPlayer } from './course.mjs';
+import { createRun } from './course.mjs?v=2';
 
 export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
@@ -22,14 +22,15 @@ export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
     parent.add(block);
     return block;
   }
-  const pads = makeCourse();
+  const run = createRun();
+  const {pads,player,drone,sweeper}=run;
   const markers = [];
-  let bridge;
+  const buildMeshes = [];
   for (const pad of pads) {
     const island = new THREE.Group();
     const checkpoint = pad.checkpoint !== undefined;
     box(island, pad.width, .76, pad.depth, 0, -.38, 0, checkpoint ? 0x224562 : pad.color);
-    box(island, pad.width - .15, .08, pad.depth - .15, 0, -.04, 0, checkpoint ? 0x138a89 : 0x5262a5);
+    box(island, pad.width - .15, .08, pad.depth - .15, 0, -.04, 0, checkpoint ? 0x138a89 : pad.fragile ? 0xdb8437 : pad.travel ? 0x675cce : 0x5262a5);
     for (const edge of [-1, 1]) {
       box(island, .12, .09, pad.depth, edge * (pad.width / 2 - .07), .015, 0, checkpoint ? 0xd9fa59 : 0x70eff4);
     }
@@ -63,22 +64,25 @@ export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
   }
   const feet = [-1, 1].map(side => box(avatar, .31, .40, .42, side * .22, .2, -.03, 0xffa447));
   scene.add(avatar);
-  const player = { x: 0, y: 0, z: 2, velocity: 0, ground: pads[0] };
+  const chaser = new THREE.Group();
+  box(chaser, 1.25, .58, 1.12, 0, 0, 0, 0xbd356e);
+  box(chaser, .9, .17, .11, 0, 0, -.58, 0xffe667);
+  for(const side of [-1,1])box(chaser,.48,.13,.88,side*.78,.05,0,0xffa05e);
+  scene.add(chaser);
+  const hazard=box(scene,1.15,.32,.45,0,0,0,0xff7852);
   const follow = new THREE.Vector3();
   const target = new THREE.Vector3();
   let progress = 0;
   let time = 0;
   let last = 0;
   let frame;
-  function reset(index, removeBridge = true) {
-    if (removeBridge && bridge) {
-      scene.remove(bridge.mesh);
-      pads.splice(pads.indexOf(bridge), 1);
-      bridge = null;
+  function reset(index, clear = true) {
+    if(clear){
+      for(const mesh of buildMeshes)scene.remove(mesh);
+      buildMeshes.length=0;
     }
+    run.reset(index,clear);
     progress = index;
-    const pad = pads.find(item => item.checkpoint === index);
-    Object.assign(player, { x: 0, z: pad.z + 1.75, y: pad.top, velocity: 0, ground: pad });
     camera.position.set(0, player.y + 6.1, player.z + 9.2);
   }
   function resize() {
@@ -94,14 +98,20 @@ export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
     let moving = false;
     if (!paused()) {
       time += dt;
-      for (const pad of pads) {
-        pad.previous = pad.position;
-        if (pad.travel) pad.mesh.position.x = pad.position = pad.x + Math.sin(time * 1.35 + pad.phase) * pad.travel;
-      }
-      moving = stepPlayer(player, pads, keys, dt, progress);
-      if (player.y < -7) { reset(progress, false); onFall(); }
-      if (player.ground?.checkpoint === progress + 1) onCheckpoint();
+      const result=run.tick(keys,dt);
+      moving=result.moving;
+      if(result.hit){reset(progress,false);onFall(result.hit);}
+      if(result.checkpoint)onCheckpoint();
     }
+    for(const pad of pads){
+      pad.mesh.visible=!pad.gone;
+      pad.mesh.position.x=pad.position;
+      if(pad.fragile)pad.mesh.rotation.z=pad.crumble>.55?Math.sin(time*35)*.05:0;
+    }
+    chaser.visible=drone.active;
+    chaser.position.set(drone.x,drone.y,drone.z);
+    hazard.visible=sweeper.active;
+    hazard.position.set(sweeper.x,sweeper.y-.13,sweeper.z);
     avatar.position.set(player.x, player.y, player.z);
     feet[0].position.z = moving && player.ground ? Math.sin(time * 16) * .15 : 0;
     feet[1].position.z = -feet[0].position.z;
@@ -122,14 +132,11 @@ export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
   frame = requestAnimationFrame(animate);
   return {
     reset,
-    install(color) {
-      if (bridge) return;
-      const pad = bridgeFor(progress);
-      pad.position = pad.previous = pad.x;
-      const deck = box(scene, pad.width, .30, pad.depth, pad.x, pad.top - .15, pad.z, color);
-      pad.mesh = deck;
-      bridge = pad;
-      pads.push(pad);
+    install(index, style, color) {
+      const pad=run.place(index,style,color);
+      if(pad.mesh)return;
+      pad.mesh=box(scene,pad.width,.27,pad.depth,pad.x,pad.top-.135,pad.z,color);
+      buildMeshes.push(pad.mesh);
     },
     destroy() {
       cancelAnimationFrame(frame);
