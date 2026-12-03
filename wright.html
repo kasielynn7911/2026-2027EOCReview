@@ -72,8 +72,8 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   <p id="status" class="muted" role="status"></p>
   <div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Status</th><th>On question</th><th>Answered</th><th>Last activity</th><th>Responses</th></tr></thead><tbody id="live-list"></tbody></table></div>
 </details>
-<details class="panel dashboard-dropdown"><summary>Tomcat Focus</summary><p class="muted">Select a class and assignment to pause the class. Use Freeze in Live student activity or Unfreeze beside a paused student.</p><p><a href="#winter-league" data-winter-controls>Open Snowcourt and Whiteout game controls</a></p>
-<button id="focus-class" type="button" class="secondary" disabled>Pause class</button><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></details><div class="metrics" aria-live="polite">
+<details class="panel dashboard-dropdown"><summary>Tomcat Focus · Worksheet controls</summary><p class="muted">Use these controls for the selected worksheet. For pauses across games, tests, and worksheets, use <a href="./teacher.html#classroom-focus">Ms. Young’s Tomcat Focus panel</a> in an enrolled owner browser.</p><p><a href="#winter-league" data-winter-controls>Open Snowcourt and Whiteout game controls</a></p>
+<button id="focus-class" type="button" class="secondary" aria-describedby="focus-class-guide" disabled>Pause class</button><p id="focus-class-guide" class="muted">Choose a specific class block and assignment above to enable Pause class.</p><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></details><div class="metrics" aria-live="polite">
 <div class="metric">Submissions<strong id="count">0</strong></div><div class="metric">Average score<strong id="average">—</strong></div><div class="metric">Screen departures<strong id="departures">0</strong></div><div class="metric">Below 70%<strong id="below">0</strong></div>
 </div>
 <details class="panel dashboard-dropdown"><summary>Submitted assignments</summary><p class="muted">Deliberate practice auto-grades 15 questions. Open Responses to see the 10 written answers and all submitted work.</p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Block</th><th>Assignment</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></details>
@@ -173,6 +173,7 @@ const focusClassId = (block,day) => Number(block)+':'+Number(day);
 function renderFocusClass(){
  const block=$('#block').value,day=$('#day').value,button=$('#focus-class');
  button.disabled=block==='all'||day==='all';
+ $('#focus-class-guide').hidden=!button.disabled;
  button.textContent=focusClasses.has(focusClassId(block,day))?'Unfreeze class':'Pause class';
 }
 async function focusAssignment(action,{block,day,code,paused}){
