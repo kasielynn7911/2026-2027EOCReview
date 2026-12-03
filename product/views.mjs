@@ -18,7 +18,7 @@ ${script ? `<script src="/${script}.js" defer></script>` : ''}</head>
 
 export function loginPage(message = '') {
   return page('Teacher dashboard', `<section class="panel login">
-  <h2>Sign in</h2><p>Use your teacher or assistant account.</p>
+  <h2>Sign in</h2><p>Use your teacher or assistant account. Use fictional data in this pilot.</p>
   <form method="post" action="/login" class="stack">
   <label>Username <input name="handle" required autocomplete="username" maxlength="40"></label>
   <label>Password <input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>

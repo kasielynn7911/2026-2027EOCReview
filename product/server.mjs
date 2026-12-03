@@ -74,8 +74,8 @@ db.exec(`
   );
 `);
 
-if (process.argv[2] === 'add-teacher') {
-  const [, , , rawHandle = '', name = ''] = process.argv;
+if (['add-teacher', 'ensure-teacher'].includes(process.argv[2])) {
+  const [, , command, rawHandle = '', name = ''] = process.argv;
   const handle = rawHandle.trim().toLowerCase();
   const password = env.EOC_TEACHER_PASSWORD || '';
   if (!/^[a-z0-9-]{3,40}$/.test(handle) || !name.trim() || name.length > 60 ||
@@ -84,7 +84,9 @@ if (process.argv[2] === 'add-teacher') {
   }
   const salt = randomBytes(16).toString('hex');
   const hash = scryptSync(password, salt, 64).toString('hex');
-  db.prepare('INSERT INTO teachers VALUES (?, ?, ?, ?, ?)').run(randomUUID(), handle, name.trim(), salt, hash);
+  const insert = 'INSERT INTO teachers VALUES (?, ?, ?, ?, ?)';
+  const statement = command === 'ensure-teacher' ? insert + ' ON CONFLICT(handle) DO NOTHING' : insert;
+  db.prepare(statement).run(randomUUID(), handle, name.trim(), salt, hash);
   process.exit(0);
 }
 
