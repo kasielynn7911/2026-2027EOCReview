@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Algebra Missions</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="game.mjs"></script>
+</head>
+<body>
+<header class="site-header"><div class="shell"><a id="class-link" href="../?block=1">← Class games</a><h1 id="title">Algebra Missions</h1></div></header>
+<main class="shell">
+  <section id="setup" class="setup panel">
+    <div class="intro"><h2>Choose how to play</h2><p id="overview"></p>
+      <p class="muted">18 questions · 9 standards · DOK 2 and 3</p>
+      <div class="actions"><button type="button" data-mode="solo" id="solo">Play solo</button>
+        <button type="button" data-mode="pair" class="secondary" id="pair">Two players · same device</button></div>
+    </div>
+  </section>
+  <div id="match" class="match" hidden>
+    <section class="table panel" aria-labelledby="scene-title">
+      <div class="toolbar"><h2 id="scene-title"></h2><button id="restart" class="secondary" type="button">Restart</button></div>
+      <p id="scene-summary"></p>
+      <div id="metrics" class="metrics"></div>
+      <div id="board" class="board" role="group"></div>
+      <div id="actions" class="actions"></div>
+      <form id="decision-form" class="decisions" hidden>
+        <p id="decision-intro"></p><div id="decision-fields"></div><button id="decision-submit" type="submit"></button>
+      </form>
+      <p id="event" class="event" role="status"></p>
+    </section>
+    <section class="panel challenge" aria-labelledby="question-heading">
+      <div class="toolbar"><p id="turn"></p><p id="progress"></p></div>
+      <h2 id="question-heading">Algebra challenge</h2>
+      <p id="standard" class="muted"></p>
+      <form id="question-form">
+        <fieldset><legend id="prompt"></legend><div id="choices"></div></fieldset>
+        <fieldset id="reason-field" hidden><legend id="reason-prompt"></legend><div id="reasons"></div></fieldset>
+        <button id="submit-answer" type="submit">Check answer</button>
+      </form>
+      <p id="review" role="status"></p>
+      <button type="button" id="next-turn" hidden>Next turn</button>
+      <section id="summary" hidden><p id="outcome"></p>
+      <details><summary>Results by standard</summary><ul id="standards"></ul></details></section>
+    </section>
+  </div>
+</main>
+<dialog id="focus"><h2>Review Focus</h2><p>Your current turn is paused. Return to this tab and resume to keep playing.</p><button id="resume" type="button">Resume game</button></dialog>
+</body>
+</html>

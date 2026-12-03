@@ -7,6 +7,13 @@
     court: { title: 'Snowcourt Shootout', detail: '10 questions · Solo score', path: 'play.html?game=court', image: 'thumbnails/snowcourt.webp' },
     rescue: { title: 'Operation Whiteout', detail: '9 stations · Team rescue', path: 'play.html?game=rescue', image: 'thumbnails/whiteout.webp' },
     chess: { title: 'Algebra Checkmate', detail: 'Solo or two players', path: 'chess/', image: 'chess/cover.webp' },
+    flag: { title: 'Capture the Flag', detail: 'Tactical field map', path: 'missions/?game=flag', image: 'thumbnails/mission-flag.webp' },
+    escape: { title: 'Escape Room', detail: 'Clues and keypad locks', path: 'missions/?game=escape', image: 'thumbnails/mission-escape.webp' },
+    rally: { title: 'Pit Stop Rally', detail: 'Racing lines and tire grip', path: 'missions/?game=rally', image: 'thumbnails/mission-rally.webp' },
+    case: { title: 'Case Closed', detail: 'Evidence and deduction', path: 'missions/?game=case', image: 'thumbnails/mission-case.webp' },
+    battleship: { title: 'Battleship Review', detail: 'Fleet search and sonar', path: 'missions/?game=battleship', image: 'thumbnails/mission-battleship.webp' },
+    vault: { title: 'Vault Breakers', detail: 'Bank points or risk them', path: 'missions/?game=vault', image: 'thumbnails/mission-vault.webp' },
+    patient: { title: 'Operation: Patient Ready', detail: 'Fictional patient-care simulator', path: 'missions/?game=patient', image: 'thumbnails/mission-patient.webp' },
     races: { title: 'Class Races', detail: 'Packet and TCT', path: '../tct-formula-game.html', image: 'thumbnails/races.webp' },
   };
 
