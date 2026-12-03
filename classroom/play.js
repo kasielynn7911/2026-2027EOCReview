@@ -24,6 +24,7 @@ async function request(action,fields={},options={}) {
   const response=await fetch(api,{method:"POST",cache:"no-store",keepalive:options.keepalive??false,
     headers:{"Content-Type":"application/json"},body:JSON.stringify({action,block,mode,token,round:state?.round,...fields})});
   const result=await response.json();
+  if (response.status===423&&result.gamesLocked) window.tomcatPlayGate?.locked(block);
   if (!response.ok) {
     const error=Error(result.error||"Unable to connect to the game.");
     error.status=response.status;

@@ -87,6 +87,7 @@
     const response = await fetch(endpoint, {method:'POST', cache:'no-store', signal:AbortSignal.timeout(9000),
       headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, room, playerToken:token, pauses:timedMode?pausedCount:undefined, ...extra})});
     const data = await response.json();
+    if (response.status === 423 && data.gamesLocked) window.tomcatPlayGate?.locked(data.block);
     if (!response.ok && data.replacement)openReplacement(data);
     if (!response.ok) throw Object.assign(new Error(data.error || 'Connection failed.'), {status:response.status});
     return data;
@@ -447,6 +448,7 @@
     if (roomPattern.test(room)) {
       try {
         const next=await request('resolve_room');
+        window.tomcatPlayGate?.setBlock(next.block);
         if(next.code!==room&&openReplacement({replacement:next.code,block:next.block}))return;
       } catch {}
       setRoom(room);

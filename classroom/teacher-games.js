@@ -13,7 +13,8 @@ window.initWinterLeague = ({headers,signedIn}) => {
     '<button type="button" id="winter-reset" class="secondary" disabled>Reset game</button>'+
     '<label>Round <select id="winter-round"><option value="">Current round</option></select></label></div>'+
     '<div id="winter-records"></div><details><summary>Post a weekly assignment</summary>'+
-    '<form id="winter-assignment" class="row"><label>Date <input type="date" name="date" required></label>'+
+    '<form id="winter-assignment" class="row"><label>Section <select name="section"><option value="weekly">Weekly assignments</option><option value="makeup">Make-up work</option></select></label>'+
+    '<label>Date <input type="date" name="date" required></label>'+
     '<label>Title <input name="title" maxlength="100" required></label>'+
     '<label>Assignment link <input type="url" name="url" required></label><button type="submit">Post to this class</button></form></details>';
   const app=document.querySelector("#app");

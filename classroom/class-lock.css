@@ -1,0 +1,13 @@
+.class-game-lock {
+  max-width: min(28rem, calc(100% - 2rem));
+  padding: 1.35rem;
+  border: 1px solid #7a735f;
+  border-radius: .65rem;
+  color: #242029;
+  background: #fbf8ee;
+}
+.class-game-lock h2 { margin: 0 0 .65rem; font-size: 1.5rem; color: inherit; }
+.class-game-lock p { margin: 0 0 1rem; }
+.class-game-lock a { color: #174e69; font-weight: 700; }
+.class-game-lock::backdrop { background: #1b1f26df; }
+.lock-notice { margin-top: .75rem; }

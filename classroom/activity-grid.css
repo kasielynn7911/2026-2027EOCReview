@@ -65,3 +65,14 @@
 }
 .activity-tile .activity-tile-label { display: grid; gap: .22rem; font-size: 1em; color: inherit; }
 .activity-tile:has(.activity-thumbnail) .activity-tile-label { padding: .55rem .8rem .65rem; }
+
+#makeup-work.activity-grid { display: grid; }
+#makeup-work.activity-grid li { display: block; padding: 0; border: 0; }
+#makeup [hidden], #games [hidden] { display: none; }
+.makeup-log summary { cursor: pointer; font-weight: 700; }
+.makeup-log form { margin: .8rem 0 1.1rem; }
+.makeup-log textarea { width: min(100%, 34rem); font: inherit; padding: .5rem; min-height: 4.5rem; }
+.makeup-log article { padding: .75rem 0; border-top: 1px solid #d4cbd6; }
+.makeup-log article p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .45rem 0; }
+.makeup-log h3 { margin: 1rem 0 .35rem; }
+.makeup-log a { margin-right: .8rem; }

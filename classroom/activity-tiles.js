@@ -1,10 +1,11 @@
 'use strict';
 
-window.initTeacherActivityTiles = () => {
+window.initTeacherActivityTiles = ({ headers }) => {
   const winter = document.querySelector('#winter-league');
   const race = document.querySelector('#tct-race');
   if (!winter || !race) return;
   const { cards, addContents, linkFor, thumbnailFor } = window.tomcatGameCards;
+  const api = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api';
 
   const shelf = document.createElement('section');
   shelf.className = 'panel';
@@ -14,6 +15,20 @@ window.initTeacherActivityTiles = () => {
   const toolbar = shelf.querySelector('.activity-toolbar');
   const grid = shelf.querySelector('.activity-grid');
   const feedback = shelf.querySelector('.activity-feedback');
+  const access = document.createElement('button');
+  access.type = 'button';
+  access.className = 'secondary';
+  const accessStatus = Object.assign(document.createElement('span'), { className: 'muted', role: 'status' });
+  let locked;
+  let changing = false;
+  function showAccess(value) {
+    locked = value;
+    access.disabled = typeof locked !== 'boolean' || changing;
+    access.textContent = locked ? 'Unlock games' : 'Lock games';
+    accessStatus.textContent = locked === true ? 'Games locked for this class' :
+      locked === false ? 'Games open for this class' : 'Checking game access…';
+  }
+  showAccess();
   const controls = document.createElement('div');
   controls.className = 'activity-controls';
   shelf.after(controls);
@@ -31,17 +46,25 @@ window.initTeacherActivityTiles = () => {
   new MutationObserver(() => { post.querySelector('.activity-status').textContent = winterStatus.textContent; })
     .observe(winterStatus, { childList: true });
 
-  toolbar.append(block.closest('label'), winter.querySelector('#winter-link'));
+  toolbar.append(block.closest('label'), access, accessStatus, winter.querySelector('#winter-link'));
   const oldSelector = mode.closest('.row');
   oldSelector.hidden = true;
   controls.append(winter, race, post);
+  const makeup = document.createElement('section');
+  makeup.className = 'panel';
+  makeup.innerHTML = '<h2>Make-up work</h2><p class="muted">Links posted here appear on this class’s student page.</p>' +
+    '<ul class="activity-grid" aria-label="Posted make-up work"></ul><p class="makeup-empty"></p>';
+  controls.after(makeup);
+  const makeupGrid = makeup.querySelector('ul');
+  const makeupEmpty = makeup.querySelector('.makeup-empty');
+  window.initTeacherMakeupLog?.(makeup, block);
 
-  function tile(element, title, detail, image) {
+  function tile(element, title, detail, image, list = grid) {
     const item = document.createElement('li');
     element.className = 'activity-tile';
     addContents(element, title, detail, image);
     item.append(element);
-    grid.append(item);
+    list.append(item);
     return item;
   }
 
@@ -91,21 +114,23 @@ window.initTeacherActivityTiles = () => {
     catalogRequest?.abort();
     const request = new AbortController();
     catalogRequest = request;
-    for (const item of grid.querySelectorAll('[data-posted-activity]')) item.remove();
     feedback.textContent = '';
     try {
-      const response = await fetch('https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api', {
+      const response = await fetch(api, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'catalog', block: Number(block.value) }),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
       });
       if (!response.ok) throw Error();
-      const { schedule } = await response.json();
+      const { schedule, makeup, gamesLocked } = await response.json();
       if (request.signal.aborted) return;
-      for (const entry of schedule) {
+      if (!changing) showAccess(gamesLocked);
+      for (const item of grid.querySelectorAll('[data-posted-activity]')) item.remove();
+      makeupGrid.replaceChildren();
+      const renderPost = (entry, list) => {
         let url;
-        try { url = new URL(entry.url, document.baseURI); } catch { continue; }
-        if (!['http:', 'https:'].includes(url.protocol)) continue;
+        try { url = new URL(entry.url, document.baseURI); } catch { return; }
+        if (!['http:', 'https:'].includes(url.protocol)) return;
         const link = document.createElement('a');
         link.href = url.href;
         link.target = '_blank';
@@ -113,16 +138,49 @@ window.initTeacherActivityTiles = () => {
         const date = new Date(entry.date + 'T12:00:00Z');
         const label = Number.isNaN(date.valueOf()) ? 'Posted activity' :
           date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-        tile(link, entry.title, label, thumbnailFor(url)).dataset.postedActivity = '';
-      }
+        tile(link, entry.title, label, thumbnailFor(url), list).dataset.postedActivity = '';
+      };
+      for (const entry of schedule || []) renderPost(entry, grid);
+      for (const entry of [...(makeup || [])].reverse()) renderPost(entry, makeupGrid);
+      makeupEmpty.textContent = makeupGrid.children.length ? '' : 'No make-up work posted for this class.';
     } catch {
-      if (!request.signal.aborted) feedback.textContent = 'Posted activities could not be loaded.';
+      if (!request.signal.aborted) {
+        feedback.textContent = 'Posted activities could not be loaded.';
+        if (locked === undefined) accessStatus.textContent = 'Game access could not be checked.';
+      }
     }
   }
 
   block.addEventListener('change', () => {
+    showAccess();
+    for (const item of grid.querySelectorAll('[data-posted-activity]')) item.remove();
+    makeupGrid.replaceChildren();
+    makeupEmpty.textContent = 'Loading make-up work…';
     for (const [key, link] of directGames) link.href = linkFor(key, block.value);
     loadCatalog();
+  });
+  access.addEventListener('click', async () => {
+    if (typeof locked !== 'boolean' || changing) return;
+    changing = true;
+    const target = block.value;
+    const desired = !locked;
+    showAccess(locked);
+    try {
+      const response = await fetch(api, {
+        method: 'POST', cache: 'no-store', headers: headers(), signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({ action: 'teacher_section_lock', block: Number(target), locked: desired }),
+      });
+      const data = await response.json();
+      if (!response.ok || typeof data.gamesLocked !== 'boolean') throw Error(data.error);
+      if (block.value === target) showAccess(data.gamesLocked);
+    } catch {
+      feedback.textContent = 'The game lock could not be confirmed. Refresh and try again.';
+      if (block.value === target) showAccess(undefined);
+    } finally {
+      changing = false;
+      showAccess(locked);
+      if (typeof locked !== 'boolean') loadCatalog();
+    }
   });
   post.addEventListener('winter-activity-posted', event => {
     if (event.detail.block === block.value) loadCatalog();

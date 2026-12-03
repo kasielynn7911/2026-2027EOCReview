@@ -7,12 +7,28 @@ const api = "https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter
 const review = ["Algebra review · Day 1", "Algebra review · Day 2", "Algebra review · Day 3", "Algebra review · Day 4", "Algebra review · Day 5", "Anchor chart packet", "Deliberate practice packet"];
 const dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-02", "2026-12-02"];
 let published = [];
+let makeup = [];
+let gamesOpen = false;
 const iso = date => date.toISOString().slice(0, 10);
 const today = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const week = new Date(today + "T12:00:00Z");
 week.setUTCDate(week.getUTCDate() - (week.getUTCDay() + 6) % 7);
 const dateText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const dayText = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+function activity(entry, date) {
+  let url;
+  try { url = new URL(entry.url, document.baseURI); } catch { return null; }
+  if (!["http:", "https:"].includes(url.protocol)) return null;
+  const thumbnail = thumbnailFor(url);
+  if (thumbnail && !gamesOpen) return null;
+  const item = document.createElement("li"), link = document.createElement("a");
+  link.className = "activity-tile";
+  link.href = url.href;
+  addContents(link, entry.title, dayText.format(date), thumbnail);
+  item.append(link);
+  return item;
+}
 
 function render() {
   const end = new Date(week);
@@ -26,26 +42,35 @@ function render() {
     const entries = [...review.flatMap((title, index) => dates[index] === key ?
       [{title,url:"../?day="+(index+1)+"&block="+block}]:[]), ...published.filter(item=>item.date===key)];
     for (const entry of entries) {
-      let url;
-      try { url = new URL(entry.url, document.baseURI); } catch { continue; }
-      if (!["http:", "https:"].includes(url.protocol)) continue;
-      const item = document.createElement("li"), link = document.createElement("a");
-      link.className = "activity-tile";
-      link.href = url.href;
-      addContents(link, entry.title, dayText.format(date), thumbnailFor(url));
-      item.append(link);
-      list.push(item);
+      const item = activity(entry, date);
+      if (item) list.push(item);
     }
   }
   el("assignments").replaceChildren(...list);
   el("schedule-empty").hidden = list.length > 0;
+  const makeUpItems = [...makeup].sort((a,b)=>b.date.localeCompare(a.date)).flatMap(entry=>{
+    const date = new Date(entry.date+"T12:00:00Z");
+    const item = Number.isNaN(date.valueOf()) ? null : activity(entry,date);
+    return item ? [item] : [];
+  });
+  el("makeup-work").replaceChildren(...makeUpItems);
+  el("makeup-empty").hidden = makeUpItems.length > 0;
 }
 
 if (!labels[block]) {
   el("class-name").textContent = "Use the class link in Clever.";
   el("games").hidden = true;
+  el("makeup").hidden = true;
 } else {
   el("class-name").textContent = labels[block];
+  window.tomcatClassLock.watch(block,status=>{
+    gamesOpen = status === "open";
+    el("game-cards").hidden = !gamesOpen;
+    el("game-access").hidden = gamesOpen;
+    el("game-access").textContent = status === "locked" ? "Games are locked. Weekly assignments and make-up work are below." :
+      status === "unavailable" ? "Game access could not be confirmed. The class page will keep checking." : "Checking whether games are open.";
+    render();
+  });
   for (const [mode, card] of Object.entries(cards)) {
     if (mode === "races") continue;
     const item = document.createElement("li"), link = document.createElement("a");
@@ -58,7 +83,9 @@ if (!labels[block]) {
   fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
     body:JSON.stringify({action:"catalog",block})}).then(async response=>{
       if (!response.ok) throw Error();
-      published=(await response.json()).schedule;
+      const catalog=await response.json();
+      published=catalog.schedule || [];
+      makeup=catalog.makeup || [];
       render();
     }).catch(()=>{el("schedule-status").textContent="Newly posted assignments are temporarily unavailable. Reload to check again.";});
 }
