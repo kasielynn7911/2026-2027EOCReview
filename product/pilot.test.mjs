@@ -88,6 +88,26 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
     const game = await makeAssignment(cedar, first, 'Free Throw Review', 'game');
     const worksheet = await makeAssignment(cedar, first, 'Show Your Work', 'worksheet');
     const quiz = await makeAssignment(maple, second, 'Function Test', 'test');
+    const lockPath = '/teacher/classes/' + first.id + '/game-lock';
+    assert.equal((await post(lockPath, {locked:'1'}, maple)).status, 404);
+    assert.equal((await post(lockPath, {locked:'1'}, cedar)).status, 303);
+    assert.equal((await get(game.path)).status, 423);
+    assert.equal((await get(worksheet.path)).status, 200);
+    assert.doesNotMatch(await (await get(first.link)).text(), /Free Throw Review/);
+    assert.equal((await post('/teacher/classes/' + first.id + '/makeup',
+      {title:'Thursday assignment', date:'2026-12-03', url:'https://example.com/worksheet'}, cedar)).status,303);
+    assert.match(await (await get(first.link)).text(),/Thursday assignment/);
+    assert.doesNotMatch(await (await get(second.link)).text(),/Thursday assignment/);
+    const chat = { classToken:first.link.split('/').at(-1), chatToken:globalThis.crypto.randomUUID() };
+    assert.equal((await post('/api/help', {...chat,action:'help_send',message:'What is the first step?'})).status,200);
+    const inbox = await (await post('/api/help', {action:'teacher_help_list'}, cedar)).json();
+    const mapleInbox = await (await post('/api/help', {action:'teacher_help_list'}, maple)).json();
+    assert.equal(mapleInbox.threads.length,0);
+    assert.equal(inbox.threads[0].preview,'What is the first step?');
+    assert.equal((await post('/api/help', {action:'teacher_help_send',threadId:inbox.threads[0].id,message:'Find the slope first.'},cedar)).status,200);
+    assert.equal((await (await post('/api/help', {...chat,action:'help_thread'})).json()).messages[1].text,'Find the slope first.');
+    assert.equal((await post(lockPath, {locked:'0'}, cedar)).status, 303);
+    assert.equal((await get(game.path)).status, 200);
     assert.equal((await get(first.link + '/' + quiz.path.split('/').at(-1))).status, 404);
     assert.equal((await post('/teacher/classes/' + second.id + '/assignments', {}, cedar)).status, 404);
     assert.equal((await post('/teacher/classes', { name: 'Wrong origin' }, cedar, 'https://example.com')).status, 403);

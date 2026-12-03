@@ -42,6 +42,19 @@ db.exec(`
     join_token TEXT UNIQUE NOT NULL, name TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS classes_by_teacher ON classes(teacher_id);
+  CREATE TABLE IF NOT EXISTS class_game_locks (
+    class_id TEXT PRIMARY KEY REFERENCES classes(id)
+  );
+  CREATE TABLE IF NOT EXISTS class_makeup_links (
+    id TEXT PRIMARY KEY, class_id TEXT NOT NULL REFERENCES classes(id),
+    date TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS makeup_by_class ON class_makeup_links(class_id, date);
+  CREATE TABLE IF NOT EXISTS class_help (
+    id TEXT PRIMARY KEY, class_id TEXT NOT NULL REFERENCES classes(id),
+    token_hash TEXT NOT NULL, nickname TEXT NOT NULL,
+    messages TEXT NOT NULL, updated TEXT NOT NULL, UNIQUE(class_id, token_hash)
+  );
   CREATE TABLE IF NOT EXISTS assignments (
     id TEXT PRIMARY KEY, class_id TEXT NOT NULL REFERENCES classes(id), title TEXT NOT NULL,
     format TEXT NOT NULL CHECK (format IN ('game', 'test', 'worksheet')),
@@ -95,6 +108,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const idPattern = '[0-9a-f-]{36}';
 const classRoute = new RegExp('^/class/([a-f0-9]{48})(?:/(' + idPattern + '))?$');
 const teacherClassRoute = new RegExp('^/teacher/classes/(' + idPattern + ')/assignments$');
+const teacherAccessRoute = new RegExp('^/teacher/classes/(' + idPattern + ')/(game-lock|makeup)$');
 const teacherResultRoute = new RegExp('^/teacher/results/(' + idPattern + ')$');
 const teacherBuilderRoute = new RegExp('^/teacher/builder(?:/(' + idPattern + '))?$');
 const assets = new Map([
@@ -103,6 +117,10 @@ const assets = new Map([
   ['/dashboard.js', ['text/javascript', readFileSync(new URL('./public/dashboard.js', import.meta.url))]],
   ['/focus.js', ['text/javascript', readFileSync(new URL('./public/focus.js', import.meta.url))]],
   ['/builder.js', ['text/javascript', readFileSync(new URL('./public/builder.js', import.meta.url))]],
+  ['/teacher-makeup.js', ['text/javascript', readFileSync(new URL('./public/teacher-makeup.js', import.meta.url))]],
+  ['/class-help.js', ['text/javascript', readFileSync(new URL('./public/class-help.js', import.meta.url))]],
+  ['/class-help.css', ['text/css', readFileSync(new URL('./public/class-help.css', import.meta.url))]],
+  ['/game-access.js', ['text/javascript', readFileSync(new URL('./public/game-access.js', import.meta.url))]],
 ]);
 const loginAttempts = new Map();
 const unknownSalt = randomBytes(16).toString('hex');
@@ -253,7 +271,8 @@ function login(req, res, values) {
 
 function privateDashboard(res, teacher, error = '', status = 200) {
   const ownerId = teacher.owner_id || teacher.id;
-  const classes = db.prepare('SELECT * FROM classes WHERE teacher_id = ? ORDER BY rowid DESC').all(ownerId);
+  const classes = db.prepare('SELECT * FROM classes WHERE teacher_id = ? ORDER BY rowid DESC').all(ownerId)
+    .map(classroom => ({ ...classroom, locked: gamesLocked(classroom.id), makeup: makeupLinks(classroom.id) }));
   const assignments = db.prepare(`
     SELECT assignments.*, COUNT(results.receipt) AS submissions,
       ROUND(AVG(100.0 * results.score / results.total)) AS average
@@ -267,6 +286,61 @@ function privateDashboard(res, teacher, error = '', status = 200) {
   respond(res, status, dashboardPage({ ...teacher, assistant: Boolean(teacher.owner_id),
     assistantHandle: assistant?.handle, theme: themeFor(ownerId) }, classes, assignments,
     teacher.owner_id ? [] : listQuestionSets(ownerId), publicOrigin.origin, error));
+}
+
+function gamesLocked(classId) {
+  return Boolean(db.prepare('SELECT 1 FROM class_game_locks WHERE class_id = ?').get(classId));
+}
+
+function makeupLinks(classId) {
+  return db.prepare('SELECT date, title, url FROM class_makeup_links WHERE class_id = ? ORDER BY date DESC, rowid DESC').all(classId);
+}
+
+function help(res, req, values) {
+  const send = (status, payload) => respond(res, status, JSON.stringify(payload), 'application/json');
+  const action = values.get('action');
+  const teacherAction = ['teacher_help_list','teacher_help_thread','teacher_help_send'].includes(action);
+  if (!teacherAction && !['help_thread','help_send'].includes(action)) return send(400,{error:'Unknown conversation action.'});
+  const teacher = teacherAction ? signedInTeacher(req) : null;
+  if (teacherAction && (!teacher || teacher.owner_id)) return send(401,{error:'Teacher sign-in required.'});
+  if (action === 'teacher_help_list') {
+    const rows=db.prepare(`
+      SELECT class_help.*, classes.name AS class_name FROM class_help JOIN classes ON classes.id=class_help.class_id
+      WHERE classes.teacher_id=? ORDER BY updated DESC LIMIT 60
+    `).all(teacher.id);
+    return send(200,{threads:rows.map(row=>{
+      const recent=JSON.parse(row.messages).findLast(message=>message.kind==='student');
+      return {id:row.id,className:row.class_name,nickname:row.nickname,lastStudentAt:recent?.at,preview:recent?.text};
+    })});
+  }
+  let classId, tokenHash, row;
+  if (teacherAction) {
+    row=db.prepare(`
+      SELECT class_help.* FROM class_help JOIN classes ON classes.id=class_help.class_id
+      WHERE class_help.id=? AND classes.teacher_id=?
+    `).get(values.get('threadId') || '',teacher.id);
+    if (!row) return send(404,{error:'Conversation not found.'});
+  } else {
+    const classroom=db.prepare('SELECT id FROM classes WHERE join_token=?').get(values.get('classToken') || '');
+    const token=values.get('chatToken') || '';
+    if (!classroom || !new RegExp('^'+idPattern+'$').test(token)) return send(400,{error:'Open a conversation from the class page.'});
+    classId=classroom.id;
+    tokenHash=digest(token);
+    row=db.prepare('SELECT * FROM class_help WHERE class_id=? AND token_hash=?').get(classId,tokenHash);
+  }
+  const messages=row?JSON.parse(row.messages):[];
+  if (!['teacher_help_send','help_send'].includes(action)) return send(200,{messages});
+  const text=values.get('message')?.trim();
+  if (!text || text.length>600) return send(422,{error:'Enter a message up to 600 characters.'});
+  const kind=teacherAction?'teacher':'student';
+  const latest=messages.findLast(message=>message.kind===kind);
+  if (latest && Date.now()-Date.parse(latest.at)<1800) return send(429,{error:'Wait a moment before sending another message.'});
+  const at=new Date().toISOString();
+  const updated=[...messages,{text,kind,at}].slice(-80);
+  if (row) db.prepare('UPDATE class_help SET messages=?,updated=? WHERE id=?').run(JSON.stringify(updated),at,row.id);
+  else db.prepare('INSERT INTO class_help VALUES (?,?,?,?,?,?)').run(randomUUID(),classId,tokenHash,
+    values.get('nickname')?.trim().slice(0,36)||'Student',JSON.stringify(updated),at);
+  return send(200,{messages:updated});
 }
 
 function listQuestionSets(teacherId) {
@@ -373,6 +447,7 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/') return redirect(res, '/teacher');
   if (method === 'GET' && pathname === '/health') return respond(res, 200, 'ok', 'text/plain');
   if (method === 'POST' && pathname === '/login') return login(req, res, await form(req));
+  if (method === 'POST' && pathname === '/api/help') return help(res,req,await form(req,10_000));
 
   if (pathname === '/teacher' || pathname.startsWith('/teacher/')) {
     const teacher = signedInTeacher(req);
@@ -386,6 +461,28 @@ async function handle(req, res) {
       return redirect(res, '/teacher', '');
     }
     if (method === 'POST' && teacher.owner_id) return missing(res);
+    const accessMatch = pathname.match(teacherAccessRoute);
+    if (method === 'POST' && accessMatch) {
+      const classroom=db.prepare('SELECT id FROM classes WHERE id=? AND teacher_id=?').get(accessMatch[1],teacher.id);
+      if (!classroom) return missing(res);
+      const values=await form(req);
+      if (accessMatch[2]==='game-lock') {
+        if (values.get('locked')==='1') db.prepare('INSERT OR IGNORE INTO class_game_locks VALUES (?)').run(classroom.id);
+        else if (values.get('locked')==='0') db.prepare('DELETE FROM class_game_locks WHERE class_id=?').run(classroom.id);
+      } else {
+        const title=values.get('title')?.trim(),date=values.get('date')||'';
+        let url;
+        try { url=new URL(values.get('url')); } catch {}
+        const time=new Date(date+'T00:00:00Z');
+        if (!title||title.length>90||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
+            !Number.isFinite(time.valueOf())||time.toISOString().slice(0,10)!==date||
+            url?.protocol!=='https:'||url.username||url.password||url.href.length>500) {
+          return privateDashboard(res,teacher,'Enter a title, date and HTTPS link for the make-up work.',422);
+        }
+        db.prepare('INSERT INTO class_makeup_links VALUES (?,?,?,?,?)').run(randomUUID(),classroom.id,date,title,url.href);
+      }
+      return redirect(res,'/teacher');
+    }
     const builderMatch = pathname.match(teacherBuilderRoute);
     if (builderMatch) {
       if (teacher.owner_id) return missing(res);
@@ -504,12 +601,18 @@ async function handle(req, res) {
   if (!classMatch) return missing(res);
   const classroom = db.prepare('SELECT id, name, join_token FROM classes WHERE join_token = ?').get(classMatch[1]);
   if (!classroom) return missing(res);
+  const locked=gamesLocked(classroom.id);
   if (method === 'GET' && !classMatch[2]) {
+    if (searchParams.has('gameAccess')) return respond(res,200,JSON.stringify({locked}),'application/json');
     const assignments = db.prepare('SELECT id, title, format FROM assignments WHERE class_id = ? ORDER BY rowid DESC').all(classroom.id);
-    return respond(res, 200, classPage(classroom, assignments));
+    return respond(res, 200, classPage({ ...classroom, locked, makeup:makeupLinks(classroom.id) },
+      locked ? assignments.filter(item=>item.format!=='game') : assignments));
   }
   const assignment = db.prepare('SELECT * FROM assignments WHERE id = ? AND class_id = ?').get(classMatch[2] || '', classroom.id);
   if (!assignment) return missing(res);
+  if (assignment.format==='game' && locked) return respond(res,423,page('Games are locked',
+    '<p>Your teacher will unlock games when it’s time to play.</p><a href="/class/'+classroom.join_token+'">Back to class work</a>',
+    { help:'student' }));
   const questions = assignmentQuestions(assignment);
   if (method === 'GET') return respond(res, 200, assignmentPage(classroom, assignment, questions, randomUUID()));
 

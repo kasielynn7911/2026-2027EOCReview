@@ -85,3 +85,8 @@ if (theme) {
     }
   });
 }
+
+for (const log of document.querySelectorAll('[data-makeup-local]')) {
+  window.initTeacherMakeupLog?.(log, log.dataset.makeupLocal);
+}
+window.initTeacherClassHelp?.({ headers: () => ({}), signedIn: () => true });

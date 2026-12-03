@@ -7,10 +7,14 @@ const h = escapeHtml;
 const brand = 'Level Up Lab';
 export const patterns = ['none', 'grid', 'dots', 'diagonal', 'checkerboard', 'waves', 'topographic', 'stripes', 'hexagon'];
 
-export function page(title, body, { theme = '', script = '' } = {}) {
+export function page(title, body, { theme = '', script = '', help = '', access = false } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)} · ${brand}</title>
 <link rel="stylesheet" href="/style.css">${theme ? `<link rel="stylesheet" href="${h(theme)}">` : ''}
+${help ? '<link rel="stylesheet" href="/class-help.css"><script defer src="/class-help.js"' +
+  (help==='student'?' data-student-help':'')+'></script>' : ''}
+${help==='teacher'?'<script defer src="/teacher-makeup.js"></script>':''}
+${access?'<script defer src="/game-access.js"></script>':''}
 ${script ? `<script src="/${script}.js" defer></script>` : ''}</head>
 <body><header><div class="shell"><p class="brand">${brand}</p><h1>${h(title)}</h1></div></header>
 <main class="shell">${body}</main></body></html>`;
@@ -86,7 +90,18 @@ export function dashboardPage(teacher, classes, assignments, sets, origin, error
     <a href="/class/${classroom.join_token}" target="_blank" rel="noopener">Open student page</a></div>
     <label>Class link for Clever <input value="${h(link)}" readonly data-link></label>
     <button class="secondary" type="button" data-copy>Copy link</button><span role="status" class="copy-status"></span>
-    ${teacher.assistant ? '' : `<details><summary>Post an activity</summary>
+    ${teacher.assistant ? '' : `<form method="post" action="/teacher/classes/${classroom.id}/game-lock">
+      <button type="submit" name="locked" value="${classroom.locked?'0':'1'}">${classroom.locked?'Unlock games':'Lock games'}</button>
+      <span>Games ${classroom.locked?'locked':'open'} for this class</span>
+    </form><details><summary>Make-up work</summary>
+      ${classroom.makeup.map(item=>`<p>${h(item.date)} · <a href="${h(item.url)}">${h(item.title)}</a></p>`).join('')}
+      <form method="post" action="/teacher/classes/${classroom.id}/makeup" class="stack">
+        <label>Date <input type="date" name="date" required></label>
+        <label>Title <input name="title" maxlength="90" required></label>
+        <label>Link for students <input type="url" name="url" required></label>
+        <button>Post make-up work</button>
+      </form><div data-makeup-local="${h(teacher.id+':'+classroom.id)}"></div>
+    </details><details><summary>Post an activity</summary>
       <form method="post" action="/teacher/classes/${classroom.id}/assignments" class="stack">
         <div class="form-grid">
           <label>Title <input name="title" required maxlength="90"></label>
@@ -105,7 +120,7 @@ export function dashboardPage(teacher, classes, assignments, sets, origin, error
         <span>${item.submissions} ${item.submissions === 1 ? 'submission' : 'submissions'}${item.average === null ? '' : ' · ' + item.average + '% average'}</span>
       </a></li>`).join('')}</ul>`
       : '<p class="muted">No activities posted yet.</p>'}</article>`;
-  }).join('') : '<p class="panel">No classes yet.</p>'}</section>`, { theme: '/teacher/theme.css', script: 'dashboard' });
+  }).join('') : '<p class="panel">No classes yet.</p>'}</section>`, { theme: '/teacher/theme.css', script: 'dashboard', help: teacher.assistant?'':'teacher' });
 }
 
 function questionEditor(question = {}, number = 1) {
@@ -168,11 +183,15 @@ export function builderPage(sets, id, title, draft, { csv = '', notice = '', sav
 export function classPage(classroom, assignments) {
   return page(classroom.name, `<section class="panel"><h2>Choose an activity</h2>
   <p class="muted">This is a pilot. Use fictional nicknames.</p>
+  ${classroom.locked?'<p>Games are locked. Class activities and make-up work are still available.</p>':''}
   ${assignments.length ? '<ul class="activity-grid">' + assignments.map(item =>
     `<li><a class="activity-tile" href="/class/${classroom.join_token}/${item.id}">
       <strong>${h(item.title)}</strong><span>${formats[item.format]}</span>
     </a></li>`).join('') + '</ul>'
-    : '<p>No activities posted yet.</p>'}</section>`, { theme: '/class/' + classroom.join_token + '/theme.css' });
+    : '<p>No activities posted yet.</p>'}</section>
+    <section class="panel"><h2>Make-up work</h2>
+    ${classroom.makeup?.length?'<ul class="activity-grid">'+classroom.makeup.map(item=>`<li><a class="activity-tile" href="${h(item.url)}"><strong>${h(item.title)}</strong><span>${h(item.date)}</span></a></li>`).join('')+'</ul>':'<p>No make-up work posted.</p>'}</section>`,
+    { theme: '/class/' + classroom.join_token + '/theme.css', help:'student' });
 }
 
 export function assignmentPage(classroom, assignment, questions, receipt, error = '', values = new URLSearchParams()) {
@@ -198,7 +217,7 @@ export function assignmentPage(classroom, assignment, questions, receipt, error 
     <button type="submit" id="submit-practice">${game ? 'Finish game' : 'Submit ' + assignment.format}</button>
     <p role="status" class="activity-status"></p>
   </form>${test ? '<dialog id="review-focus"><h2>Review Focus</h2><p id="focus-status" role="status">Waiting for your teacher to resume.</p></dialog>' : ''}`,
-  { theme: '/class/' + classroom.join_token + '/theme.css', script: game ? 'game' : test ? 'focus' : '' });
+  { theme: '/class/' + classroom.join_token + '/theme.css', script: game ? 'game' : test ? 'focus' : '',help:'student',access:game });
 }
 
 export function receiptPage(classroom, assignment, { score, total }) {
