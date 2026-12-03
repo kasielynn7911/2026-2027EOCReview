@@ -76,7 +76,8 @@ export function mountRoom({setup,game,block,startingState,onState,onLeave,onAcce
     )));
     turn.textContent=data.status==='lobby'?(data.seat===0?'Start when your group is ready.':'Waiting for the host to start.'):
       data.turn===null?'Build on your own screen and compare certified rides.':
-      data.turn===data.seat?'Your turn':data.players[data.turn].name+' is taking a turn.';
+      data.turn===data.seat?'Your turn · Choose your answer on this device.':
+        data.players[data.turn].name+' is taking a turn. Your answer controls will open when it is your turn.';
     if(practiceName!==data.players[data.seat].name){
       practiceName=data.players[data.seat].name;
       window.tomcatReview?.useName(practiceName);

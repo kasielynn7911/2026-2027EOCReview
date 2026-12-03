@@ -1,4 +1,4 @@
-import { mountRoom } from '../remote-room.mjs';
+import { mountRoom } from '../remote-room.mjs?v=2';
 import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
 import { groups } from '../chess/questions.mjs';
 import { flag, rally, battleship, vault } from './competition.mjs';
@@ -14,8 +14,24 @@ const block = ['1', '3', '4', '5'].includes(params.get('block')) ? params.get('b
 const storageKey = 'algebra-mission-v1:' + block + ':' + key;
 const focus = $('focus');
 let session, roomChannel;
+let passTimer, passFor='';
 const canInteract=()=>!session.paused&&(session.mode!=='online'||roomChannel.canAct());
 function postRoom(next=false){if(session.mode==='online')return roomChannel.submit(session,next);}
+function onlineHandoff(allowed){
+  const room=roomChannel?.current();
+  const active=Boolean(allowed&&room&&session?.mode==='online'&&session.phase==='feedback');
+  const finished=session&&session.index+1>=session.deck.length;
+  if(!active||finished||!$('decision-form').hidden){
+    clearTimeout(passTimer);passFor='';
+    return;
+  }
+  const key=room.code+':'+room.version;
+  if(key===passFor)return;
+  clearTimeout(passTimer);passFor=key;
+  passTimer=setTimeout(()=>{
+    if(roomChannel.current()?.version===room.version&&session?.phase==='feedback'&&canInteract())continueGame();
+  },3600);
+}
 
 document.title = game.title;
 $('title').textContent = game.title;
@@ -101,7 +117,8 @@ function showQuestion() {
   $('standard').textContent = finished || waiting ? '' : current.standard + ' · DOK ' + current.level;
   $('question-form').hidden = !active;
   $('next-turn').hidden = !['feedback', 'handoff'].includes(session.phase);
-  $('next-turn').textContent = waiting ? 'Start my turn' : attempted === session.deck.length ? 'See results' : 'Continue';
+  $('next-turn').textContent = waiting ? 'Start my turn' : attempted === session.deck.length ? 'See results' :
+    session.mode==='online'?'Pass to the next player':'Continue';
   $('review').textContent = waiting ? teamLabel(side()) + ', select Start my turn when you’re ready.' : session.feedback || '';
   $('summary').hidden = !finished;
   if (active) {
@@ -367,8 +384,12 @@ roomChannel=mountRoom({setup:$('setup'),game:'mission:'+key,block,
   },
   onAccess(allowed){
     $('match').inert=session?.mode==='online'&&!allowed;
+    $('solo').hidden=roomChannel?.joined()??false;
+    $('pair').hidden=roomChannel?.joined()??false;
+    onlineHandoff(allowed);
   },
   onLeave(){
+    clearTimeout(passTimer);passFor='';
     if(focus.open)focus.close();
     session=undefined;
     $('match').hidden=true;

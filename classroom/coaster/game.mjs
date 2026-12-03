@@ -1,4 +1,4 @@
-import { mountRoom } from '../remote-room.mjs';
+import { mountRoom } from '../remote-room.mjs?v=2';
 import { bounds, contracts, sections, survey, testTrack } from './track.mjs';
 
 const $ = id => document.getElementById(id);

@@ -1,4 +1,4 @@
-import { mountRoom } from '../remote-room.mjs';
+import { mountRoom } from '../remote-room.mjs?v=2';
 import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
 import { Chess } from './chess-engine.mjs';
 import { groups } from './questions.mjs';
@@ -401,6 +401,7 @@ roomChannel=mountRoom({setup:$('setup'),game:'chess',block:block||'1',
   },
   onAccess(allowed){
     $('match').inert=state?.mode==='online'&&!allowed;
+    for(const button of $('setup').querySelectorAll('[data-start]'))button.hidden=roomChannel?.joined()??false;
   },
   onLeave(){
     if(focus.open)focus.close();

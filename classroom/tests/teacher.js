@@ -189,6 +189,23 @@
     roomSelect.addEventListener('change',()=>{
       generation++;chosenRoom=roomSelect.value;selected='';currentRoom=null;rows=[];detail.replaceChildren();drawRoster();updateButtons();void refresh();
     });
+    if(!classes)document.addEventListener('assessment-live-select',async event=>{
+      const {block,room,attempt}=event.detail||{};
+      if(!Object.hasOwn(labels,block)||typeof room!=='string'||typeof attempt!=='string')return;
+      generation++;
+      classSelect.value=String(block);
+      chosenRoom=room;
+      selected=attempt;
+      currentRoom=null;
+      rows=[];
+      detail.replaceChildren();
+      detailSignature='';
+      linkClass();drawRoster();updateButtons();
+      panel.open=true;
+      panel.scrollIntoView({block:'start'});
+      await list();
+      void refresh();
+    });
     panel.addEventListener('toggle',()=>{if(panel.open&&!reading)void refresh();});
     document.addEventListener('visibilitychange',refresh);
     setInterval(refresh,1600);
