@@ -11,33 +11,36 @@ const today = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Chicago",year:
 const week = new Date(today + "T12:00:00Z");
 week.setUTCDate(week.getUTCDate() - (week.getUTCDay() + 6) % 7);
 const dateText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const dayText = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
+const dayText = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
 function render() {
   const end = new Date(week);
-  end.setUTCDate(end.getUTCDate() + 4);
+  end.setUTCDate(end.getUTCDate() + 6);
   el("week-date").textContent = dateText.format(week) + " – " + dateText.format(end);
   const list = [];
-  if (labels[block]) for (let day = 0; day < 5; day++) {
+  if (labels[block]) for (let day = 0; day < 7; day++) {
     const date = new Date(week);
     date.setUTCDate(date.getUTCDate() + day);
     const key = iso(date);
     const entries = [...review.flatMap((title, index) => dates[index] === key ?
       [{title,url:"../?day="+(index+1)+"&block="+block}]:[]), ...published.filter(item=>item.date===key)];
-    const row = document.createElement("li"), label = document.createElement("strong"), content = document.createElement("div");
-    label.textContent = dayText.format(date);
     for (const entry of entries) {
-      const line = document.createElement("div"), link = document.createElement("a");
-      link.textContent = entry.title;
-      link.href = entry.url;
-      line.append(link);
-      content.append(line);
+      let url;
+      try { url = new URL(entry.url, document.baseURI); } catch { continue; }
+      if (!["http:", "https:"].includes(url.protocol)) continue;
+      const item = document.createElement("li"), link = document.createElement("a");
+      const title = document.createElement("strong"), label = document.createElement("span");
+      link.className = "activity-tile";
+      link.href = url.href;
+      title.textContent = entry.title;
+      label.textContent = dayText.format(date);
+      link.append(title, label);
+      item.append(link);
+      list.push(item);
     }
-    if (!entries.length) content.textContent = "No assignments posted.";
-    row.append(label,content);
-    list.push(row);
   }
   el("assignments").replaceChildren(...list);
+  el("schedule-empty").hidden = list.length > 0;
 }
 
 if (!labels[block]) {
