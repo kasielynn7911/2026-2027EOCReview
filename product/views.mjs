@@ -99,11 +99,11 @@ export function dashboardPage(teacher, classes, assignments, sets, origin, error
         <button>Post to class</button>
       </form>
     </details>`}
-    ${classAssignments.length ? `<div class="scroll"><table><thead><tr>
-      <th>Activity</th><th>Type</th><th>Submissions</th><th>Average</th><th>Results</th>
-      </tr></thead><tbody>${classAssignments.map(item => `<tr><td>${h(item.title)}</td><td>${formats[item.format]}</td>
-        <td>${item.submissions}</td><td>${item.average === null ? '—' : item.average + '%'}</td>
-        <td><a href="/teacher/results/${item.id}">View results<span class="sr-only"> for ${h(item.title)}</span></a></td></tr>`).join('')}</tbody></table></div>`
+    ${classAssignments.length ? `<ul class="activity-grid" aria-label="Activities for ${h(classroom.name)}">
+      ${classAssignments.map(item => `<li><a class="activity-tile" href="/teacher/results/${item.id}" aria-label="View results for ${h(item.title)}">
+        <strong>${h(item.title)}</strong><span>${formats[item.format]}</span>
+        <span>${item.submissions} ${item.submissions === 1 ? 'submission' : 'submissions'}${item.average === null ? '' : ' · ' + item.average + '% average'}</span>
+      </a></li>`).join('')}</ul>`
       : '<p class="muted">No activities posted yet.</p>'}</article>`;
   }).join('') : '<p class="panel">No classes yet.</p>'}</section>`, { theme: '/teacher/theme.css', script: 'dashboard' });
 }
@@ -168,8 +168,10 @@ export function builderPage(sets, id, title, draft, { csv = '', notice = '', sav
 export function classPage(classroom, assignments) {
   return page(classroom.name, `<section class="panel"><h2>Choose an activity</h2>
   <p class="muted">This is a pilot. Use fictional nicknames.</p>
-  ${assignments.length ? '<ul class="activity-list">' + assignments.map(item =>
-    `<li><a href="/class/${classroom.join_token}/${item.id}">${h(item.title)}</a><span>${formats[item.format]}</span></li>`).join('') + '</ul>'
+  ${assignments.length ? '<ul class="activity-grid">' + assignments.map(item =>
+    `<li><a class="activity-tile" href="/class/${classroom.join_token}/${item.id}">
+      <strong>${h(item.title)}</strong><span>${formats[item.format]}</span>
+    </a></li>`).join('') + '</ul>'
     : '<p>No activities posted yet.</p>'}</section>`, { theme: '/class/' + classroom.join_token + '/theme.css' });
 }
 

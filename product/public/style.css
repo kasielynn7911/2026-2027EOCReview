@@ -80,3 +80,32 @@ legend { font-weight: 750; padding: 0 .45rem; }
 @media (max-width: 52rem) {
   .builder-layout { grid-template-columns: 1fr; }
 }
+
+.activity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: .65rem;
+  list-style: none;
+  margin: .85rem 0 0;
+  padding: 0;
+}
+.activity-grid li { min-width: 0; }
+.activity-tile {
+  display: grid;
+  align-content: center;
+  gap: .2rem;
+  height: 100%;
+  min-height: 4.25rem;
+  padding: .7rem .85rem;
+  border: 1px solid #94a1a5;
+  border-radius: .6rem;
+  color: var(--text);
+  text-decoration: none;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.activity-tile:hover { background: #edf6f6; border-color: var(--accent); }
+.activity-tile span { color: #495e66; font-size: .85em; font-weight: 500; }
+@media (max-width: 32rem) {
+  .activity-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); }
+}
