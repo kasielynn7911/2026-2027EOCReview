@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ms. Young's Dashboard</title>
 <link rel="stylesheet" href="./teacher-appearance.css">
-<link rel="stylesheet" href="./classroom/activity-grid.css?v=5">
+<link rel="stylesheet" href="./classroom/activity-grid.css?v=6">
 <link rel="stylesheet" href="./classroom/class-help.css">
 <style>
 :root{font-family:system-ui,-apple-system,sans-serif;color:#23152d;background:#f6f4fa}
@@ -91,17 +91,17 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
   </div>
 </details>
 <div class="panel row"><div><label for="block">Class block</label><select id="block"><option value="all">All blocks</option><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></div><div><label for="day">Assignment</label><select id="day"><option value="all">All days</option><option value="1">Mon Nov 30</option><option value="2">Tue Dec 1</option><option value="3">Wed Dec 2</option><option value="4">Thu Dec 3</option><option value="5">Fri Dec 4</option><option value="6">20-question anchor chart packet</option><option value="7">25-question deliberate practice</option></select></div><div><button id="refresh" class="secondary">Refresh dashboard</button></div><div><button id="export">Export CSV</button></div><div><button id="lock">Lock dashboard</button></div></div>
-<section class="panel" aria-labelledby="live-heading">
-  <h2 id="live-heading">Live student activity</h2>
+<details class="panel dashboard-dropdown">
+  <summary>Live student activity</summary>
   <p class="muted">Shows activity inside this assignment. The dashboard checks for updates about every five seconds.</p>
   <p id="status" class="muted" role="status"></p>
   <div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Status</th><th>On question</th><th>Answered</th><th>Last activity</th><th>Responses</th></tr></thead><tbody id="live-list"></tbody></table></div>
-</section>
-<div class="panel"><h2>Tomcat Focus</h2><p class="muted">Select a class and assignment to pause the class. Use Freeze in Live student activity or Unfreeze beside a paused student.</p>
-<button id="focus-class" type="button" class="secondary" disabled>Pause class</button><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></div><div class="metrics" aria-live="polite">
+</details>
+<details class="panel dashboard-dropdown"><summary>Tomcat Focus</summary><p class="muted">Select a class and assignment to pause the class. Use Freeze in Live student activity or Unfreeze beside a paused student.</p>
+<button id="focus-class" type="button" class="secondary" disabled>Pause class</button><p id="unlock-message" role="status"></p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Assignment</th><th>Departures</th><th>Last paused</th><th>Action</th></tr></thead><tbody id="paused-list"></tbody></table></div></details><div class="metrics" aria-live="polite">
 <div class="metric">Submissions<strong id="count">0</strong></div><div class="metric">Average score<strong id="average">—</strong></div><div class="metric">Screen departures<strong id="departures">0</strong></div><div class="metric">Below 70%<strong id="below">0</strong></div>
 </div>
-<div class="panel"><h2>Submitted assignments</h2><p class="muted">Deliberate practice auto-grades 15 questions. Open Responses to see the 10 written answers and all submitted work.</p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Block</th><th>Assignment</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></div>
+<details class="panel dashboard-dropdown"><summary>Submitted assignments</summary><p class="muted">Deliberate practice auto-grades 15 questions. Open Responses to see the 10 written answers and all submitted work.</p><div class="table-wrap"><table><thead><tr><th>Student</th><th>Block</th><th>Assignment</th><th>Correct</th><th>Score</th><th>Departures</th><th>Submitted</th><th>Responses</th></tr></thead><tbody id="records"></tbody></table></div></details>
 </section>
 <dialog id="live-dialog" aria-labelledby="live-title">
   <form method="dialog"><button class="secondary" type="submit">Close</button></form>
