@@ -18,10 +18,11 @@ if (!token) {
   token=crypto.randomUUID();
   sessionStorage.setItem(tokenKey,token);
 }
+let departure=null;
 let state=null, busy=false, visitPending=false, lastView="", lastScores="", hold=false, draftTimer, leaving=false, reading=false;
 
 async function request(action,fields={},options={}) {
-  const response=await fetch(api,{method:"POST",cache:"no-store",keepalive:options.keepalive??false,
+  const response=await fetch(api,{method:"POST",cache:"no-store",keepalive:options.keepalive??false,signal:AbortSignal.timeout(6500),
     headers:{"Content-Type":"application/json"},body:JSON.stringify({action,block,mode,token,round:state?.round,...fields})});
   const result=await response.json();
   if (response.status===423&&result.gamesLocked) window.tomcatPlayGate?.locked(block);
@@ -233,7 +234,7 @@ async function reportLeave() {
   if(!state?.player||leaving)return;
   leaving=true;
   try{
-    state=await request("leave",{}, {keepalive:true});
+    state=await request("leave",{departure}, {keepalive:true});
     visitPending=false;
   }catch(error){
     if(error.status===409||error.status===401){
@@ -242,10 +243,11 @@ async function reportLeave() {
         if(next.round!==state.round||!next.player){state=next;visitPending=false;}
       }catch{}
     }
-  }finally{leaving=false;render();}
+  }finally{leaving=false;if(!visitPending&&!document.hidden)departure=null;render();}
 }
 function departed(){
-  if(!state?.player||(rescue?state.crew.finished:state.player.turn>=10))return;
+  if(departure||!state?.player||state.player.frozen||(rescue?state.crew.finished:state.player.turn>=10))return;
+  departure=crypto.randomUUID();
   visitPending=true;
   el("play").hidden=true;
   el("focus").hidden=false;
@@ -260,7 +262,7 @@ if(!labels[block]) {
   el("title").textContent=rescue?"Operation Whiteout":"Snowcourt Shootout";
   el("overline").textContent=rescue?"Christmas Eve · Team rescue":"Tomcat Winter League · 10 possessions";
   el("instructions").textContent=rescue?"Clear all nine stations, then reach the shelter. Each move uses one supply pack. Incorrect answers use an extra pack. The finished crew with the most packs wins.":"Pick a player and customize your uniform. Correct answers earn two or three points. Highest score wins.";
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)departed();else poll();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)departed();else{if(!visitPending)departure=null;poll();}});
   window.addEventListener("pagehide",departed);
   setInterval(poll,2500);
   poll();

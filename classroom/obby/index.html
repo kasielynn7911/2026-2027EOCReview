@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Skyline Obby</title>
+  <link rel="stylesheet" href="../review-dashboard.css?v=4">
+  <link rel="stylesheet" href="../class-lock.css">
+  <link rel="stylesheet" href="../class-help.css">
+  <link rel="stylesheet" href="../remote-room.css">
+  <link rel="stylesheet" href="skyline.css">
+  <script defer src="../review-session.js?v=7" data-review="class"></script>
+  <script defer src="../class-lock.js" data-guard="game"></script>
+  <script defer src="../class-help.js" data-student-help="class"></script>
+  <script type="module" src="game.mjs"></script>
+</head>
+<body>
+  <header class="top"><a id="class-link" href="../">← Class activities</a></header>
+  <main>
+    <section class="hero">
+      <h1>Skyline <em>Obby</em></h1>
+      <p>Jump across the skyline. Answer Algebra 1 questions to earn bridge pieces. Build your route and take on harder challenges as you go.</p>
+      <button id="solo" type="button">Play solo</button>
+    </section>
+    <section class="arena" aria-label="Obstacle course">
+      <div class="toolbar">
+        <div><strong>Level</strong> <output id="progress">1</output> <span id="tier">DOK 1</span></div>
+        <button id="respawn" type="button" disabled>Return to checkpoint</button>
+      </div>
+      <div id="stage" tabindex="0">
+        <img src="../thumbnails/skyline.webp" alt="A blocky explorer jumps between platforms above a neon city">
+      </div>
+      <div class="build" id="build" hidden>
+        <label>Bridge color <select id="bridge-color">
+          <option value="13630048">Lime</option>
+          <option value="5632750">Aqua</option>
+          <option value="16092100">Pink</option>
+        </select></label>
+        <button id="install" type="button">Place earned bridge</button>
+      </div>
+      <button id="open-question" type="button" hidden>Open level question</button>
+      <div id="touch" hidden aria-label="Movement controls">
+        <button data-key="left" aria-label="Move left">←</button>
+        <div><button data-key="forward" aria-label="Move forward">↑</button>
+        <button data-key="back" aria-label="Move backward">↓</button></div>
+        <button data-key="right" aria-label="Move right">→</button>
+        <button data-key="jump" aria-label="Jump">Jump</button>
+      </div>
+      <p id="status" role="status">Move with WASD or the arrow keys. Press Space to jump. Touch controls are also available.</p>
+    </section>
+    <details class="arena" id="projects" hidden>
+      <summary>DOK 4 design lab</summary>
+      <div id="project"></div>
+    </details>
+    <dialog id="checkpoint" aria-labelledby="question-title">
+      <form id="challenge">
+        <h2 id="question-title"></h2>
+        <fieldset id="question"></fieldset>
+        <p id="feedback" role="status"></p>
+        <button id="answer" type="submit">Check answer</button>
+        <button id="continue" type="button" hidden>Back to course</button>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

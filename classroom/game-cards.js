@@ -7,6 +7,7 @@
     court: { title: 'Snowcourt Shootout', detail: '10 questions · Solo score', path: 'play.html?game=court', image: 'thumbnails/snowcourt.webp' },
     rescue: { title: 'Operation Whiteout', detail: '9 stations · Team rescue', path: 'play.html?game=rescue', image: 'thumbnails/whiteout.webp' },
     chess: { title: 'Algebra Checkmate', detail: 'Solo or two players', path: 'chess/', image: 'chess/cover.webp' },
+    obby: { title: 'Skyline Obby', detail: '3D obstacle course · Up to 4 players', path: 'obby/', image: 'thumbnails/skyline.webp' },
     coaster: { title: 'Roller Coaster Engineer', detail: 'Build and test · 54 quadratic questions', path: 'coaster/', image: 'thumbnails/coaster.webp' },
     flag: { title: 'Capture the Flag', detail: 'Tactical field map', path: 'missions/?game=flag', image: 'thumbnails/mission-flag.webp' },
     escape: { title: 'Escape Room', detail: 'Clues and keypad locks', path: 'missions/?game=escape', image: 'thumbnails/mission-escape.webp' },

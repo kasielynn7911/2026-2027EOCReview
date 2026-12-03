@@ -22,6 +22,12 @@ window.initWinterLeague = ({headers,signedIn}) => {
   app.prepend(panel);
   const get=id=>panel.querySelector("#winter-"+id);
   const block=get("class"), mode=get("mode"), round=get("round"), classLink=get("link");
+  const route=new URLSearchParams(location.search);
+  const selectedBlock=route.get("winterBlock");
+  const selectedGame=route.get("winterGame");
+  if (["1","3","4","5"].includes(selectedBlock)) block.value=selectedBlock;
+  if (["court","rescue"].includes(selectedGame)) mode.value=selectedGame;
+  if (location.hash==="#winter-league") panel.open=true;
   let fetching=false, writing=false, revision=0, current=null, previous="", student="";
   const html=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const say=message=>{if(get("status").textContent!==message)get("status").textContent=message;};

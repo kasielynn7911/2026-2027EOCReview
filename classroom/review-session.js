@@ -6,7 +6,7 @@
   const reviewRoot=new URL('../',script.src);
   const reviewPages=new Set(['','index.html','tct-formula-game.html','classroom/','classroom/index.html','classroom/play.html',
     'classroom/chess/','classroom/chess/index.html','classroom/missions/','classroom/missions/index.html',
-    'classroom/coaster/','classroom/coaster/index.html']);
+    'classroom/coaster/','classroom/coaster/index.html','classroom/obby/','classroom/obby/index.html']);
   const inputBlock=Number(new URLSearchParams(location.search).get('block'));
   let block=[1,3,4,5].includes(inputBlock)?inputBlock:script.dataset.review==='race'?5:1;
   const inactivity=12*60*1000;
@@ -322,7 +322,7 @@
     if(Date.now()-lastInteraction>120000||Date.now()-lastPing<45000)return;
     pingSeats();
   },3000);
-  window.tomcatReview={requirePlayers,useName,note,standard,setBlock(value){
+  window.tomcatReview={requirePlayers,useName,note,standard,studentName:()=>seats()[0]?.name,setBlock(value){
     const next=Number(value)===0?5:Number(value);
     if([1,3,4,5].includes(next)){block=next;showStatus();flush();}
   }};

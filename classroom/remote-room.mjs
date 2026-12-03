@@ -68,13 +68,16 @@ export function mountRoom({setup,game,block,startingState,onState,onLeave,onAcce
     form.hidden=true;lobby.hidden=false;
     roomCode.textContent='Room code '+data.code+' · '+data.players.length+'/4 joined';
     const scores=data.state?.scores;
+    const progress=data.state?.progress;
     const teamGame=['mission:flag','mission:rally','mission:battleship','mission:vault'].includes(game);
     roster.replaceChildren(...data.players.map((player,index)=>create('li',player.name+
       (index===data.seat?' (you)':'')+(scores?' · '+scores[index].certified.length+' certified · '+scores[index].tests+' test runs':'')+
+      (progress?' · '+progress[index]+' levels cleared':'')+
       (data.status==='playing'&&game==='chess'?' · '+(index%2===0?'White':'Black'):
         data.status==='playing'&&teamGame?' · '+(index%2===0?'Side 1':'Side 2'):'')
     )));
     turn.textContent=data.status==='lobby'?(data.seat===0?'Start when your group is ready.':'Waiting for the host to start.'):
+      game==='obby'?'Build and race on your own device.':
       data.turn===null?'Build on your own screen and compare certified rides.':
       data.turn===data.seat?'Your turn · Choose your answer on this device.':
         data.players[data.turn].name+' is taking a turn. Your answer controls will open when it is your turn.';
@@ -142,5 +145,6 @@ export function mountRoom({setup,game,block,startingState,onState,onLeave,onAcce
   setInterval(poll,1200);
   void poll();
   return {current,canAct,joined:()=>Boolean(room),submit:(state,next=false)=>canAct()&&write('update',{state,next,version:room.version}),
+    raceCheckpoint:checkpoint=>canAct()&&write('obby_checkpoint',{checkpoint}),
     test:(contract,built)=>canAct()&&write('coaster_test',{contract,built})};
 }
