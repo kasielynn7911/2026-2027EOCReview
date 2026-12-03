@@ -1,3 +1,4 @@
+import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs';
 import { Chess } from './chess-engine.mjs';
 import { groups } from './questions.mjs';
 
@@ -30,7 +31,8 @@ function shuffle(items) {
 function makeDeck() {
   const order = shuffle(groups.map((_, index) => index));
   const levels = order.map(() => Math.random() < .5 ? 0 : 1);
-  return [0, 1].flatMap(round => order.map((group, index) => [group, levels[index] ^ round]));
+  const deck = [0, 1].flatMap(round => order.map((group, index) => [group, levels[index] ^ round]));
+  return addQuestionVariants(deck, block || '1');
 }
 
 function colorName(color) {
@@ -42,9 +44,10 @@ function save() {
 }
 
 function question() {
-  const [group, level] = state.deck[state.index % state.deck.length];
-  const [standard, items] = groups[group];
-  const [prompt, options, explanation, reason] = items[level];
+  const slot = state.deck[state.index % state.deck.length];
+  const [group, level] = slot;
+  const [standard] = groups[group];
+  const [prompt, options, explanation, reason] = reviewQuestion(groups, slot);
   return { standard, level: level + 2, prompt, options, explanation, reason };
 }
 

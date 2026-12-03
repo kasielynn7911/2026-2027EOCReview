@@ -1,3 +1,4 @@
+import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs';
 import { groups } from '../chess/questions.mjs';
 import { flag, rally, battleship, vault } from './competition.mjs';
 import { escape, investigation, patient } from './cooperation.mjs';
@@ -43,7 +44,8 @@ function makeDeck(mode) {
   const first = order.map((group, index) => [group, (index + offset) % 2]);
   const second = first.map(([group, level]) => [group, 1 - level]);
   // In pass-and-play, each learner gets all nine standards, with alternating DOK.
-  return mode === 'pair' ? first.flatMap((item, i) => [item, second[i]]) : [...first, ...shuffle(second)];
+  const deck = mode === 'pair' ? first.flatMap((item, i) => [item, second[i]]) : [...first, ...shuffle(second)];
+  return addQuestionVariants(deck, block);
 }
 
 function save() {
@@ -51,9 +53,10 @@ function save() {
 }
 
 function question() {
-  const [group, level] = session.deck[Math.min(session.index, session.deck.length - 1)];
-  const [standard, variants] = groups[group];
-  const [prompt, answers, explanation, reason] = variants[level];
+  const slot = session.deck[Math.min(session.index, session.deck.length - 1)];
+  const [group, level] = slot;
+  const [standard] = groups[group];
+  const [prompt, answers, explanation, reason] = reviewQuestion(groups, slot);
   return { standard, level: level + 2, prompt, answers, explanation, reason };
 }
 

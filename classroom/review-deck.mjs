@@ -1,0 +1,25 @@
+import { reviewVariants } from './review-variants.mjs';
+
+const variants = [reviewVariants(0), reviewVariants(1), reviewVariants(2)];
+const memory = new Map();
+
+export function addQuestionVariants(deck, block) {
+  const key = 'algebra-question-rotation:' + block;
+  let rotation = memory.get(key) || {};
+  try { rotation = JSON.parse(localStorage.getItem(key)) || rotation; } catch {}
+  const forms = variants.length + 1;
+  const result = deck.map(([group, level]) => {
+    const slot = group + ':' + level;
+    // Start on a fresh form so students who've already played see something new.
+    const form = Number.isInteger(rotation[slot]) ? rotation[slot] : 1;
+    rotation[slot] = (form + 1) % forms;
+    return [group, level, form];
+  });
+  memory.set(key, rotation);
+  try { localStorage.setItem(key, JSON.stringify(rotation)); } catch {}
+  return result;
+}
+
+export function reviewQuestion(groups, [group, level, form = 0]) {
+  return form ? variants[form - 1][group][level] : groups[group][1][level];
+}

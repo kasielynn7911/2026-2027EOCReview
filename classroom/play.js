@@ -96,7 +96,7 @@ function optionsMarkup(options,name) {
 function graphMarkup(q) {
   if(q.table) return '<table class="station-data"><thead><tr><th scope="col">Time</th><th scope="col">Circuit A</th><th scope="col">Circuit B</th></tr></thead>'+
     '<tbody><tr><td>3</td><td>10</td><td>9</td></tr><tr><td>4</td><td>12</td><td>12</td></tr><tr><td>5</td><td>14</td><td>15</td></tr></tbody></table>';
-  if(q.graph||(!rescue&&q.index===3)) return '<figure class="'+(rescue?'station-data':'quadratic')+'"><canvas id="road-graph" width="350" height="155" role="img" aria-label="Downward-opening parabola crossing the horizontal axis at 2 and 8"></canvas><figcaption>Graph of the related quadratic</figcaption></figure>';
+  if(q.graph) return '<figure class="'+(rescue?'station-data':'quadratic')+'"><canvas id="road-graph" width="350" height="155" role="img" aria-label="Downward-opening parabola crossing the horizontal axis at 2 and 8"></canvas><figcaption>Graph of the related quadratic</figcaption></figure>';
   return "";
 }
 function paintGraph() {
