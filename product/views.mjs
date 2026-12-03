@@ -36,7 +36,10 @@ export function dashboardPage(teacher, classes, assignments, sets, origin, error
   const options = (items, selected) => items.map(([key, label]) =>
     `<option value="${h(key)}"${key === selected ? ' selected' : ''}>${h(label)}</option>`).join('');
   const theme = teacher.theme || {};
-  return page('Teacher dashboard', `<div class="toolbar"><p>Signed in as <strong>${h(teacher.name)}</strong>${teacher.assistant ? ' · Assistant' : ''}</p>
+  const testClasses=classes.map(classroom=>({id:classroom.id,name:classroom.name,studentUrl:'/class/'+classroom.join_token+'/tests'}));
+  return page('Teacher dashboard', `
+  <link rel="stylesheet" href="/assessment.css"><script defer src="/assessment-teacher.js"></script>
+  <section data-pilot-tests="${h(JSON.stringify(testClasses))}"></section><div class="toolbar"><p>Signed in as <strong>${h(teacher.name)}</strong>${teacher.assistant ? ' · Assistant' : ''}</p>
   ${teacher.assistant ? '' : '<a class="action-link" href="/teacher/builder">Activity builder</a>'}
   <form method="post" action="/teacher/logout"><button class="secondary">Sign out</button></form></div>
   ${error ? '<p class="notice" role="alert">' + h(error) + '</p>' : ''}
@@ -184,6 +187,7 @@ export function builderPage(sets, id, title, draft, { csv = '', notice = '', sav
 export function classPage(classroom, assignments) {
   return page(classroom.name, `<section class="panel"><h2>Choose an activity</h2>
   <p class="muted">This is a pilot. Use fictional nicknames.</p>
+  <details class="panel"><summary>Tests</summary><p><a href="/class/${classroom.join_token}/tests">Open class test</a></p></details>
   ${classroom.locked?'<p>Games are locked. Class activities and make-up work are still available.</p>':''}
   ${assignments.length ? '<ul class="activity-grid">' + assignments.map(item =>
     `<li><a class="activity-tile" href="/class/${classroom.join_token}/${item.id}">

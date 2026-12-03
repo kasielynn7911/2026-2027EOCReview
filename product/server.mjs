@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
+import { createAssessments } from './assessment.mjs';
 import { banks, formats } from './bank.mjs';
 import { importQuestions, maxQuestions, readQuestionDraft, validateQuestions } from './question-sets.mjs';
 import {
@@ -123,7 +124,14 @@ const teacherClassRoute = new RegExp('^/teacher/classes/(' + idPattern + ')/assi
 const teacherAccessRoute = new RegExp('^/teacher/classes/(' + idPattern + ')/(game-lock|makeup)$');
 const teacherResultRoute = new RegExp('^/teacher/results/(' + idPattern + ')$');
 const teacherBuilderRoute = new RegExp('^/teacher/builder(?:/(' + idPattern + '))?$');
+const assessments = createAssessments(db);
+const assessmentPage = readFileSync(new URL('./assessment-page.html', import.meta.url), 'utf8');
+const assessmentRoute = /^\/class\/([a-f0-9]{48})\/tests$/;
 const assets = new Map([
+  ['/assessment-reading.js', ['text/javascript', readFileSync(new URL('./public/assessment-reading.js', import.meta.url))]],
+  ['/assessment-teacher.js', ['text/javascript', readFileSync(new URL('./public/assessment-teacher.js', import.meta.url))]],
+  ['/assessment-student.js', ['text/javascript', readFileSync(new URL('./public/assessment-student.js', import.meta.url))]],
+  ['/assessment.css', ['text/css', readFileSync(new URL('./public/assessment.css', import.meta.url))]],
   ['/style.css', ['text/css', readFileSync(new URL('./public/style.css', import.meta.url))]],
   ['/game.js', ['text/javascript', readFileSync(new URL('./public/game.js', import.meta.url))]],
   ['/dashboard.js', ['text/javascript', readFileSync(new URL('./public/dashboard.js', import.meta.url))]],
@@ -536,6 +544,23 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/health') return respond(res, 200, 'ok', 'text/plain');
   if (method === 'POST' && pathname === '/login') return login(req, res, await form(req));
   if (method === 'POST' && pathname === '/api/help') return help(res,req,await form(req,10_000));
+  if (method === 'POST' && pathname === '/api/tests') {
+    const chunks=[];let length=0;
+    for await(const chunk of req){
+      length+=chunk.length;if(length>10000)return respond(res,413,'{"error":"Request too large."}','application/json');
+      chunks.push(chunk);
+    }
+    let input;
+    try{input=JSON.parse(Buffer.concat(chunks).toString());}
+    catch{return respond(res,400,'{"error":"Invalid request."}','application/json');}
+    const result=assessments(input,signedInTeacher(req));
+    return respond(res,result.status,JSON.stringify(result.data),'application/json');
+  }
+  const testClass=pathname.match(assessmentRoute);
+  if(method==='GET'&&testClass){
+    const row=db.prepare('SELECT 1 FROM classes WHERE join_token=?').get(testClass[1]);
+    return row?respond(res,200,assessmentPage.replaceAll('{{CLASS_TOKEN}}',testClass[1])):missing(res);
+  }
   if (method === 'POST' && pathname === '/api/review') return review(res,req,await form(req,10_000));
 
   if (pathname === '/teacher' || pathname.startsWith('/teacher/')) {
