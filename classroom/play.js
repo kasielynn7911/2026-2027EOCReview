@@ -220,7 +220,11 @@ async function poll() {
   try {
     if(visitPending){await reportLeave();return;}
     const next=await request("state");
-    if(!busy&&!visitPending) {state=next;render();}
+    if(!busy&&!visitPending) {
+      if(state?.player?.frozen&&next.player&&!next.player.frozen)status("");
+      state=next;
+      render();
+    }
   } catch(error) {
     status(error.message);
   } finally {reading=false;}
@@ -257,7 +261,6 @@ if(!labels[block]) {
   el("overline").textContent=rescue?"Christmas Eve · Team rescue":"Tomcat Winter League · 10 possessions";
   el("instructions").textContent=rescue?"Clear all nine stations, then reach the shelter. Each move uses one supply pack. Incorrect answers use an extra pack. The finished crew with the most packs wins.":"Pick a player and customize your uniform. Correct answers earn two or three points. Highest score wins.";
   document.addEventListener("visibilitychange",()=>{if(document.hidden)departed();else poll();});
-  window.addEventListener("blur",departed);
   window.addEventListener("pagehide",departed);
   setInterval(poll,2500);
   poll();

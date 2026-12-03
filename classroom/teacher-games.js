@@ -4,12 +4,13 @@ window.initWinterLeague = ({headers,signedIn}) => {
   const panel=document.createElement("details");
   panel.id="winter-league";
   panel.className="panel";
-  panel.innerHTML='<summary>Tomcat Winter League</summary><h2>Games and weekly assignments</h2>'+
+  panel.innerHTML='<summary>Tomcat Winter League · Game controls</summary><h2>Games and weekly assignments</h2>'+
     '<div class="row"><label>Class <select id="winter-class"><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></label>'+
     '<label>Game <select id="winter-mode"><option value="court">Snowcourt Shootout</option><option value="rescue">Operation Whiteout</option></select></label>'+
     '<a id="winter-link">Open class hub</a></div>'+
     '<p id="winter-status" class="muted" role="status"></p>'+
     '<div class="row"><button type="button" id="winter-pause" class="secondary" disabled>Pause game</button>'+
+    '<button type="button" id="winter-release" class="secondary" disabled>Unfreeze players</button>'+
     '<button type="button" id="winter-reset" class="secondary" disabled>Reset game</button>'+
     '<label>Round <select id="winter-round"><option value="">Current round</option></select></label></div>'+
     '<div id="winter-records"></div><details><summary>Post a weekly assignment</summary>'+
@@ -36,6 +37,7 @@ window.initWinterLeague = ({headers,signedIn}) => {
     const active=round.value==="";
     get("pause").disabled=!active||writing;
     get("reset").disabled=!active||writing;
+    get("release").disabled=!active||writing||data.paused||!data.players.some(player=>player.frozen);
     get("pause").textContent=data.paused?"Unfreeze game":"Pause game";
     const currentRound=round.value;
     const choices='<option value="">Current round · '+data.round+'</option>'+
@@ -57,7 +59,7 @@ window.initWinterLeague = ({headers,signedIn}) => {
     const body=players.map(p=>'<tr><td>'+html(p.name)+'</td><td>'+
       (mode.value==="rescue"?teams[p.team]:p.points+' points')+'</td><td>'+p.notes.length+'</td><td>'+p.leaves+'</td><td>'+
       (active?(p.frozen?"Frozen":p.turn>=10?"Finished":"Active"):"Saved")+'</td><td><button type="button" data-answer="'+p.id+'">View answers</button> '+
-      (active?'<button type="button" class="secondary" data-freeze="'+p.id+'" data-paused="'+!p.frozen+'">'+(p.frozen?"Unfreeze":"Freeze")+'</button>':'')+'</td></tr>').join("");
+      (active?'<button type="button" class="secondary" data-freeze="'+p.id+'" data-paused="'+!p.frozen+'">'+(p.frozen?"Unfreeze player":"Freeze player")+'</button>':'')+'</td></tr>').join("");
     const player=players.find(p=>p.id===student);
     const response=player?'<h3>'+html(player.name)+' · Answers</h3><ol>'+player.notes.map(item=>'<li><strong>'+html(item.prompt)+'</strong><br>'+
       html(item.choice)+' '+(item.work?'<br>Work: '+html(item.work):'')+'<br>'+(item.correct?"Correct":"Miss")+'</li>').join("")+
@@ -84,7 +86,7 @@ window.initWinterLeague = ({headers,signedIn}) => {
     revision++;
     writing=true;
     const capture=revision;
-    get("pause").disabled=get("reset").disabled=true;
+    get("pause").disabled=get("release").disabled=get("reset").disabled=true;
     try {
       const data=await request(action,fields);
       if(capture===revision) {
@@ -103,7 +105,7 @@ window.initWinterLeague = ({headers,signedIn}) => {
     current=null;
     revision++;
     get("records").replaceChildren();
-    get("pause").disabled=get("reset").disabled=true;
+    get("pause").disabled=get("release").disabled=get("reset").disabled=true;
     classLink.href="classroom/?block="+block.value;
     say("");
     refresh();
@@ -113,6 +115,8 @@ window.initWinterLeague = ({headers,signedIn}) => {
   round.addEventListener("change",()=>{student="";if(current)draw(current);});
   panel.addEventListener("toggle",refresh);
   get("pause").addEventListener("click",()=>{if(current)change("teacher_pause",{paused:!current.paused},!current.paused?"Game paused.":"Game released.");});
+  get("release").addEventListener("click",()=>change("teacher_release_players",{},"Paused players were released."));
+  document.querySelector('[data-winter-controls]')?.addEventListener("click",()=>{panel.open=true;});
   get("reset").addEventListener("click",()=>{
     if(current&&confirm("Start a new round? All current answers and scores will be saved.")){
       student="";
