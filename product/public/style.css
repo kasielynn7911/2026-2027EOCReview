@@ -107,5 +107,5 @@ legend { font-weight: 750; padding: 0 .45rem; }
 .activity-tile:hover { background: #edf6f6; border-color: var(--accent); }
 .activity-tile span { color: #495e66; font-size: .85em; font-weight: 500; }
 @media (max-width: 32rem) {
-  .activity-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); }
+  .activity-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr)); }
 }
