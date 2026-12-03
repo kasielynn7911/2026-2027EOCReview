@@ -1,3 +1,4 @@
+import { mountRoom } from '../remote-room.mjs';
 import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
 import { groups } from '../chess/questions.mjs';
 import { flag, rally, battleship, vault } from './competition.mjs';
@@ -12,7 +13,9 @@ const game = missions[key];
 const block = ['1', '3', '4', '5'].includes(params.get('block')) ? params.get('block') : '1';
 const storageKey = 'algebra-mission-v1:' + block + ':' + key;
 const focus = $('focus');
-let session;
+let session, roomChannel;
+const canInteract=()=>!session.paused&&(session.mode!=='online'||roomChannel.canAct());
+function postRoom(next=false){if(session.mode==='online')return roomChannel.submit(session,next);}
 
 document.title = game.title;
 $('title').textContent = game.title;
@@ -49,7 +52,7 @@ function makeDeck(mode) {
 }
 
 function save() {
-  try { sessionStorage.setItem(storageKey, JSON.stringify(session)); } catch {}
+  if(session.mode!=='online')try { sessionStorage.setItem(storageKey, JSON.stringify(session)); } catch {}
 }
 
 function question() {
@@ -61,6 +64,7 @@ function question() {
 }
 
 function side() {
+  if(session.mode==='online')return (roomChannel.current()?.turn??0)%2;
   return session.mode === 'pair' ? Math.min(session.index, session.deck.length - 1) % 2 : 0;
 }
 
@@ -129,12 +133,13 @@ function addAction(button, action) {
   button.type = 'button';
   button.dataset.action = action;
   button.addEventListener('click', () => {
-    if (session.phase !== 'action' || session.paused) return;
+    if (session.phase !== 'action' || !canInteract()) return;
     const result = game.act(session.progress, side(), action, question().level);
     if (!result) return;
     session.event = result;
     session.phase = 'feedback';
     render();
+    postRoom();
     $('next-turn').focus();
   });
 }
@@ -258,10 +263,11 @@ function continueGame() {
     session.phase = 'question';
     prepareQuestion();
   }
+  postRoom(session.phase==='question');
 }
 
 $('question-form').addEventListener('change', () => {
-  if (session.phase !== 'question' || session.paused) return;
+  if (session.phase !== 'question' || !canInteract()) return;
   const answers = new FormData($('question-form'));
   session.answer = answers.get('answer');
   session.reason = answers.get('reason');
@@ -269,13 +275,13 @@ $('question-form').addEventListener('change', () => {
 });
 $('question-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (session.phase !== 'question' || session.paused) return;
+  if (session.phase !== 'question' || !canInteract()) return;
   const answers = new FormData(event.currentTarget);
   const { standard, level, explanation, reason, prompt, answers: options } = question();
   const right = answers.get('answer') === '0' && (!reason || answers.get('reason') === '0');
   window.tomcatReview?.note({activity:game.title,standard,dok:level,prompt,correct:right,
     response:[options[Number(answers.get('answer'))],reason?.[1][Number(answers.get('reason'))]].filter(Boolean).join(' · '),
-    expected:[options[0],reason?.[1][0]].filter(Boolean).join(' · ')},side());
+    expected:[options[0],reason?.[1][0]].filter(Boolean).join(' · ')},session.mode==='online'?0:side());
   session.records.push({ standard, level, right, side: side() });
   session.feedback = (right ? 'Correct. Choose your next action. ' : 'The correct answer is ' + options[0] + '. ') + explanation;
   session.event = right ? '' : game.miss?.(session.progress, side()) || 'No action earned this turn.';
@@ -287,18 +293,20 @@ $('question-form').addEventListener('submit', event => {
     session.event = 'No game actions remain. Continue the review.';
   }
   render();
+  postRoom();
   if (session.phase === 'action') document.querySelector('[data-action]')?.focus();
   else $('next-turn').focus();
 });
 $('decision-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (session.paused || $('decision-form').hidden) return;
+  if (!canInteract() || $('decision-form').hidden) return;
   session.event = game.decide(session.progress, new FormData(event.currentTarget));
   render();
+  postRoom();
   $('event').setAttribute('tabindex', '-1');
   $('event').focus();
 });
-$('next-turn').addEventListener('click', () => { if (!session.paused) continueGame(); });
+$('next-turn').addEventListener('click', () => { if (canInteract()) continueGame(); });
 for (const button of document.querySelectorAll('[data-mode]')) {
   button.addEventListener('click', () => {
     const mode=button.dataset.mode;
@@ -344,3 +352,28 @@ try {
   session = undefined;
   try { sessionStorage.removeItem(storageKey); } catch {}
 }
+
+roomChannel=mountRoom({setup:$('setup'),game:'mission:'+key,block,
+  startingState:()=>({mode:'online',deck:[...makeDeck('pair'),...makeDeck('pair')],progress:game.initialize(),
+    index:0,records:[],paused:false,phase:'question',event:'',feedback:'',
+    answerOrder:shuffle([0,1,2,3]),reasonOrder:shuffle([0,1,2]),answer:null,reason:null}),
+  onState(data){
+    if(focus.open)focus.close();
+    session={...data.state,paused:false};
+    $('match').hidden=false;
+    $('setup').hidden=true;
+    $('restart').hidden=true;
+    render();
+  },
+  onAccess(allowed){
+    $('match').inert=session?.mode==='online'&&!allowed;
+  },
+  onLeave(){
+    if(focus.open)focus.close();
+    session=undefined;
+    $('match').hidden=true;
+    $('match').inert=false;
+    $('setup').hidden=false;
+    $('restart').hidden=false;
+  }
+});

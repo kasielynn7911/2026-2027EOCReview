@@ -28,9 +28,6 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <section id="access" class="panel">
 <h2>Teacher sign-in</h2>
 <p id="sign-in-status">Open the private coverage link from Ms. Young. It expires at 11:59 p.m. Central on Saturday, Dec 26.</p>
-<details hidden><summary>Use a backup sign-in</summary><label for="teacher-key">Teacher access key</label>
-<input id="teacher-key" type="password" autocomplete="off" placeholder="Paste your private teacher key">
-<div style="margin-top:12px"><button id="login">Unlock dashboard</button></div></details>
 <p id="login-error" class="error" role="alert"></p>
 </section>
 <section id="app" hidden>
@@ -104,13 +101,13 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <script>
 (()=>{'use strict';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-eoc-api';
-const $=s=>document.querySelector(s);let key='',browserToken='',results=[],sessions=[],refreshing=null,refreshVersion=0;
+const $=s=>document.querySelector(s);let browserToken='',results=[],sessions=[],refreshing=null,refreshVersion=0;
 const pendingUnlocks=new Set();
 const rememberKey='tomcat-wright-coverage-2026-12-02';
 const browserTokenPattern=/^[0-9a-f]{64}$/;
-function credential(){return browserToken||key}
+function credential(){return browserToken}
 function teacherHeaders(){
- return {'Content-Type':'application/json',...(browserToken?{'x-teacher-browser':browserToken}:{'x-teacher-key':key})};
+ return {'Content-Type':'application/json','x-teacher-browser':browserToken};
 }
 function revealDashboard(){
  $('#access').hidden=true;
@@ -304,7 +301,7 @@ function refresh(){
   try{
    const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action:'results'}),cache:'no-store',signal:AbortSignal.timeout(8000)});
    if(version!==refreshVersion)return;
-   if(r.status===401){const remembered=Boolean(browserToken);lockDashboard();$('#login-error').textContent=remembered?'Coverage sign-in expired. Ask Ms. Young for a fresh link.':'Teacher key was not accepted.';return}
+   if(r.status===401){lockDashboard();$('#login-error').textContent='Coverage sign-in expired. Ask Ms. Young for a fresh link.';return}
    if(!r.ok)throw Error('Dashboard could not reach the results server.');
    const body=await r.json();
    if(version!==refreshVersion)return;
@@ -329,16 +326,14 @@ function refresh(){
  })();
  return refreshing;
 }
-$('#login').onclick=async()=>{refreshVersion++;key=$('#teacher-key').value.trim();$('#teacher-key').value='';if(!key)return;$('#login-error').textContent='';await revealDashboard()};
 function lockDashboard(){
  resetRacePanel();
  if($('#live-dialog').open)$('#live-dialog').close();
  viewedStudent=null;
  refreshVersion++;
- key='';
  browserToken='';
  try{sessionStorage.removeItem(rememberKey)}catch{}
- $('#sign-in-status').textContent='Open your private setup link once to remember this browser.';
+ $('#sign-in-status').textContent='Open the private coverage link from Ms. Young.';
  results=[];
  sessions=[];
  focusClasses.clear();

@@ -1,3 +1,4 @@
+import { mountRoom } from '../remote-room.mjs';
 import { bounds, contracts, sections, survey, testTrack } from './track.mjs';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +14,7 @@ const xPixel = x => 50 + x * (width - 100) / 150;
 const startCar = {x:0,y:4,speed:0};
 const approach = {start:0,end:14,height:()=>4};
 let current = 0, selected = 0, built = [null,null,null], recorded = [null,null,null];
-let car = startCar, track = [], playing = null, frame = 0, started = false;
+let car = startCar, track = [], playing = null, frame = 0, started = false, roomChannel;
 
 $('class-link').href = '../?block=' + block;
 $('contract').append(...contracts.map((item,index)=>new Option(item.name,index)));
@@ -215,6 +216,7 @@ function complete(result) {
   $('resume').hidden=true;
   $('verdict').hidden=false;
   const proof=record(result);
+  if(roomChannel.current())void roomChannel.test(current,built);
   const passed=result.report==='Passed'&&proof;
   $('verdict').dataset.passed=String(passed);
   $('verdict-title').textContent=passed?'Ride certified':result.report==='Passed'?'Track passed · Check your reasoning':'Test needs revision';
@@ -258,7 +260,7 @@ function pause(){
   $('status').textContent='Review Focus paused the test.';
 }
 function test(){
-  if(playing||!built.every(Boolean)||window.tomcatPlayGate?.blocked())return;
+  if(playing||!built.every(Boolean)||window.tomcatPlayGate?.blocked()||(roomChannel.current()&&!roomChannel.canAct()))return;
   if(!track.every(Boolean))return;
   const result=testTrack(contracts[current],track);
   resetRun();
@@ -299,3 +301,8 @@ $('resume').addEventListener('click',()=>{
   frame=requestAnimationFrame(animate);
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&started)pause();});
+
+roomChannel=mountRoom({setup:document.querySelector('.hero'),game:'coaster',block,
+  onState(){if(!started)begin();},
+  onLeave(){if(started)drawControl();}
+});

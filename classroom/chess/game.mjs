@@ -1,3 +1,4 @@
+import { mountRoom } from '../remote-room.mjs';
 import { addQuestionVariants, reviewQuestion } from '../review-deck.mjs?v=2';
 import { Chess } from './chess-engine.mjs';
 import { groups } from './questions.mjs';
@@ -17,7 +18,11 @@ const promotion = $('promotion');
 let pendingPromotion = [];
 let selected = '';
 let timer;
-let state;
+let state, roomChannel;
+const canInteract=()=>!state.paused&&(state.mode!=='online'||roomChannel.canAct());
+function postRoom(next=false){
+  if(state.mode==='online')return roomChannel.submit({...state,moves:chess.history()},next);
+}
 
 function shuffle(items) {
   const copy = [...items];
@@ -40,7 +45,7 @@ function colorName(color) {
 }
 
 function save() {
-  try { sessionStorage.setItem(storageKey, JSON.stringify({ ...state, moves: chess.history() })); } catch {}
+  if(state.mode!=='online')try { sessionStorage.setItem(storageKey, JSON.stringify({ ...state, moves: chess.history() })); } catch {}
 }
 
 function question() {
@@ -105,7 +110,7 @@ function renderChallenge() {
 }
 
 function canMove() {
-  return state?.phase === 'move' && !state.paused;
+  return state?.phase === 'move' && canInteract();
 }
 
 function renderBoard() {
@@ -206,7 +211,7 @@ function scheduleComputer() {
 
 function afterMove() {
   selected = '';
-  if (chess.isGameOver() || state.mode === 'pair' || chess.turn() === 'w') {
+  if (chess.isGameOver() || state.mode === 'pair' || state.mode==='online' || chess.turn() === 'w') {
     nextQuestion();
   } else {
     state.phase = 'computer';
@@ -216,6 +221,7 @@ function afterMove() {
     scheduleComputer();
   }
   animateMove();
+  postRoom(state.phase==='question');
 }
 
 function selectSquare(key) {
@@ -266,7 +272,7 @@ $('board').addEventListener('keydown', event => {
 });
 
 $('question-form').addEventListener('change', () => {
-  if (!state || state.paused) return;
+  if (!state || !canInteract()) return;
   const answers = new FormData($('question-form'));
   state.answer = answers.has('answer') ? Number(answers.get('answer')) : null;
   state.reason = answers.has('reason') ? Number(answers.get('reason')) : null;
@@ -274,7 +280,7 @@ $('question-form').addEventListener('change', () => {
 });
 $('question-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (state.phase !== 'question' || state.paused) return;
+  if (state.phase !== 'question' || !canInteract()) return;
   const data = new FormData(event.currentTarget);
   const q = question();
   const right = data.get('answer') === '0' && (!q.reason || data.get('reason') === '0');
@@ -290,11 +296,17 @@ $('question-form').addEventListener('submit', event => {
   renderChallenge();
   renderBoard();
   save();
+  postRoom();
   if (right) squares.find(square => square.tabIndex === 0)?.focus();
   else $('computer-turn').focus();
 });
 $('computer-turn').addEventListener('click', () => {
-  if (state.phase !== 'miss' || state.paused) return;
+  if (state.phase !== 'miss' || !canInteract()) return;
+  if(state.mode==='online'){
+    computerMove();
+    afterMove();
+    return;
+  }
   state.phase = 'computer';
   renderChallenge();
   renderBoard();
@@ -367,3 +379,35 @@ try {
   state = undefined;
   try { sessionStorage.removeItem(storageKey); } catch {}
 }
+
+roomChannel=mountRoom({setup:$('setup'),game:'chess',block:block||'1',
+  startingState:()=>({mode:'online',deck:makeDeck(),index:0,attempts:0,correct:0,covered:[],
+    paused:false,phase:'question',answerOrder:shuffle([0,1,2,3]),reasonOrder:shuffle([0,1,2]),answer:null,reason:null,feedback:'',moves:[]}),
+  onState(data){
+    if(focus.open)focus.close();
+    if(promotion.open){pendingPromotion=[];promotion.close();}
+    stopComputer();
+    const hadMoves=chess.history().length;
+    selected='';
+    chess.reset();
+    for(const move of data.state.moves)chess.move(move);
+    state={...data.state,paused:false};
+    $('match').hidden=false;
+    $('setup').hidden=true;
+    $('restart').hidden=true;
+    renderChallenge();
+    renderBoard();
+    if(chess.history().length>hadMoves)animateMove();
+  },
+  onAccess(allowed){
+    $('match').inert=state?.mode==='online'&&!allowed;
+  },
+  onLeave(){
+    if(focus.open)focus.close();
+    stopComputer();chess.reset();state=undefined;
+    $('match').hidden=true;
+    $('match').inert=false;
+    $('setup').hidden=false;
+    $('restart').hidden=false;
+  }
+});

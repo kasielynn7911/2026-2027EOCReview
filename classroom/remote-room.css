@@ -1,0 +1,12 @@
+.multiplayer-room{margin:1rem 0;padding:.8rem 1rem}
+.multiplayer-room summary{cursor:pointer;font-weight:750}
+.multiplayer-room form,.room-lobby{margin:.65rem 0}
+.multiplayer-room form,.room-actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.multiplayer-room form p{flex-basis:100%;margin:0}
+.multiplayer-room label{margin:0}
+.multiplayer-room input{font:inherit;max-width:12rem;padding:.3rem}
+.multiplayer-room [name=code]{text-transform:uppercase}
+.multiplayer-room button{font:inherit}
+.multiplayer-room [hidden]{display:none!important}
+.room-lobby ol{display:flex;flex-wrap:wrap;gap:.45rem 1.5rem}
+.room-lobby p{margin:.4rem 0}
