@@ -63,6 +63,10 @@ const stations = [
   }
 ];
 
+const stationArt = [
+  "firehouse", "bridge", "lift-station", "weather-tower", "supply-depot",
+  "radio-ridge", "power-substation", "plow-garage", "shelter"
+];
 const teams = ["Black Ice", "Rim Reapers", "Frost Vipers", "Whiteout Wolves"];
 const colors = ["#9addff", "#f6969f", "#afedbe", "#ddc1fc"];
 const occupants = [3, 5, 2, 4];
@@ -132,7 +136,7 @@ function renderMap() {
     const current = state.position === index;
     const description = current ? "Your location" : status === "open" ? "Checked · open" : status === "detour" ? "Checked · detour" : ready ? "Route open" : "Unchecked";
     return '<button type="button" class="station' + (ready ? ' open' : '') + (status ? ' done' : '') + (current ? ' current' : '') +
-      '" data-station="' + index + '"' + (!ready ? ' disabled' : '') + (current ? ' aria-current="location"' : '') + '>' + station.name + '<small>' + description + '</small></button>';
+      '" data-station="' + index + '" style="--station-art:url(art/' + stationArt[index] + '.webp)"' + (!ready ? ' disabled' : '') + (current ? ' aria-current="location"' : '') + '><span class="station-label">' + station.name + '<small>' + description + '</small></span></button>';
   }).join("");
   const form = get("challenge-form");
   if (form) get("challenge-fields").disabled = state.frozen;
@@ -205,7 +209,8 @@ function showChallenge(index) {
   const choices = item.options ? '<div class="options">' + item.options.map((option, position) =>
     '<label><input type="radio" name="answer" value="' + position + '" required><span>' + option + '</span></label>').join("") + '</div>'
     : '<label class="proof">Your number <input name="answer" type="number" step="any" required></label>';
-  get("challenge").innerHTML = '<p class="eyebrow">' + item.standard + ' · DOK ' + item.dok + '</p><h3>' + item.name + ' dispatch</h3><p>' +
+  get("challenge").innerHTML = '<div class="station-banner" style="--station-art:url(art/' + stationArt[index] + '.webp)" aria-hidden="true"></div>' +
+    '<p class="eyebrow">' + item.standard + ' · DOK ' + item.dok + '</p><h3>' + item.name + ' dispatch</h3><p>' +
     item.prompt + '</p>' + evidence(item) + '<form id="challenge-form"><fieldset id="challenge-fields">' + choices + '<label class="proof">' +
     item.proof + '<textarea name="work" minlength="5" maxlength="400" required></textarea></label><button type="submit">Send dispatch</button>' +
     '</fieldset><p id="entry-status" role="status"></p></form><p class="route-note">One scored dispatch per station.</p>';
