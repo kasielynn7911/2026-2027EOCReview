@@ -3,7 +3,7 @@
 <title>Mr. Wright’s Dashboard</title>
 <link rel="stylesheet" href="./classroom/activity-grid.css?v=6">
 <link rel="stylesheet" href="./classroom/class-help.css">
-<link rel="stylesheet" href="./classroom/review-dashboard.css">
+<link rel="stylesheet" href="./classroom/review-dashboard.css?v=2">
 <style>
 :root{font-family:system-ui,-apple-system,sans-serif;color:#23152d;background:#f6f4fa}
 *{box-sizing:border-box}body{margin:0}header{background:#49216d;color:white;padding:22px clamp(18px,4vw,48px)}
@@ -89,10 +89,16 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <script src="./classroom/game-cards.js?v=4"></script>
 <script src="./classroom/teacher-makeup.js"></script>
 <script src="./classroom/class-help.js"></script>
-<script src="./classroom/review-dashboard.js"></script>
+<script src="./classroom/review-dashboard.js?v=2"></script>
 <script src="./classroom/activity-tiles.js?v=5"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
+<script src="./tct-day1.js"></script>
+<script src="./tct-day2.js"></script>
+<script src="./tct-day3.js"></script>
+<script src="./tct-day4.js"></script>
+<script src="./tct-day5.js"></script>
+<script src="./classroom/review-worksheet-bank.js"></script>
 <script>
 (()=>{'use strict';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-eoc-api';
@@ -382,7 +388,7 @@ const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 window.initTeacherActivityTiles?.({headers:teacherHeaders});
 window.initTeacherClassHelp?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
-window.initReviewDashboard?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
+window.initReviewDashboard?.({headers:teacherHeaders,signedIn:()=>Boolean(credential()),responseText});
 openDashboard();
 setInterval(()=>{if(credential())refresh()},5000);
 })();
