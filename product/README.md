@@ -1,4 +1,4 @@
-# Algebra 1 EOC Review + Teacher Dashboard
+# Level Up Lab
 
 This pilot runs as a separate Node application with its own SQLite database. Use fictional teacher profiles and student nicknames. It reuses the five existing alternate-number review banks, which are loaded as question data on the server.
 
@@ -31,17 +31,23 @@ The hosted class URL can be pasted into **Add → Link** on a [Clever Teacher Pa
 node --test product/pilot.test.mjs
 ```
 
-The test provisions two teacher accounts in a temporary database. It checks their separate class links and results, test freeze and unlock, worksheet responses, game scores, CSV permissions, theme isolation, assistant access and revocation, and persistence across a restart.
+The test provisions two teacher accounts in a temporary database. It checks their separate class links, results and question sets, test freeze and unlock, worksheet responses, game scores, CSV permissions, theme isolation, assistant access and revocation, and persistence across a restart.
+
+## Reuse a question set
+
+Open **Activity builder** from the dashboard. Create a set with 1–40 multiple-choice questions, 2–4 choices per question, and an answer key. Adding a standard or topic tag is optional. To start from a spreadsheet, export it as CSV with the header `prompt,a,b,c,d,correct,standard`. Use A–D in the `correct` column. Leave unused choice columns and tags blank. Choose the file or paste the CSV into the builder, then select **Add CSV questions** and save the set.
+
+On the dashboard, open **Post an activity** in a class, choose the format, and pick a set under **Your question sets**. Reuse the same set across classes and formats. Editing the set updates future postings. Existing assignments and scores keep the questions and answer key they were posted with.
 
 ## Pilot features
 
 - Spacious dashboard with class and activity dropdowns, class links, assignment scores, response details, question accuracy, below-70% counts, and CSV.
-- Free-throw game, multiple-choice tests, and printable worksheets with space to show work. The activity formats use the same bank picker.
+- Free-throw game, multiple-choice tests, and printable worksheets with space to show work. Each format can use a teacher-created set or a built-in Algebra 1 review bank.
 - Review Focus for tests. The teacher sees draft answers, can pause a class or freeze a session, and can unlock it. Switching away after answering a question pauses that browser session. This runs inside the browser and depends on student connectivity.
 - Separate read-only assistant account. A teacher can grant and revoke one assistant's access. The assistant can view and download the teacher's class results.
 - Per-teacher colors, nine pattern choices, banner upload, installed font names or an uploaded WOFF2 font, and zoom from 80% to 150%. The theme applies to the teacher dashboard and class pages.
 
-The pilot still needs the live formula race, Winter League multiplayer modes and controls, weekly scheduling, original mixed-response packet formats, and offline submission syncing. The public class link uses a fictional nickname workflow. A custom activity builder with editable questions, answer keys, and imported materials is a proposed addition.
+The pilot still needs the live formula race, Winter League multiplayer modes and controls, weekly scheduling, original mixed-response packet formats, and offline submission syncing. The public class link uses a fictional nickname workflow.
 
 ## Hosting the separate product
 

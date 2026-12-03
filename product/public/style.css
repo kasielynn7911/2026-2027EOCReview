@@ -68,3 +68,15 @@ legend { font-weight: 750; padding: 0 .45rem; }
   .question { break-inside: avoid; border: 0; padding: .3rem; }
   .work textarea { min-height: 3.5rem; }
 }
+
+.action-link { background: white; border-radius: .45rem; display: inline-block; padding: .5rem .9rem; }
+.builder-layout { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 3fr); align-items: start; gap: 1.25rem; }
+.builder-layout aside a { overflow-wrap: anywhere; }
+.builder-layout fieldset, .builder-layout textarea, .builder-layout input { min-inline-size: 0; }
+.builder-layout textarea { resize: vertical; }
+.builder-layout details code { overflow-wrap: anywhere; }
+.import-fields { margin-top: .9rem; }
+.builder-actions { justify-content: flex-start; }
+@media (max-width: 52rem) {
+  .builder-layout { grid-template-columns: 1fr; }
+}

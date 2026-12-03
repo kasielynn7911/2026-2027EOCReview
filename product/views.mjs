@@ -1,16 +1,18 @@
 import { banks, formats } from './bank.mjs';
+import { letters, maxQuestions } from './question-sets.mjs';
 
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const h = escapeHtml;
+const brand = 'Level Up Lab';
 export const patterns = ['none', 'grid', 'dots', 'diagonal', 'checkerboard', 'waves', 'topographic', 'stripes', 'hexagon'];
 
 export function page(title, body, { theme = '', script = '' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)} · Algebra 1 EOC Review</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)} · ${brand}</title>
 <link rel="stylesheet" href="/style.css">${theme ? `<link rel="stylesheet" href="${h(theme)}">` : ''}
 ${script ? `<script src="/${script}.js" defer></script>` : ''}</head>
-<body><header><div class="shell"><p class="brand">Algebra 1 EOC Review</p><h1>${h(title)}</h1></div></header>
+<body><header><div class="shell"><p class="brand">${brand}</p><h1>${h(title)}</h1></div></header>
 <main class="shell">${body}</main></body></html>`;
 }
 
@@ -24,12 +26,13 @@ export function loginPage(message = '') {
   <button>Sign in</button></form></section>`);
 }
 
-export function dashboardPage(teacher, classes, assignments, origin, error) {
+export function dashboardPage(teacher, classes, assignments, sets, origin, error) {
   const ownedCount = teacher.assistant ? 'Assigned classes' : 'Your classes';
   const options = (items, selected) => items.map(([key, label]) =>
     `<option value="${h(key)}"${key === selected ? ' selected' : ''}>${h(label)}</option>`).join('');
   const theme = teacher.theme || {};
   return page('Teacher dashboard', `<div class="toolbar"><p>Signed in as <strong>${h(teacher.name)}</strong>${teacher.assistant ? ' · Assistant' : ''}</p>
+  ${teacher.assistant ? '' : '<a class="action-link" href="/teacher/builder">Activity builder</a>'}
   <form method="post" action="/teacher/logout"><button class="secondary">Sign out</button></form></div>
   ${error ? '<p class="notice" role="alert">' + h(error) + '</p>' : ''}
   ${teacher.assistant ? '' : `<div class="tools">
@@ -88,7 +91,10 @@ export function dashboardPage(teacher, classes, assignments, origin, error) {
         <div class="form-grid">
           <label>Title <input name="title" required maxlength="90"></label>
           <label>Activity type <select name="format">${options(Object.entries(formats))}</select></label>
-          <label>Question set <select name="bank">${options(Object.keys(banks).map(day => [day, 'Review day ' + day]))}</select></label>
+          <label>Question set <select name="bank" required>
+            ${sets.length ? '<optgroup label="Your question sets">' + options(sets.map(set => [set.id, set.title])) + '</optgroup>' : ''}
+            <optgroup label="Algebra 1 review">${options(Object.keys(banks).map(day => [day, 'Review day ' + day]))}</optgroup>
+          </select></label>
         </div>
         <button>Post to class</button>
       </form>
@@ -102,6 +108,63 @@ export function dashboardPage(teacher, classes, assignments, origin, error) {
   }).join('') : '<p class="panel">No classes yet.</p>'}</section>`, { theme: '/teacher/theme.css', script: 'dashboard' });
 }
 
+function questionEditor(question = {}, number = 1) {
+  return `<fieldset class="panel stack" data-question-editor>
+    <legend>Question <span data-number>${number}</span></legend>
+    <label>Prompt <textarea name="prompt" maxlength="500" rows="2" required>${h(question.prompt)}</textarea></label>
+    <div class="form-grid">
+      ${letters.map((letter, index) => `<label>Choice ${letter}${index >= 2 ? ' (optional)' : ''}
+        <input name="option-${letter}" value="${h(question.choices?.[index])}" maxlength="180"${index < 2 ? ' required' : ''}>
+      </label>`).join('')}
+      <label>Correct choice <select name="correct" required><option value="">Select</option>
+        ${letters.map(letter => `<option value="${letter}"${question.correct === letter ? ' selected' : ''}>${letter}</option>`).join('')}
+      </select></label>
+      <label>Standard or topic tag (optional) <input name="standard" value="${h(question.standard)}" maxlength="80"></label>
+    </div>
+    <button type="button" class="secondary" data-remove-question hidden>Remove question</button>
+  </fieldset>`;
+}
+
+export function builderPage(sets, id, title, draft, { csv = '', notice = '', saved = false, error = '' } = {}) {
+  const action = '/teacher/builder' + (id ? '/' + id : '');
+  return page('Activity builder', `<a class="back" href="/teacher">← Dashboard</a>
+  <div class="builder-layout">
+    <aside class="panel"><h2>Your question sets</h2>
+      <a href="/teacher/builder">New question set</a>
+      ${sets.length ? '<ul class="activity-list">' + sets.map(set =>
+        `<li><a href="/teacher/builder/${set.id}"${id === set.id ? ' aria-current="page"' : ''}>${h(set.title)}</a>
+        <span>${set.count} ${set.count === 1 ? 'question' : 'questions'}</span></li>`).join('') + '</ul>' : '<p>No saved sets yet.</p>'}
+    </aside>
+    <form method="post" action="${action}" data-question-builder data-limit="${maxQuestions}">
+      <section class="panel stack">
+        <h2>${id ? 'Edit question set' : 'New question set'}</h2>
+        <p>Write multiple-choice questions once. On the dashboard, use the saved set in a game, test, or worksheet.</p>
+        ${saved ? '<p role="status">Question set saved. Choose it when you post an activity.</p>' : ''}
+        ${notice ? '<p role="status">' + h(notice) + '</p>' : ''}
+        ${error ? '<p class="notice" role="alert">' + h(error) + '</p>' : ''}
+        <label>Set title <input name="title" required maxlength="90" value="${h(title)}"></label>
+        <details${csv ? ' open' : ''}><summary>Import CSV</summary>
+          <div class="stack import-fields">
+            <p>Use the header <code>prompt,a,b,c,d,correct,standard</code>. Enter a letter A–D for each answer key. Leave unused columns blank.</p>
+            <label class="csv-upload" hidden>Choose CSV file <input type="file" data-csv-file accept=".csv,text/csv"></label>
+            <label>CSV text <textarea name="csv" rows="5" maxlength="60000" placeholder='prompt,a,b,c,d,correct,standard&#10;"What is 5 + 2?",6,7,8,,B,Addition'>${h(csv)}</textarea></label>
+            <button type="submit" class="secondary" name="action" value="import" formnovalidate>Add CSV questions</button>
+            <span role="status" data-import-status></span>
+          </div>
+        </details>
+      </section>
+      <div data-question-list>${(draft.length ? draft : [{}]).map((question, index) => questionEditor(question, index + 1)).join('')}</div>
+      <template data-question-template>${questionEditor()}</template>
+      <div class="actions builder-actions">
+        <button type="button" class="secondary" data-add-question hidden>Add question</button>
+        <button type="submit" name="action" value="save">Save question set</button>
+      </div>
+      <p role="status" data-question-count></p>
+      ${id ? '<p>Edits apply the next time you post this set. Activities already posted keep their original questions and answer key.</p>' : ''}
+    </form>
+  </div>`, { theme: '/teacher/theme.css', script: 'builder' });
+}
+
 export function classPage(classroom, assignments) {
   return page(classroom.name, `<section class="panel"><h2>Choose an activity</h2>
   <p class="muted">This is a pilot. Use fictional nicknames.</p>
@@ -110,8 +173,7 @@ export function classPage(classroom, assignments) {
     : '<p>No activities posted yet.</p>'}</section>`, { theme: '/class/' + classroom.join_token + '/theme.css' });
 }
 
-export function assignmentPage(classroom, assignment, receipt, error = '', values = new URLSearchParams()) {
-  const questions = banks[assignment.bank];
+export function assignmentPage(classroom, assignment, questions, receipt, error = '', values = new URLSearchParams()) {
   const game = assignment.format === 'game';
   const worksheet = assignment.format === 'worksheet';
   const test = assignment.format === 'test';
@@ -145,8 +207,7 @@ export function receiptPage(classroom, assignment, { score, total }) {
   { theme: '/class/' + classroom.join_token + '/theme.css' });
 }
 
-export function resultsPage(assignment, results, active, paused, canEdit) {
-  const questions = banks[assignment.bank];
+export function resultsPage(assignment, questions, results, active, paused, canEdit) {
   const rows = results.map(row => ({ ...row, responses: JSON.parse(row.responses) }));
   const count = rows.length;
   const average = count ? Math.round(rows.reduce((total, row) => total + row.score / row.total, 0) * 100 / count) + '%' : '—';

@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { banks, formats } from './bank.mjs';
+import { importQuestions, maxQuestions, readQuestionDraft, validateQuestions } from './question-sets.mjs';
 import {
-  assignmentPage, classPage, dashboardPage, escapeHtml, loginPage, page, patterns, receiptPage, resultsPage,
+  assignmentPage, builderPage, classPage, dashboardPage, escapeHtml, loginPage, page, patterns, receiptPage, resultsPage,
 } from './views.mjs';
 
 const env = process.env;
@@ -47,6 +48,14 @@ db.exec(`
     bank INTEGER NOT NULL CHECK (bank BETWEEN 1 AND 5)
   );
   CREATE INDEX IF NOT EXISTS assignments_by_class ON assignments(class_id);
+  CREATE TABLE IF NOT EXISTS question_sets (
+    id TEXT PRIMARY KEY, teacher_id TEXT NOT NULL REFERENCES teachers(id),
+    title TEXT NOT NULL, questions TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS question_sets_by_teacher ON question_sets(teacher_id);
+  CREATE TABLE IF NOT EXISTS assignment_questions (
+    assignment_id TEXT PRIMARY KEY REFERENCES assignments(id), questions TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS results (
     assignment_id TEXT NOT NULL REFERENCES assignments(id), receipt TEXT NOT NULL,
     nickname TEXT NOT NULL, responses TEXT NOT NULL,
@@ -85,11 +94,13 @@ const idPattern = '[0-9a-f-]{36}';
 const classRoute = new RegExp('^/class/([a-f0-9]{48})(?:/(' + idPattern + '))?$');
 const teacherClassRoute = new RegExp('^/teacher/classes/(' + idPattern + ')/assignments$');
 const teacherResultRoute = new RegExp('^/teacher/results/(' + idPattern + ')$');
+const teacherBuilderRoute = new RegExp('^/teacher/builder(?:/(' + idPattern + '))?$');
 const assets = new Map([
   ['/style.css', ['text/css', readFileSync(new URL('./public/style.css', import.meta.url))]],
   ['/game.js', ['text/javascript', readFileSync(new URL('./public/game.js', import.meta.url))]],
   ['/dashboard.js', ['text/javascript', readFileSync(new URL('./public/dashboard.js', import.meta.url))]],
   ['/focus.js', ['text/javascript', readFileSync(new URL('./public/focus.js', import.meta.url))]],
+  ['/builder.js', ['text/javascript', readFileSync(new URL('./public/builder.js', import.meta.url))]],
 ]);
 const loginAttempts = new Map();
 const unknownSalt = randomBytes(16).toString('hex');
@@ -252,7 +263,60 @@ function privateDashboard(res, teacher, error = '', status = 200) {
     SELECT handle FROM assistants JOIN teachers ON teachers.id = assistant_id WHERE owner_id = ?
   `).get(ownerId);
   respond(res, status, dashboardPage({ ...teacher, assistant: Boolean(teacher.owner_id),
-    assistantHandle: assistant?.handle, theme: themeFor(ownerId) }, classes, assignments, publicOrigin.origin, error));
+    assistantHandle: assistant?.handle, theme: themeFor(ownerId) }, classes, assignments,
+    teacher.owner_id ? [] : listQuestionSets(ownerId), publicOrigin.origin, error));
+}
+
+function listQuestionSets(teacherId) {
+  return db.prepare(`
+    SELECT id, title, json_array_length(questions) AS count FROM question_sets
+    WHERE teacher_id = ? ORDER BY title COLLATE NOCASE, id
+  `).all(teacherId);
+}
+
+async function questionBuilder(req, res, teacher, setId, saved) {
+  const existing = setId ? db.prepare('SELECT * FROM question_sets WHERE id = ? AND teacher_id = ?')
+    .get(setId, teacher.id) : null;
+  if (setId && !existing) return missing(res);
+  const sets = listQuestionSets(teacher.id);
+  if (req.method === 'GET') {
+    const draft = existing ? JSON.parse(existing.questions).map(question =>
+      ({ ...question, correct: 'ABCD'[question.correct] })) : [];
+    return respond(res, 200, builderPage(sets, setId, existing?.title || '', draft, { saved }));
+  }
+
+  const values = await form(req, 650_000);
+  const title = values.get('title')?.trim() || '';
+  const draft = readQuestionDraft(values);
+  const importing = values.get('action') === 'import';
+  const csv = importing ? values.get('csv') || '' : '';
+  let questions;
+  try {
+    if (importing) {
+      const current = draft.filter(row => row.prompt || row.standard || row.correct || row.choices.some(Boolean));
+      const imported = importQuestions(csv);
+      if (current.length + imported.length > maxQuestions) throw Error('A set can hold up to ' + maxQuestions + ' questions.');
+      return respond(res, 200, builderPage(sets, setId, title, [...current, ...imported],
+        { notice: imported.length + ' questions added. Save the set when you’re ready.' }));
+    }
+    if (!title || title.length > 90) throw Error('Enter a set title of up to 90 characters.');
+    questions = validateQuestions(draft);
+  } catch (error) {
+    return respond(res, 422, builderPage(sets, setId, title, draft.slice(0, maxQuestions), { error: error.message, csv }));
+  }
+  const id = setId || randomUUID();
+  if (existing) {
+    db.prepare('UPDATE question_sets SET title = ?, questions = ? WHERE id = ? AND teacher_id = ?')
+      .run(title, JSON.stringify(questions), id, teacher.id);
+  } else {
+    db.prepare('INSERT INTO question_sets VALUES (?, ?, ?, ?)').run(id, teacher.id, title, JSON.stringify(questions));
+  }
+  return redirect(res, '/teacher/builder/' + id + '?saved=1');
+}
+
+function assignmentQuestions(assignment) {
+  const snapshot = db.prepare('SELECT questions FROM assignment_questions WHERE assignment_id = ?').get(assignment.id);
+  return snapshot ? JSON.parse(snapshot.questions) : banks[assignment.bank];
 }
 
 function ownedAssignment(teacher, assignmentId) {
@@ -285,7 +349,8 @@ function ownedResults(res, teacher, assignmentId, csv) {
   }
   const active = db.prepare('SELECT * FROM activity WHERE assignment_id = ? AND (seen > ? OR paused = 1) ORDER BY seen DESC')
     .all(assignment.id, now() - 180);
-  return respond(res, 200, resultsPage(assignment, results, active, classPaused(assignment.id), !teacher.owner_id));
+  return respond(res, 200, resultsPage(assignment, assignmentQuestions(assignment), results, active,
+    classPaused(assignment.id), !teacher.owner_id));
 }
 
 function missing(res) {
@@ -319,6 +384,11 @@ async function handle(req, res) {
       return redirect(res, '/teacher', '');
     }
     if (method === 'POST' && teacher.owner_id) return missing(res);
+    const builderMatch = pathname.match(teacherBuilderRoute);
+    if (builderMatch) {
+      if (teacher.owner_id) return missing(res);
+      return questionBuilder(req, res, teacher, builderMatch[1], searchParams.get('saved') === '1');
+    }
     if (method === 'POST' && pathname === '/teacher/theme') {
       const settings = settingsFrom(await form(req, 3_000_000), themeFor(teacher.id));
       if (!settings) return privateDashboard(res, teacher, 'Check the colors, font name and uploaded file formats.', 422);
@@ -381,11 +451,26 @@ async function handle(req, res) {
       const values = await form(req);
       const title = values.get('title')?.trim();
       const format = values.get('format');
-      const bank = Number(values.get('bank'));
-      if (!title || title.length > 90 || !Object.hasOwn(formats, format) || !Object.hasOwn(banks, bank)) {
-        return privateDashboard(res, teacher, 'Choose an activity type and review set, then enter a title.', 422);
+      const source = values.get('bank') || '';
+      const builtIn = Object.hasOwn(banks, source);
+      const custom = !builtIn && db.prepare('SELECT questions FROM question_sets WHERE id = ? AND teacher_id = ?')
+        .get(source, teacher.id);
+      if (!title || title.length > 90 || !Object.hasOwn(formats, format) || (!builtIn && !custom)) {
+        return privateDashboard(res, teacher, 'Choose an activity type and question set, then enter a title.', 422);
       }
-      db.prepare('INSERT INTO assignments VALUES (?, ?, ?, ?, ?)').run(randomUUID(), owned.id, title, format, bank);
+      const id = randomUUID();
+      const questions = builtIn ? JSON.stringify(banks[source]) : custom.questions;
+      db.exec('BEGIN');
+      try {
+        // The original schema requires a built-in bank number. New assignments
+        // always use the saved snapshot, including those based on built-in banks.
+        db.prepare('INSERT INTO assignments VALUES (?, ?, ?, ?, ?)').run(id, owned.id, title, format, builtIn ? Number(source) : 1);
+        db.prepare('INSERT INTO assignment_questions VALUES (?, ?)').run(id, questions);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
       return redirect(res, '/teacher');
     }
     const resultMatch = pathname.match(teacherResultRoute);
@@ -423,12 +508,12 @@ async function handle(req, res) {
   }
   const assignment = db.prepare('SELECT * FROM assignments WHERE id = ? AND class_id = ?').get(classMatch[2] || '', classroom.id);
   if (!assignment) return missing(res);
-  if (method === 'GET') return respond(res, 200, assignmentPage(classroom, assignment, randomUUID()));
+  const questions = assignmentQuestions(assignment);
+  if (method === 'GET') return respond(res, 200, assignmentPage(classroom, assignment, questions, randomUUID()));
 
-  const values = await form(req);
+  const values = await form(req, 200_000);
   const nickname = values.get('nickname')?.trim().normalize('NFC');
   const receipt = values.get('receipt') || '';
-  const questions = banks[assignment.bank];
   const responses = questions.map((question, index) => {
     const choice = values.get('answer-' + index);
     return { choice: /^[0-9]$/.test(choice || '') ? Number(choice) : -1,
@@ -454,12 +539,12 @@ async function handle(req, res) {
     return respond(res, 200, JSON.stringify({ paused: classPaused(assignment.id) || Boolean(active.paused) }), 'application/json');
   }
   if (!validIdentity || responses.some(({ choice, work }, index) => choice < 0 || choice >= questions[index].choices.length || work.length > 400)) {
-    return respond(res, 422, assignmentPage(classroom, assignment, randomUUID(),
+    return respond(res, 422, assignmentPage(classroom, assignment, questions, randomUUID(),
       'Use a fictional nickname and answer every question. Keep written work within 400 characters per question.', values));
   }
   const active = db.prepare('SELECT paused, departures FROM activity WHERE assignment_id = ? AND receipt = ?').get(assignment.id, receipt);
   if (assignment.format === 'test' && (active?.paused || classPaused(assignment.id))) {
-    return respond(res, 409, assignmentPage(classroom, assignment, receipt, 'Review Focus is paused. Wait for your teacher to resume.', values));
+    return respond(res, 409, assignmentPage(classroom, assignment, questions, receipt, 'Review Focus is paused. Wait for your teacher to resume.', values));
   }
   const score = responses.filter(({ choice }, index) => choice === questions[index].correct).length;
   db.prepare(`
@@ -481,5 +566,5 @@ createServer((req, res) => {
     }
   });
 }).listen(Number(env.PORT || 4170), env.HOST || '127.0.0.1', () => {
-  console.log('Algebra 1 EOC Review pilot at ' + publicOrigin.origin);
+  console.log('Level Up Lab pilot at ' + publicOrigin.origin);
 });

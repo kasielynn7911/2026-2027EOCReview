@@ -10,7 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { banks } from './bank.mjs';
 
-test('fictional classes isolate results, assistant access, appearance and Review Focus', async () => {
+test('fictional classes isolate results, reusable sets, assistant access, appearance and Review Focus', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'eoc-pilot-'));
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
@@ -57,8 +57,8 @@ test('fictional classes isolate results, assistant access, appearance and Review
     const html = await (await get('/teacher', cookie)).text();
     return { id: html.match(/data-class="([^"]+)"/)[1], link: html.match(/href="(\/class\/[0-9a-f]+)"/)[1] };
   }
-  async function makeAssignment(cookie, classroom, title, format) {
-    assert.equal((await post('/teacher/classes/' + classroom.id + '/assignments', { title, format, bank: '5' }, cookie)).status, 303);
+  async function makeAssignment(cookie, classroom, title, format, bank = '5') {
+    assert.equal((await post('/teacher/classes/' + classroom.id + '/assignments', { title, format, bank }, cookie)).status, 303);
     const html = await (await get(classroom.link)).text();
     const path = html.match(/href="(\/class\/[a-f0-9]+\/[a-f0-9-]+)"/)[1];
     return { path, result: '/teacher/results/' + path.split('/').at(-1) };
@@ -92,6 +92,51 @@ test('fictional classes isolate results, assistant access, appearance and Review
     assert.equal((await post('/teacher/classes/' + second.id + '/assignments', {}, cedar)).status, 404);
     assert.equal((await post('/teacher/classes', { name: 'Wrong origin' }, cedar, 'https://example.com')).status, 403);
 
+    assert.match(await (await get('/teacher', cedar)).text(), /Level Up Lab/);
+    const manual = {
+      title: 'Earth and space',
+      prompt: 'What is the closest star to Earth?',
+      'option-A': 'Sirius', 'option-B': 'The Sun', 'option-C': '', 'option-D': '',
+      correct: 'B', standard: 'Astronomy',
+    };
+    const invalidKey = await post('/teacher/builder', { ...manual, correct: 'D' }, cedar);
+    assert.equal(invalidKey.status, 422);
+    assert.match(await invalidKey.text(), /Choose a correct answer/);
+    const csv = 'prompt,a,b,c,d,correct,standard\r\n"What orbits Earth, and reflects sunlight?",The Moon,Mars,,,A,"Space ""science"""';
+    const imported = await post('/teacher/builder', { ...manual, action: 'import', csv }, cedar);
+    assert.equal(imported.status, 200);
+    const editorHtml = await imported.text();
+    assert.match(editorHtml, /What orbits Earth, and reflects sunlight\?/);
+    assert.match(editorHtml, /Space &quot;science&quot;/);
+    const savedSet = await post('/teacher/builder', manual, cedar);
+    assert.equal(savedSet.status, 303);
+    const editor = savedSet.headers.get('location').split('?')[0];
+    const setId = editor.split('/').at(-1);
+    assert.match(await (await get(editor, cedar)).text(), /The Sun/);
+    assert.equal((await get(editor, maple)).status, 404);
+    assert.equal((await post(editor, { ...manual, title: 'Unauthorized edit' }, maple)).status, 404);
+    assert.equal((await post('/teacher/classes/' + second.id + '/assignments',
+      { title: 'Unauthorized post', format: 'test', bank: setId }, maple)).status, 422);
+
+    const secondCedarClass = await makeClass(cedar, 'Cedar Science');
+    const reused = [];
+    for (const format of ['game', 'test', 'worksheet']) {
+      const posted = await makeAssignment(cedar, format === 'test' ? secondCedarClass : first,
+        'Space ' + format, format, setId);
+      const html = await (await get(posted.path)).text();
+      assert.match(html, /What is the closest star to Earth\?/);
+      assert.doesNotMatch(html, /selected|correct-choice/);
+      reused.push({ ...posted, receipt: html.match(/name="receipt" value="([^"]+)"/)[1] });
+    }
+    assert.equal((await post(editor, { ...manual, prompt: 'Which of these is a star?', correct: 'A' }, cedar)).status, 303);
+    for (const posted of reused) {
+      const reply = await post(posted.path, { receipt: posted.receipt, nickname: 'Aurora', 'answer-0': '1' });
+      assert.match(await reply.text(), /1 of 1 correct/);
+      assert.match(await (await get(posted.result, cedar)).text(), /What is the closest star to Earth\?/);
+    }
+    const updated = await makeAssignment(cedar, secondCedarClass, 'Updated space review', 'test', setId);
+    assert.match(await (await get(updated.path)).text(), /Which of these is a star\?/);
+
     const gameForm = await responseForm(game.path, 'Nova', true);
     assert.match(await (await post(game.path, gameForm)).text(), /28 points/);
     assert.equal((await post(game.path, gameForm)).status, 200);
@@ -122,6 +167,8 @@ test('fictional classes isolate results, assistant access, appearance and Review
 
     assert.equal((await post('/teacher/assistant', { handle: 'willow', name: 'Willow', password: assistantPassword }, cedar)).status, 303);
     const willow = await signIn('willow', assistantPassword);
+    assert.equal((await get('/teacher/builder', willow)).status, 404);
+    assert.equal((await post(editor, manual, willow)).status, 404);
     assert.match(await (await get(game.result, willow)).text(), /Nova/);
     assert.equal((await get(quiz.result, willow)).status, 404);
     assert.equal((await post('/teacher/classes', { name: 'Assistant class' }, willow)).status, 404);
@@ -135,6 +182,8 @@ test('fictional classes isolate results, assistant access, appearance and Review
     assert.equal(replayed.split('\r\n').length, 2);
     assert.match(replayed, /"Nova","14","14"/);
     assert.match(await (await get(quiz.result, maple)).text(), /River/);
+    assert.match(await (await get(editor, cedar)).text(), /Which of these is a star\?/);
+    assert.match(await (await get(reused[0].result, cedar)).text(), /What is the closest star to Earth\?/);
   } finally {
     await stop();
     await rm(folder, { recursive: true, force: true });
