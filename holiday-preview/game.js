@@ -9,7 +9,7 @@ const teams = ["Black Ice", "Rim Reapers", "Frost Vipers", "Whiteout Wolves"];
 const teamColors = ['#153e68', '#8b292f', '#195442', '#554265'];
 const teammates = [3, 5, 2, 4];
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const sampleWeek = ["Systems practice", "Quadratic review", "Snowcourt Shootout", "Full-Court Relay", "Mixed Algebra I review"];
+const sampleWeek = ["Systems practice", "Quadratic review", "Snowcourt Shootout", "Operation Whiteout", "Mixed Algebra I review"];
 let state = null;
 
 function readSaved(key) {
@@ -32,11 +32,13 @@ function safe(value) {
 
 function assignments() {
   get("week-class").textContent = block.value;
+  const rescueLink = "whiteout/index.html?block=" + encodeURIComponent(block.value);
+  get("rescue-link").href = rescueLink;
   const additions = readSaved("week").filter(item => item.block === block.value);
   get("assignments").innerHTML = days.map((day, index) => {
-    const title = index === 2 || index === 3
-      ? '<a data-game="' + (index === 2 ? 'basketball' : 'relay') + '" href="#arena">' + sampleWeek[index] + '</a>'
-      : sampleWeek[index];
+    let title = sampleWeek[index];
+    if (index === 2) title = '<a data-game="basketball" href="#arena">' + title + '</a>';
+    if (index === 3) title = '<a href="' + rescueLink + '">' + title + '</a>';
     const items = additions.filter(item => item.day === day).map(item => '<div>' + safe(item.title) + '</div>').join("");
     return '<li><strong>' + day + '</strong><div>' + title + items + '</div></li>';
   }).join("");
@@ -47,7 +49,8 @@ function refreshTeacher() {
   get("records").innerHTML = rows.length ? '<div class="records"><table><thead><tr><th scope="col">Game</th><th scope="col">Question</th><th scope="col">Answer and work</th><th scope="col">Result</th></tr></thead><tbody>' +
     rows.map(row => '<tr><td>' + safe(row.game) + '</td><td>' + safe(row.question) + '</td><td>' + safe(row.answer) +
       (row.work ? '<br><small>' + safe(row.work) + '</small>' : '') + '</td><td>' +
-      (row.game === "Full-Court Relay" && row.correct && !row.points ? 'Pass completed' : (row.correct ? 'Correct' : 'Miss') + ' · ' + row.points + ' pts') +
+      (row.game === "Operation Whiteout" ? (row.correct ? 'Road opened' : 'Detour') :
+        row.game === "Full-Court Relay" && row.correct && !row.points ? 'Pass completed' : (row.correct ? 'Correct' : 'Miss') + ' · ' + row.points + ' pts') +
       (row.game === "Full-Court Relay" ? '<br><small>Work for teacher review</small>' : '') + '</td></tr>').join("") +
     '</tbody></table></div>' : '<p>No answers submitted for this block yet.</p>';
   const total = rows.reduce((sum, row) => sum + row.points, 0);

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Operation Whiteout · Tomcat Winter League</title>
+<link rel="stylesheet" href="mission.css">
+<script defer src="mission.js"></script>
+</head>
+<body>
+<header><a href="../index.html#games">← Winter League</a><a href="#dispatch">Teacher controls</a></header>
+<main>
+<section class="mission-top">
+<div>
+<p class="eyebrow">HAYWOOD HIGH SCHOOL · WINTER LEAGUE</p>
+<h1>Operation Whiteout</h1>
+<p>A Christmas Eve storm has cut off the shelter. Cross town, clear nine stations, and get there with as many supply packs as you can.</p>
+</div>
+<div class="guide"><h2>How to win</h2><ol><li>Start at the Firehouse. Choose an adjacent station on each move.</li><li>Solve the problem and show one key step. Moves and incorrect answers use packs.</li><li>Clear all nine stations and finish at the Shelter. Highest number of packs left wins.</li></ol></div>
+</section>
+<section id="setup" aria-labelledby="setup-title">
+<div class="section-title">
+<div><p class="eyebrow">CLASSROOM PREVIEW</p><h2 id="setup-title">Pick your crew</h2><p>Sample teams, up to five students each.</p></div>
+<label>Class <select id="block"><option>Block 1</option><option>Block 3</option><option>Block 4</option><option>TCT</option></select></label>
+</div>
+<div id="teams" class="teams"></div>
+</section>
+<section id="mission" aria-labelledby="map-title" hidden>
+<div class="mission-head"><div><p class="eyebrow" id="crew"></p><h2 id="map-title">Town map</h2></div><div class="metrics"><span>Station checks <strong id="cleared">0 / 9</strong></span><span>Supply packs <strong id="packs">14</strong></span></div></div>
+<p id="freeze-message" class="alert" hidden>Tomcat Focus paused the mission. Your teacher can release it below.</p>
+<div class="mission-grid">
+<div class="map-panel">
+<p class="legend"><span class="dot blue"></span> Available route <span class="dot green"></span> Checked station</p>
+<div class="map" id="map" aria-label="Town map stations"></div>
+<p id="map-message" class="map-message" role="status">Start at the Firehouse.</p>
+</div>
+<div id="challenge" class="challenge" tabindex="-1"><p>Choose your first station on the map.</p></div>
+</div>
+</section>
+<section id="dispatch" aria-labelledby="dispatch-title">
+<div class="section-title"><div><p class="eyebrow">TEACHER PREVIEW</p><h2 id="dispatch-title">Dispatch log</h2><p>Work is saved in this browser for the selected class.</p></div></div>
+<div class="teacher-actions"><button type="button" id="test-freeze" disabled>Test Tomcat Focus</button><button type="button" id="release" disabled>Unfreeze crew</button><button type="button" id="reset" disabled>Reset mission</button></div>
+<div id="records"></div>
+</section>
+</main>
+<footer>Tomcat Winter League · Algebra I classroom preview</footer>
+</body>
+</html>
