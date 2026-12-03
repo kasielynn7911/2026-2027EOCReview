@@ -70,6 +70,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 </dialog>
 </main>
 <script src="./teacher-race.js?v=6"></script>
+<script src="./classroom/teacher-games.js"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
 <script>
@@ -369,6 +370,7 @@ const clean=x=>{const v=String(x??'');return '"'+(/^[=+\-@]/.test(v)?"'":"")+v.r
 const csv=[cols.join(','),...records.map(r=>cols.map(c=>clean(c==='answers'?(Number(r.review_day)>=6?JSON.stringify(r.answers||[]):(r.answers||[]).join('|')):r[c])).join(','))].join('\r\n');
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='tomcat_eoc_results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})??(()=>{});
+window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 openDashboard();
 setInterval(()=>{if(credential())refresh()},5000);
 })();

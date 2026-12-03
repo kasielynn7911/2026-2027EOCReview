@@ -1,0 +1,60 @@
+"use strict";
+const labels = { 1: "Block 1", 3: "Block 3", 4: "Block 4", 5: "TCT" };
+const block = Number(new URLSearchParams(location.search).get("block"));
+const el = id => document.getElementById(id);
+const api = "https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api";
+const review = ["Algebra review · Day 1", "Algebra review · Day 2", "Algebra review · Day 3", "Algebra review · Day 4", "Algebra review · Day 5", "Anchor chart packet", "Deliberate practice packet"];
+const dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-02", "2026-12-02"];
+let published = [];
+const iso = date => date.toISOString().slice(0, 10);
+const today = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const week = new Date(today + "T12:00:00Z");
+week.setUTCDate(week.getUTCDate() - (week.getUTCDay() + 6) % 7);
+const dateText = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const dayText = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
+
+function render() {
+  const end = new Date(week);
+  end.setUTCDate(end.getUTCDate() + 4);
+  el("week-date").textContent = dateText.format(week) + " – " + dateText.format(end);
+  const list = [];
+  if (labels[block]) for (let day = 0; day < 5; day++) {
+    const date = new Date(week);
+    date.setUTCDate(date.getUTCDate() + day);
+    const key = iso(date);
+    const entries = [...review.flatMap((title, index) => dates[index] === key ?
+      [{title,url:"../?day="+(index+1)+"&block="+block}]:[]), ...published.filter(item=>item.date===key)];
+    const row = document.createElement("li"), label = document.createElement("strong"), content = document.createElement("div");
+    label.textContent = dayText.format(date);
+    for (const entry of entries) {
+      const line = document.createElement("div"), link = document.createElement("a");
+      link.textContent = entry.title;
+      link.href = entry.url;
+      line.append(link);
+      content.append(line);
+    }
+    if (!entries.length) content.textContent = "No assignments posted.";
+    row.append(label,content);
+    list.push(row);
+  }
+  el("assignments").replaceChildren(...list);
+}
+
+if (!labels[block]) {
+  el("class-name").textContent = "Use the class link in Clever.";
+  el("games").hidden = true;
+} else {
+  el("class-name").textContent = labels[block];
+  for (const mode of ["court","rescue"]) el(mode).href = "play.html?block="+block+"&game="+mode;
+  fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
+    body:JSON.stringify({action:"catalog",block})}).then(async response=>{
+      if (!response.ok) throw Error();
+      published=(await response.json()).schedule;
+      render();
+    }).catch(()=>{el("schedule-status").textContent="Newly posted assignments are temporarily unavailable. Reload to check again.";});
+}
+for (const [id,direction] of [["previous",-1],["next",1]]) el(id).addEventListener("click",()=>{
+  week.setUTCDate(week.getUTCDate()+7*direction);
+  render();
+});
+render();

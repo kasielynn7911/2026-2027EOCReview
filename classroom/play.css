@@ -1,0 +1,16 @@
+#intro h1{font-size:clamp(2.4rem,7vw,5rem);margin:.3rem 0 .7rem}
+#intro p{max-width:52ch}
+.rescue .top{background:#081a2b;color:#edf6fb}
+.rescue .page{display:grid;gap:1rem}
+.rescue .panel{border:1px solid #34516a;border-radius:12px;padding:1rem;background:#0e243c}
+.rescue #intro{min-height:clamp(250px,35vw,440px);display:grid;align-content:end;padding:clamp(1rem,4vw,3rem);background:linear-gradient(90deg,#05111ff5,#071725dc 30%,#081b2c22 76%),#13374c url("../holiday-preview/whiteout/art/rescue-at-night.webp") 64% center/cover}
+.rescue .game-status{color:#ffe0a2}
+.rescue .scoreboard{margin:.4rem 0;padding-left:1.3rem}
+.rescue .scoreboard li{padding:.3rem 0}
+.rescue .crew-choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin:.65rem 0}
+.crew-choice label{display:grid;gap:.25rem;border:1px solid #34516a;border-radius:8px;padding:.65rem}
+.crew-choice input{justify-self:start}
+#name-label{display:grid;gap:.3rem;max-width:18rem;margin:.7rem 0}
+#portrait-sample{margin:.65rem 0}
+.rescue #status:empty,.court #status:empty{display:none}
+.rescue .challenge [id="road-graph"]{max-width:100%}

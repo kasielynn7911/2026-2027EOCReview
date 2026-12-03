@@ -1,0 +1,130 @@
+"use strict";
+window.initWinterLeague = ({headers,signedIn}) => {
+  const api="https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api";
+  const panel=document.createElement("details");
+  panel.className="panel";
+  panel.innerHTML='<summary>Tomcat Winter League</summary><h2>Games and weekly assignments</h2>'+
+    '<div class="row"><label>Class <select id="winter-class"><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></label>'+
+    '<label>Game <select id="winter-mode"><option value="court">Snowcourt Shootout</option><option value="rescue">Operation Whiteout</option></select></label>'+
+    '<a id="winter-link">Open class hub</a></div>'+
+    '<p id="winter-status" class="muted" role="status"></p>'+
+    '<div class="row"><button type="button" id="winter-pause" class="secondary" disabled>Pause game</button>'+
+    '<button type="button" id="winter-reset" class="secondary" disabled>Reset game</button>'+
+    '<label>Round <select id="winter-round"><option value="">Current round</option></select></label></div>'+
+    '<div id="winter-records"></div><details><summary>Post a weekly assignment</summary>'+
+    '<form id="winter-assignment" class="row"><label>Date <input type="date" name="date" required></label>'+
+    '<label>Title <input name="title" maxlength="100" required></label>'+
+    '<label>Assignment link <input type="url" name="url" required></label><button type="submit">Post to this class</button></form></details>';
+  const app=document.querySelector("#app");
+  app.prepend(panel);
+  const get=id=>panel.querySelector("#winter-"+id);
+  const block=get("class"), mode=get("mode"), round=get("round");
+  let fetching=false, writing=false, revision=0, current=null, previous="", student="";
+  const html=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const say=message=>{if(get("status").textContent!==message)get("status").textContent=message;};
+  async function request(action,fields={}) {
+    const res=await fetch(api,{method:"POST",headers:headers(),cache:"no-store",signal:AbortSignal.timeout(8500),
+      body:JSON.stringify({action,block:Number(block.value),mode:mode.value,...fields})});
+    const result=await res.json();
+    if(!res.ok)throw Error(result.error||"Game dashboard unavailable.");
+    return result;
+  }
+  function draw(data) {
+    current=data;
+    const active=round.value==="";
+    get("pause").disabled=!active||writing;
+    get("reset").disabled=!active||writing;
+    get("pause").textContent=data.paused?"Unfreeze game":"Pause game";
+    const currentRound=round.value;
+    const choices='<option value="">Current round · '+data.round+'</option>'+
+      data.archive.slice().reverse().map(row=>'<option value="'+row.round+'">Saved round '+row.round+'</option>').join("");
+    if(round.dataset.options!==choices) {
+      round.innerHTML=choices;
+      round.dataset.options=choices;
+      round.value=currentRound;
+    }
+    const selected=active?data:data.archive.find(entry=>String(entry.round)===round.value);
+    if(!selected)return;
+    const signature=JSON.stringify([selected,student,mode.value]);
+    if(signature===previous)return;
+    previous=signature;
+    const teams=["Black Ice","Rim Reapers","Frost Vipers","Whiteout Wolves"];
+    const players=selected.players.slice().sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name));
+    const coach=mode.value==="rescue"?'<p>'+selected.crews.map((crew,index)=>teams[index]+' · '+crew.packs+' packs'+
+      (crew.finished?' · Delivered':'')).join(' | ')+'</p>':'';
+    const body=players.map(p=>'<tr><td>'+html(p.name)+'</td><td>'+
+      (mode.value==="rescue"?teams[p.team]:p.points+' points')+'</td><td>'+p.notes.length+'</td><td>'+p.leaves+'</td><td>'+
+      (active?(p.frozen?"Frozen":p.turn>=10?"Finished":"Active"):"Saved")+'</td><td><button type="button" data-answer="'+p.id+'">View answers</button> '+
+      (active?'<button type="button" class="secondary" data-freeze="'+p.id+'" data-paused="'+!p.frozen+'">'+(p.frozen?"Unfreeze":"Freeze")+'</button>':'')+'</td></tr>').join("");
+    const player=players.find(p=>p.id===student);
+    const response=player?'<h3>'+html(player.name)+' · Answers</h3><ol>'+player.notes.map(item=>'<li><strong>'+html(item.prompt)+'</strong><br>'+
+      html(item.choice)+' '+(item.work?'<br>Work: '+html(item.work):'')+'<br>'+(item.correct?"Correct":"Miss")+'</li>').join("")+
+      (player.draft?'<li><strong>Live draft</strong><br>'+html(player.draft.prompt)+'<br>'+html(player.draft.choice)+
+        (player.draft.work?'<br>Work: '+html(player.draft.work):'')+'</li>':'')+'</ol>':'';
+    get("records").innerHTML=coach+(body?'<div class="table-wrap"><table><thead><tr><th scope="col">First name</th><th scope="col">Score / crew</th><th scope="col">Answers</th><th scope="col">Departures</th><th scope="col">Status</th><th scope="col">Controls</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>No players in this round.</p>')+response;
+  }
+  async function refresh() {
+    if(!panel.open||!signedIn()||fetching||writing)return;
+    fetching=true;
+    const capture=revision;
+    try {
+      const data=await request("teacher_view");
+      if(capture===revision&&!writing) {
+        draw(data);
+        if(get("status").dataset.error==="yes"){say("");get("status").dataset.error="";}
+      }
+    } catch(error) {
+      if(capture===revision){say(error.message);get("status").dataset.error="yes";}
+    } finally {fetching=false;}
+  }
+  async function change(action,fields,message) {
+    if(writing)return;
+    revision++;
+    writing=true;
+    get("pause").disabled=get("reset").disabled=true;
+    try {
+      current=await request(action,fields);
+      say(message);
+    } catch(error){say(error.message);return false;}
+    finally {writing=false;if(current)draw(current);}
+    return true;
+  }
+  function select() {
+    previous="";
+    student="";
+    round.value="";
+    round.dataset.options="";
+    current=null;
+    revision++;
+    get("records").replaceChildren();
+    get("pause").disabled=get("reset").disabled=true;
+    get("link").href="classroom/?block="+block.value;
+    say("");
+    refresh();
+  }
+  block.addEventListener("change",select);
+  mode.addEventListener("change",select);
+  round.addEventListener("change",()=>{student="";if(current)draw(current);});
+  panel.addEventListener("toggle",refresh);
+  get("pause").addEventListener("click",()=>{if(current)change("teacher_pause",{paused:!current.paused},!current.paused?"Game paused.":"Game released.");});
+  get("reset").addEventListener("click",()=>{
+    if(current&&confirm("Start a new round? All current answers and scores will be saved.")){
+      student="";
+      change("teacher_reset",{},"A new round is ready. The previous round is saved.");
+    }
+  });
+  get("records").addEventListener("click",event=>{
+    const inspect=event.target.closest("[data-answer]");
+    const control=event.target.closest("[data-freeze]");
+    if(inspect&&current){student=inspect.dataset.answer;draw(current);}
+    if(control&&current)change("teacher_pause",{id:control.dataset.freeze,paused:control.dataset.paused==="true"},
+      control.dataset.paused==="true"?"Player frozen.":"Player released.");
+  });
+  get("assignment").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    if(await change("teacher_schedule",Object.fromEntries(new FormData(form)),"Assignment posted to the selected class hub."))form.reset();
+  });
+  select();
+  setInterval(refresh,3000);
+};
