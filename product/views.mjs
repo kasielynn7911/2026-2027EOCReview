@@ -22,6 +22,7 @@ export function loginPage(message = '') {
   <form method="post" action="/login" class="stack">
   <label>Username <input name="handle" required autocomplete="username" maxlength="40"></label>
   <label>Password <input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>
+  <label class="inline"><input name="remember" type="checkbox" value="1"> Keep me signed in on this device</label>
   ${message ? '<p role="alert">' + h(message) + '</p>' : ''}
   <button>Sign in</button></form></section>`);
 }

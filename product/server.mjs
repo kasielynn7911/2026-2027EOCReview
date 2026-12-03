@@ -16,6 +16,7 @@ if (!['https:', 'http:'].includes(publicOrigin.protocol) ||
 }
 const db = new DatabaseSync(env.EOC_DB || 'eoc-pilot.sqlite');
 const sessionSeconds = 8 * 60 * 60;
+const rememberedSessionSeconds = 30 * 24 * 60 * 60;
 const cookieName = publicOrigin.protocol === 'https:' ? '__Host-eoc_session' : 'eoc_session';
 const secure = publicOrigin.protocol === 'https:' ? '; Secure' : '';
 db.exec(`
@@ -183,11 +184,12 @@ function respond(res, status, body, type = 'text/html') {
   res.end(body);
 }
 
-function redirect(res, url, token) {
+function redirect(res, url, token, maxAge) {
   const headers = { Location: url, 'Cache-Control': 'no-store' };
   if (token !== undefined) {
-    headers['Set-Cookie'] = cookieName + '=' + token + '; Max-Age=' +
-      (token ? sessionSeconds : 0) + '; Path=/; HttpOnly; SameSite=Strict' + secure;
+    const expiry = token ? maxAge : 0;
+    headers['Set-Cookie'] = cookieName + '=' + token +
+      (expiry === undefined ? '' : '; Max-Age=' + expiry) + '; Path=/; HttpOnly; SameSite=Strict' + secure;
   }
   res.writeHead(303, headers).end();
 }
@@ -247,8 +249,10 @@ function login(req, res, values) {
   loginAttempts.delete(address);
   db.prepare('DELETE FROM sessions WHERE expires <= ? OR token_hash = ?').run(time, digest(sessionToken(req)));
   const token = randomBytes(32).toString('hex');
-  db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(token), teacher.id, time + sessionSeconds);
-  return redirect(res, '/teacher', token);
+  const remember = values.get('remember') === '1';
+  const lifetime = remember ? rememberedSessionSeconds : sessionSeconds;
+  db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(token), teacher.id, time + lifetime);
+  return redirect(res, '/teacher', token, remember ? lifetime : undefined);
 }
 
 function privateDashboard(res, teacher, error = '', status = 200) {

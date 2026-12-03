@@ -47,10 +47,14 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
     return fetch(origin + path, { method: 'POST', redirect: 'manual',
       headers: { Origin: requestOrigin, Cookie: cookie }, body: new URLSearchParams(values) });
   }
-  async function signIn(handle, password) {
-    const response = await post('/login', { handle, password });
+  async function signIn(handle, password, remember = false) {
+    const response = await post('/login', { handle, password, remember: remember ? '1' : '' });
     assert.equal(response.status, 303);
-    return response.headers.get('set-cookie').split(';')[0];
+    const cookie = response.headers.get('set-cookie');
+    assert.match(cookie, /HttpOnly/);
+    if (remember) assert.match(cookie, /Max-Age=2592000/);
+    else assert.doesNotMatch(cookie, /Max-Age/);
+    return cookie.split(';')[0];
   }
   async function makeClass(cookie, name) {
     assert.equal((await post('/teacher/classes', { name }, cookie)).status, 303);
@@ -78,7 +82,7 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
       assert.equal(result.status, 0, result.stderr);
     }
     await start();
-    const cedar = await signIn('cedar', firstPassword);
+    const cedar = await signIn('cedar', firstPassword, true);
     const maple = await signIn('maple', secondPassword);
     const first = await makeClass(cedar, 'Cedar Algebra');
     const second = await makeClass(maple, 'Maple Algebra');
@@ -166,7 +170,7 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
     assert.doesNotMatch(await (await get(second.link + '/theme.css')).text(), /#fe00b4/);
 
     assert.equal((await post('/teacher/assistant', { handle: 'willow', name: 'Willow', password: assistantPassword }, cedar)).status, 303);
-    const willow = await signIn('willow', assistantPassword);
+    const willow = await signIn('willow', assistantPassword, true);
     assert.equal((await get('/teacher/builder', willow)).status, 404);
     assert.equal((await post(editor, manual, willow)).status, 404);
     assert.match(await (await get(game.result, willow)).text(), /Nova/);
@@ -184,6 +188,10 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
     assert.match(await (await get(quiz.result, maple)).text(), /River/);
     assert.match(await (await get(editor, cedar)).text(), /Which of these is a star\?/);
     assert.match(await (await get(reused[0].result, cedar)).text(), /What is the closest star to Earth\?/);
+    const logout = await post('/teacher/logout', {}, cedar);
+    assert.equal(logout.status, 303);
+    assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+    assert.doesNotMatch(await (await get('/teacher', cedar)).text(), /Signed in as/);
   } finally {
     await stop();
     await rm(folder, { recursive: true, force: true });
