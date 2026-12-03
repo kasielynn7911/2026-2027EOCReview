@@ -95,11 +95,12 @@ window.initTeacherActivityTiles = ({ headers }) => {
   }
 
   for (const option of mode.options) addControl(option.text, 'Game controls', winter, option.value, cards[option.value]?.image);
-  document.querySelector('[data-winter-controls]')?.addEventListener('click', () => {
+  function openWinter() {
     const selected = buttons[mode.selectedIndex];
     if (selected.getAttribute('aria-expanded') !== 'true') selected.click();
     else winter.open = true;
-  });
+  }
+  document.querySelector('[data-winter-controls]')?.addEventListener('click', openWinter);
   addControl(cards.races.title, cards.races.detail, race, null, cards.races.image);
   const directGames = new Map();
   for (const [key, card] of Object.entries(cards)) {
@@ -113,6 +114,7 @@ window.initTeacherActivityTiles = ({ headers }) => {
   }
   addControl('Post an activity', 'Add a link to the class page', post);
   for (const panel of panels) { panel.open = false; panel.hidden = true; }
+  if (location.hash === '#winter-league') openWinter();
 
   let catalogRequest;
   async function loadCatalog() {
