@@ -9,7 +9,7 @@ import {
 } from './views.mjs';
 
 const env = process.env;
-const publicOrigin = new URL(env.EOC_ORIGIN || 'http://127.0.0.1:' + (env.PORT || '4170'));
+const publicOrigin = new URL(env.EOC_ORIGIN || env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:' + (env.PORT || '4170'));
 if (!['https:', 'http:'].includes(publicOrigin.protocol) ||
     (publicOrigin.protocol === 'http:' && publicOrigin.hostname !== '127.0.0.1')) {
   throw Error('EOC_ORIGIN must use HTTPS, or HTTP on 127.0.0.1 for a local test.');
@@ -91,6 +91,44 @@ if (['add-teacher', 'ensure-teacher'].includes(process.argv[2])) {
 }
 
 const digest = value => createHash('sha256').update(value).digest('hex');
+const inviteHash = /^[a-f0-9]{64}$/.test(env.EOC_TEACHER_INVITE_HASH || '')
+  ? Buffer.from(env.EOC_TEACHER_INVITE_HASH, 'hex') : null;
+
+function invitePage(message = '') {
+  return page('Create a teacher account', `<section class="panel login">
+  <p>Use fictional data only. This preview can reset, including accounts, classes, activities and results.</p>
+  <form class="stack" method="post" action="/register">
+  <label>Teacher invite code <input name="code" required maxlength="48" autocomplete="off"></label>
+  <label>Display name <input name="name" required maxlength="60" autocomplete="nickname"></label>
+  <label>Username <input name="handle" required pattern="[A-Za-z0-9\\-]{3,40}" minlength="3" maxlength="40" autocomplete="username"></label>
+  <label>Password (at least 16 characters) <input name="password" type="password" required minlength="16" maxlength="128" autocomplete="new-password"></label>
+  ${message ? '<p role="alert">' + escapeHtml(message) + '</p>' : ''}
+  <button>Create teacher account</button>
+  </form><p><a href="/teacher">Back to sign in</a></p></section>`);
+}
+
+function register(res, values) {
+  const code = (values.get('code') || '').trim().toLowerCase().replace(/-/g, '');
+  if (!/^[0-9a-f]{24}$/.test(code) || !timingSafeEqual(Buffer.from(digest(code), 'hex'), inviteHash)) {
+    return respond(res, 403, invitePage('That invitation code isn’t valid. Check the code shared by your pilot organizer.'));
+  }
+  const handle = (values.get('handle') || '').trim().toLowerCase();
+  const name = (values.get('name') || '').trim();
+  const password = values.get('password') || '';
+  if (!/^[a-z0-9-]{3,40}$/.test(handle) || !name || name.length > 60 ||
+      password.length < 16 || password.length > 128) {
+    return respond(res, 422, invitePage('Use 3–40 letters, numbers or hyphens for your username and at least 16 characters for your password.'));
+  }
+  if (db.prepare('SELECT 1 FROM teachers WHERE handle = ?').get(handle))
+    return respond(res, 409, invitePage('That username is already in use. Choose another or sign in.'));
+  if (db.prepare('SELECT COUNT(*) AS total FROM teachers').get().total >= 30)
+    return respond(res, 409, invitePage('This preview has reached its teacher account limit.'));
+  const salt = randomBytes(16).toString('hex');
+  db.prepare('INSERT INTO teachers VALUES (?, ?, ?, ?, ?)').run(
+    randomUUID(), handle, name, salt, scryptSync(password, salt, 64).toString('hex')
+  );
+  return redirect(res, '/teacher?account=created');
+}
 const now = () => Math.floor(Date.now() / 1000);
 const idPattern = '[0-9a-f-]{36}';
 const classRoute = new RegExp('^/class/([a-f0-9]{48})(?:/(' + idPattern + '))?$');
@@ -371,7 +409,12 @@ async function handle(req, res) {
     return respond(res, 403, page('Request blocked', '<p>Open the form from your class or dashboard link.</p>'));
   }
   if (method === 'GET' && pathname === '/') return redirect(res, '/teacher');
+  if (inviteHash && method === 'GET' && pathname === '/robots.txt') return respond(res, 200, 'User-agent: *\nDisallow: /\n', 'text/plain');
   if (method === 'GET' && pathname === '/health') return respond(res, 200, 'ok', 'text/plain');
+  if (inviteHash && pathname === '/register') {
+    if (method === 'GET') return respond(res, 200, invitePage());
+    return register(res, await form(req, 8192));
+  }
   if (method === 'POST' && pathname === '/login') return login(req, res, await form(req));
 
   if (pathname === '/teacher' || pathname.startsWith('/teacher/')) {
@@ -379,7 +422,10 @@ async function handle(req, res) {
     if (method === 'GET' && pathname === '/teacher/theme.css') {
       return teacher ? paintTheme(res, teacher.owner_id || teacher.id) : missing(res);
     }
-    if (!teacher) return respond(res, method === 'GET' ? 200 : 401, loginPage());
+    if (!teacher) return respond(res, method === 'GET' ? 200 : 401, loginPage('', {
+      invite: Boolean(inviteHash),
+      created: Boolean(inviteHash) && searchParams.get('account') === 'created',
+    }));
     if (method === 'GET' && pathname === '/teacher') return privateDashboard(res, teacher);
     if (method === 'POST' && pathname === '/teacher/logout') {
       db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(sessionToken(req)));

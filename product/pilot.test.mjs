@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -19,6 +20,8 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
   const origin = 'http://127.0.0.1:' + port;
   const script = fileURLToPath(new URL('./server.mjs', import.meta.url));
   const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', EOC_ORIGIN: origin, EOC_DB: join(folder, 'pilot.sqlite') };
+  const inviteCode = '012345-6789ab-cdef01-234567';
+  env.EOC_TEACHER_INVITE_HASH = createHash('sha256').update(inviteCode.replace(/-/g, '')).digest('hex');
   const firstPassword = 'Fictional-coach-cedar-98';
   const secondPassword = 'Fictional-coach-maple-23';
   const assistantPassword = 'Fictional-assistant-willow-73';
@@ -71,15 +74,22 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
   }
 
   try {
-    for (const [handle, name, password] of [['cedar', 'Coach Cedar', firstPassword], ['maple', 'Coach Maple', secondPassword]]) {
-      const result = spawnSync(process.execPath, [script, 'add-teacher', handle, name], {
-        env: { ...env, EOC_TEACHER_PASSWORD: password }, encoding: 'utf8',
-      });
-      assert.equal(result.status, 0, result.stderr);
-    }
     await start();
+    assert.match(await (await get('/teacher')).text(), /Have a teacher invite code/);
+    assert.match(await (await get('/register')).text(), /fictional data only/i);
+    const form = { handle: 'cedar', name: 'Coach Cedar', password: firstPassword, code: inviteCode };
+    assert.equal((await post('/register', { ...form, code: 'invalid' })).status, 403);
+    assert.equal((await post('/register', form, '', 'https://example.com')).status, 403);
+    assert.equal((await post('/register', { ...form, password: 'too-short' })).status, 422);
+    const create = await post('/register', form);
+    assert.equal(create.status, 303);
+    assert.equal(create.headers.get('location'), '/teacher?account=created');
+    assert.equal((await post('/register', form)).status, 409);
+    assert.equal((await post('/register', { ...form, handle: 'maple', name: 'Coach Maple', password: secondPassword })).status, 303);
     const cedar = await signIn('cedar', firstPassword);
     const maple = await signIn('maple', secondPassword);
+    assert.doesNotMatch(await (await get('/teacher', cedar)).text(), /data-class="/);
+    assert.doesNotMatch(await (await get('/teacher', maple)).text(), /data-class="/);
     const first = await makeClass(cedar, 'Cedar Algebra');
     const second = await makeClass(maple, 'Maple Algebra');
     assert.notEqual(first.link, second.link);

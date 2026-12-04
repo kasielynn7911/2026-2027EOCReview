@@ -16,9 +16,11 @@ ${script ? `<script src="/${script}.js" defer></script>` : ''}</head>
 <main class="shell">${body}</main></body></html>`;
 }
 
-export function loginPage(message = '') {
+export function loginPage(message = '', { invite = false, created = false } = {}) {
   return page('Teacher dashboard', `<section class="panel login">
   <h2>Sign in</h2><p>Use your teacher or assistant account. Use fictional data in this pilot.</p>
+  ${created ? '<p role="status">Account created. Sign in with your new username and password.</p>' : ''}
+  ${invite ? '<p><a href="/register">Have a teacher invite code? Create an account</a></p><p>This free preview can reset. Do not enter real student information or rely on it to store grades.</p>' : ''}
   <form method="post" action="/login" class="stack">
   <label>Username <input name="handle" required autocomplete="username" maxlength="40"></label>
   <label>Password <input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>

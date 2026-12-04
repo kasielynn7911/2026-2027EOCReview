@@ -54,3 +54,14 @@ The pilot still needs the live formula race, Winter League multiplayer modes and
 Keep GitHub for source. [GitHub Pages usage limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) exclude commercial SaaS. A paid Render web service can run this Node app with a [persistent disk](https://render.com/docs/disks) under [Render's Terms of Service](https://render.com/terms). For a hosted pilot, bind `HOST=0.0.0.0`, set `EOC_ORIGIN` to the service's HTTPS origin, and set `EOC_DB` to the dedicated mounted disk. Provision teacher accounts using a shell on that service. Use this one-instance database with a dedicated backup schedule before accepting persistent customer data. A deployment using temporary storage can lose classes and submissions on restart.
 
 This branch contains no live classroom access keys, accounts, or results. Commercial launch and testing with real student data are separate from this fictional-data pilot.
+
+## Invitation-only teacher preview
+
+Deploy this branch as a separate service and initialize an empty database. Do not
+copy the owner's database or existing classroom configuration. Set
+`EOC_TEACHER_INVITE_HASH` to the lowercase SHA-256 hex digest of a random
+24-character hexadecimal code. Only the hash belongs in the service environment.
+Give the original code privately to invited educators, who can create separate
+accounts on the teacher sign-in page. This flow only appears when the hash is set.
+Limit the preview to fictional data; the free filesystem can reset after idle or a
+restart, including test accounts, scores and URLs generated inside this preview.
