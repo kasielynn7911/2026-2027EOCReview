@@ -3,7 +3,7 @@ const create=(tag,text)=>Object.assign(document.createElement(tag),{textContent:
 const codePattern=/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{7}$/;
 const firstName=/^\p{L}[\p{L}\p{M}]*(?:[-'’]\p{L}[\p{L}\p{M}]*)*$/u;
 
-export function mountRoom({setup,game,block,startingState,onState,onLeave,onAccess=()=>{}}){
+export function mountRoom({setup,game,block,startingState,onState,onLeave,onAccess=()=>{},resumeSaved=true}){
   const key='game-room:'+block+':'+game;
   const panel=create('details');panel.className='panel multiplayer-room';
   const summary=create('summary','Play together · Up to 4 devices');
@@ -29,8 +29,8 @@ export function mountRoom({setup,game,block,startingState,onState,onLeave,onAcce
   setup.after(panel);
   let room=null, credential='', sending=false, reading=false, lastVersion=-1, practiceName='';
   const invited=new URLSearchParams(location.search).get('room')||'';
-  if(codePattern.test(invited)){panel.open=true;code.value=invited;}
-  try{const saved=JSON.parse(sessionStorage.getItem(key)||'null');if(saved?.code&&saved.token){credential=saved.token;code.value=saved.code;panel.open=true;}}catch{}
+  if(resumeSaved&&codePattern.test(invited)){panel.open=true;code.value=invited;}
+  try{const saved=resumeSaved?JSON.parse(sessionStorage.getItem(key)||'null'):null;if(saved?.code&&saved.token){credential=saved.token;code.value=saved.code;panel.open=true;}}catch{}
   function allowed(){return !document.hidden&&!window.tomcatPlayGate?.blocked();}
   function current(){return room?.status==='playing'?room:null;}
   function canAct(){return !!current()&&!sending&&allowed()&&(room.turn===null||room.turn===room.seat);}
@@ -144,7 +144,10 @@ export function mountRoom({setup,game,block,startingState,onState,onLeave,onAcce
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){void poll();syncControls();}});
   setInterval(poll,1200);
   void poll();
-  return {current,canAct,joined:()=>Boolean(room),submit:(state,next=false)=>canAct()&&write('update',{state,next,version:room.version}),
+  return {current,canAct,joined:()=>Boolean(room),detach(){
+    if(sending)return false;
+    clear();panel.open=false;return true;
+  },submit:(state,next=false)=>canAct()&&write('update',{state,next,version:room.version}),
     raceCheckpoint:checkpoint=>canAct()&&write('obby_checkpoint',{checkpoint}),
     test:(contract,built)=>canAct()&&write('coaster_test',{contract,built})};
 }

@@ -1,11 +1,12 @@
-import { mountRoom } from '../remote-room.mjs?v=3';
+import { mountRoom } from '../remote-room.mjs?v=4';
 import { currentTier, nextRecord, projectFor, questionFor } from './questions.mjs?v=2';
 import { buildCount, checkpointCount } from './course.mjs?v=2';
 
 await window.tomcatStudent?.ready;
 
 const el = id => document.getElementById(id);
-const block = Number(new URLSearchParams(location.search).get('block'));
+const params = new URLSearchParams(location.search);
+const block = Number(params.get('block'));
 const hero = document.querySelector('.hero');
 const dialog = el('checkpoint');
 const stage = el('stage');
@@ -380,13 +381,14 @@ async function start(kind, name) {
     display();
     announce(record.earned?'Place your skyway pieces to continue.':'Open the level question to earn a build kit.');
   }
+  el('solo').disabled = kind === 'solo';
   stage.scrollIntoView({block:'nearest'});
 }
 
 el('class-link').href = classValid ? '../?block=' + block : '../';
 if (classValid) {
   room = mountRoom({
-    setup: hero, game: 'obby', block,
+    setup: hero, game: 'obby', block, resumeSaved: params.get('mode') !== 'solo',
     onState(data) {
       confirmedRace = data.state.progress[data.seat];
       if (raceCode === data.code && mode === 'race') return;
@@ -405,16 +407,21 @@ if (classValid) {
       identity = null;
       focusState(false, false);
       dialog.close();
-      display();
+      if (record) display();
       el('solo').disabled = false;
       announce('Play solo or join another room.');
     }
   });
   el('solo').addEventListener('click', () => {
-    if (blocked() || room.joined()) return;
+    if (blocked()) return;
     window.tomcatReview?.requirePlayers(1, () => {
       const name = window.tomcatReview.studentName();
-      if (name) void start('solo', name);
+      if (!name || !room.detach()) return;
+      const url = new URL(location.href);
+      url.searchParams.delete('room');
+      url.searchParams.set('mode','solo');
+      history.replaceState(null,'',url);
+      void start('solo', name);
     });
   });
   setInterval(() => void syncRace(), 1600);
