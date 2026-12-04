@@ -83,27 +83,28 @@
     region.append(results.body.childElementCount?results.scroll:create('p','Waiting for an answer.'));
   }
   const guideBank = new URL('obby/algebra-bank.mjs',document.currentScript.src);
-  async function printSkylineGuide(metrics){
+  async function printStandardsGuide(metrics,title){
     const {stageByCode,practiceQuestion}=await import(guideBank.href);
     const focused=metrics.filter(row=>row.total>row.correct).sort((a,b)=>
       (b.total-b.correct)-(a.total-a.correct)||a.value-b.value).slice(0,4);
-    const ready=focused.filter(row=>stageByCode[row.code]);
-    if(!ready.length)throw Error('There are no missed Skyline Obby standards with practice available in this session.');
+    const bankCode=code=>stageByCode[code]?code:code.replace(/\.[a-z]$/,'');
+    const ready=focused.filter(row=>stageByCode[bankCode(row.code)]);
+    if(!ready.length)throw Error('There are no missed standards with matching practice in the question bank.');
     const frame=create('iframe');
-    frame.title='Printable Skyline Obby study guide';
+    frame.title='Printable standards study guide';
     Object.assign(frame.style,{position:'fixed',width:'1px',height:'1px',right:'0',bottom:'0',border:'0'});
     document.body.append(frame);
     const view=frame.contentDocument;
-    view.title='Skyline Obby Study Guide';
+    view.title=title;
     view.body.style.cssText='font: 15px/1.5 system-ui; color: #172033; margin: 36px';
     function put(tag,text,root=view.body){
       const node=view.createElement(tag);node.textContent=text;root.append(node);return node;
     }
-    put('h1','Skyline Obby Study Guide');
+    put('h1',title);
     put('p','Name ____________________________ Date __________________');
     const answers=[];
     for(const row of ready){
-      const unit=stageByCode[row.code];
+      const unit=stageByCode[bankCode(row.code)];
       const section=put('section','');
       section.style.breakInside='avoid';
       put('h2',row.code+' · '+unit.title,section);
@@ -159,7 +160,7 @@
         createGuide.type='button';
         createGuide.addEventListener('click',async()=>{
           createGuide.disabled=true;
-          try{await printSkylineGuide(skyline);}
+          try{await printStandardsGuide(skyline,'Skyline Obby Study Guide');}
           catch(error){notice.textContent=error.message;}
           finally{createGuide.disabled=false;}
         });
@@ -186,6 +187,164 @@
       recent.body.append(row);
     }
     if(report.events.length)region.append(create('h3','Answer history'),recent.scroll);
+  }
+
+  const normalizeName=name=>String(name||'').trim().normalize('NFC').toLowerCase();
+  const standardAliases={
+    APR:'A1.A.APR.A.1',SSE:'A1.A.SSE.A.1.b',
+    'Rate of change':'A1.F.IF.B.6','Linear functions':'A1.F.IF.C.7',
+    'Average rate of change':'A1.F.IF.B.6','Quadratic functions':'A1.F.IF.C.7',
+    'Quadratic equations':'A1.A.REI.B.3.a','Exponential functions':'A1.F.LE.A.2'
+  };
+  function standardCode(value){
+    const raw=String(value||'').trim();
+    if(Object.hasOwn(standardAliases,raw))return standardAliases[raw];
+    const code=raw.replace(/^REI\./,'A.REI.').replace(/^(?!A1\.)([ANFS]\.)/,'A1.$1').replace(/(\.\d)([a-z])$/,'$1.$2');
+    return /^A1\.[ANFS](?:\.[A-Za-z0-9]+){2,6}$/.test(code)?code:'';
+  }
+  function worksheetQuestions(block,worksheets){
+    return worksheets.flatMap(({name,day,grades})=>{
+      if(day<1||day>7||!Array.isArray(grades))return [];
+      const questions=window.reviewWorksheetQuestions(day,block)||[];
+      const sections=day===7?window.DeliberatePacket?.sections:day===6?window.EOCPacket?.sections:null;
+      const starts=sections?Object.keys(sections).map(Number).sort((a,b)=>a-b):[];
+      return grades.flatMap((correct,i)=>{
+        if(typeof correct!=='boolean')return [];
+        const q=questions[i],section=starts.filter(start=>start<=i).at(-1);
+        return [{name,correct,activity:worksheetName(day),standard:q?.standard||sections?.[section]?.[1]||q?.[0],
+          prompt:q?.prompt||q?.[1]||'Question '+(i+1)}];
+      });
+    });
+  }
+  function mountStandards({headers,signedIn,block,parent}){
+    const view=create('details');view.id='standards-summary';view.className='review-evidence';
+    const heading=create('summary','Standards summary & study guide');
+    const description=create('p','Review scored answers from games, tests, and worksheets for this class.');
+    const subject=create('select');subject.setAttribute('aria-label','Student for standards summary');
+    const label=create('label','Student ');label.append(subject);
+    const refresh=create('button','Refresh summary');refresh.type='button';
+    const guide=create('button','Make study guide');guide.type='button';guide.disabled=true;
+    const toolbar=create('div');toolbar.className='review-toolbar';toolbar.append(label,refresh,guide);
+    const status=create('p'),result=create('div'),guideStatus=create('p');
+    status.setAttribute('role','status');guideStatus.setAttribute('role','status');
+    view.append(heading,description,toolbar,status,result,guideStatus);
+    parent.append(view);
+    let revision=0,reading=false,evidence=[],ambiguous=new Set(),metrics=[];
+    const sources=['Games','Tests','Worksheets'];
+    function draw(){
+      const selected=subject.value;
+      const data=selected?evidence.filter(row=>normalizeName(row.name)===selected):evidence;
+      const counts=new Map(sources.map(source=>[source,0]));
+      const grouped=new Map();
+      let unmapped=0;
+      for(const row of data){
+        if(typeof row.correct!=='boolean')continue;
+        counts.set(row.source,counts.get(row.source)+1);
+        const code=standardCode(row.standard);
+        if(!code){unmapped++;continue;}
+        const current=grouped.get(code)||{code,total:0,correct:0,sources:new Set()};
+        current.total++;if(row.correct)current.correct++;
+        current.sources.add(row.source);grouped.set(code,current);
+      }
+      metrics=[...grouped.values()].map(row=>({...row,value:percent(row.correct,row.total)}));
+      guide.disabled=!metrics.some(row=>row.total>row.correct);
+      const highest=standardSummary(metrics).highest;
+      const mostMissed=metrics.filter(row=>row.total>row.correct)
+        .sort((a,b)=>(b.total-b.correct)-(a.total-a.correct)||a.value-b.value||a.code.localeCompare(b.code));
+      const peak=mostMissed[0]?mostMissed[0].total-mostMissed[0].correct:0;
+      const leaders=mostMissed.filter(row=>row.total-row.correct===peak)
+        .map(row=>row.code+' ('+(row.total-row.correct)+' missed of '+row.total+')');
+      result.replaceChildren(create('p',[...counts].map(([source,count])=>source+' '+count).join(' · ')+' scored responses'),
+        create('p','Best standards · '+highest),
+        create('p','Most missed standards · '+(leaders.length?leaders.join(', '):metrics.length?'No misses recorded':'No scored standards yet')));
+      if(selected)result.append(create('p','Older records are matched by class and first name.'));
+      if(unmapped)result.append(create('p',unmapped+' scored responses had no usable standards tag.'));
+      if(ambiguous.size&&!selected)result.append(create('p','Shared first names remain in the class totals.'));
+      if(metrics.length){
+        const grid=table(['Standard','Correct','Missed','Sources']);
+        const misses=new Map(mostMissed.map((row,index)=>[row.code,index]));
+        metrics.sort((a,b)=>(misses.get(a.code)??Infinity)-(misses.get(b.code)??Infinity)||a.code.localeCompare(b.code));
+        for(const item of metrics){
+          const row=create('tr');cell(row,item.code);bar(cell(row),item.correct,item.total);
+          cell(row,String(item.total-item.correct));cell(row,[...item.sources].join(', '));grid.body.append(row);
+        }
+        result.append(grid.scroll);
+      }
+    }
+    function choices(){
+      const pick=subject.value,names=new Map();
+      for(const row of evidence){
+        const key=normalizeName(row.name);
+        if(key&&!ambiguous.has(key))names.set(key,row.name);
+      }
+      const entries=[...names].sort((a,b)=>a[1].localeCompare(b[1]));
+      if(subject.options.length!==entries.length+1||entries.some(([key],i)=>subject.options[i+1]?.value!==key)){
+        subject.replaceChildren(new Option('Whole class',''),...entries.map(([key,name])=>new Option(name,key)));
+        if(names.has(pick))subject.value=pick;
+      }
+    }
+    async function load(manual=false){
+      if(!view.open||document.hidden||!signedIn()||reading)return;
+      const selected=Number(block.value),generation=revision;
+      if(!labels[selected]){status.textContent='Choose one class to see its standards summary.';return;}
+      reading=true;refresh.disabled=true;
+      if(manual||!evidence.length)status.textContent='Loading games, tests, and worksheets…';
+      const request=async(api,action)=>{
+        const response=await fetch(endpoint+api,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(12000),headers:headers(),
+          body:JSON.stringify({block:selected,action})});
+        if(!response.ok)throw Error('Could not load '+api);
+        return response.json();
+      };
+      try{
+        const replies=await Promise.allSettled([
+          request('tomcat-review-api','teacher_evidence'),
+          request('tomcat-assessment-api','teacher_evidence'),
+          request('tomcat-eoc-api','teacher_worksheet_evidence')]);
+        if(generation!==revision||!signedIn())return;
+        const available=replies.flatMap((reply,i)=>reply.status==='fulfilled'?[sources[i]]:[]);
+        const failed=sources.filter(source=>!available.includes(source));
+        const [games,tests,worksheets]=replies.map(reply=>reply.status==='fulfilled'?reply.value:{});
+        ambiguous=new Set(games.ambiguousNames||[]);
+        evidence=[
+          ...(games.evidence||[]).filter(row=>
+            !/^EOC Review · Day |^(?:Anchor chart packet|Deliberate practice packet)$/i.test(row.activity)&&
+            !(row.activity==='Formula Forge'&&!standardCode(row.standard))).map(row=>({...row,source:'Games'})),
+          ...(tests.evidence||[]).map(row=>({...row,source:'Tests'})),
+          ...worksheetQuestions(selected,worksheets.worksheets||[]).map(row=>({...row,source:'Worksheets'}))
+        ];
+        choices();draw();
+        if(failed.length){
+          guide.disabled=true;
+          subject.value='';subject.disabled=true;
+          draw();guide.disabled=true;
+        }else subject.disabled=false;
+        status.textContent=failed.length?'Could not load '+failed.join(', ')+'. Refresh the summary for a complete view.':
+          'All three sources checked · '+liveClock.format(new Date());
+      }finally{
+        reading=false;refresh.disabled=false;
+        if(generation!==revision&&view.open)void load(true);
+      }
+    }
+    document.querySelector('[data-open-standards]')?.addEventListener('click',()=>{
+      parent.open=true;view.open=true;
+      view.scrollIntoView({block:'nearest'});
+      heading.focus({preventScroll:true});
+    });
+    view.addEventListener('toggle',()=>{if(view.open)void load(true);});
+    block.addEventListener('change',()=>{
+      revision++;evidence=[];metrics=[];ambiguous.clear();
+      subject.replaceChildren(new Option('Whole class',''));result.replaceChildren();guideStatus.textContent='';guide.disabled=true;
+      void load(true);
+    });
+    subject.addEventListener('change',()=>{guideStatus.textContent='';draw();});
+    refresh.addEventListener('click',()=>void load(true));
+    guide.addEventListener('click',async()=>{
+      guide.disabled=true;guideStatus.textContent='';
+      try{await printStandardsGuide(metrics,'Algebra I Standards Study Guide');}
+      catch(error){guideStatus.textContent=error.message;}
+      finally{guide.disabled=false;}
+    });
+    setInterval(()=>void load(),25000);
   }
 
   window.initReviewDashboard=({headers,signedIn,responseText,activityShelf})=>{
@@ -226,7 +385,9 @@
     testStatus.className='review-status';
     const sessions=create('details');
     sessions.append(create('summary','Full session reports'),overview.scroll,evidence);
-    panel.append(toolbar,create('h3','Tests in progress'),testStatus,testRoster.scroll,sessions,
+    panel.append(toolbar);
+    mountStandards({headers,signedIn,block,parent:panel});
+    panel.append(create('h3','Tests in progress'),testStatus,testRoster.scroll,sessions,
       create('h3','Worksheets in progress'),worksheetStatus,worksheets.scroll,worksheetEvidence);
     if(activityShelf)activityShelf.controls.after(panel);
     else document.querySelector('#app').prepend(panel);
