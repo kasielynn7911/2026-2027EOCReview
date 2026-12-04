@@ -1,3 +1,4 @@
+import { wordProblem } from './word-problems.mjs?v=1';
 import { stages, practiceQuestion, questionCount } from './algebra-bank.mjs';
 export { stages, questionCount };
 const target=24;
@@ -16,13 +17,17 @@ export const routeParts=record=>Math.min(6,2+(record.kitTier||currentTier(record
 export function questionFor(record) {
   const stage = currentStage(record), tier = currentTier(record);
   const form = record.form + (record.questionVariant||0);
-  const item=practiceQuestion(stage,Math.min(tier,3),form);
+  const item=checkpointItem(stage,Math.min(tier,3),form);
   if(tier===2){
-    const changed=practiceQuestion(stage,1,form+31);
+    const changed=checkpointItem(stage,1,form+1);
     return {...item,standard:stage.code,reasoning:[changed.prompt,changed.options],
       reasoningExplanation:changed.explanation};
   }
   return {...item,standard:stage.code};
+}
+function checkpointItem(stage,tier,form) {
+  const problem = form % 3 !== 2 && wordProblem(stage,tier,form);
+  return problem ? {...problem,dok:tier} : practiceQuestion(stage,tier,form);
 }
 export function nextRecord(record,correct) {
   const next={...record,passed:[...record.passed],cursor:record.cursor+1,

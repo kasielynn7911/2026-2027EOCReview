@@ -1,5 +1,5 @@
 import { mountRoom } from '../remote-room.mjs?v=4';
-import { currentTier, currentStage, nextRecord, normalizeRecord, questionFor, questionCount, routeParts, avoidPassed, submitProject, stages } from './questions.mjs?v=3';
+import { currentTier, currentStage, nextRecord, normalizeRecord, questionFor, questionCount, routeParts, avoidPassed, submitProject, stages } from './questions.mjs?v=4';
 import { checkpointCount } from './course.mjs?v=3';
 
 await window.tomcatStudent?.ready;
@@ -255,7 +255,7 @@ el('challenge').addEventListener('submit', event => {
     save();
     const reasoning = phase === 'reason';
     const explanation = reasoning ? question.reasoningExplanation : question.explanation;
-    const parallel = questionFor({...record, form:record.form + 12});
+    const parallel = questionFor({...record, form:record.form + 13});
     const [practicePrompt, practiceOptions] = reasoning ? parallel.reasoning : [parallel.prompt, parallel.options];
     el('feedback').textContent = 'Review the method, then return to the checkpoint question.';
     window.GameCoach.show(el('feedback'), {
