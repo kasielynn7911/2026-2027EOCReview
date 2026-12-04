@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="../classroom/custom-game-styles.css?v=1">
 <script defer src="./client.js?v=1"></script>
 <script defer src="../classroom/custom-game-styles.js?v=1"></script>
-<script defer src="./student.js?v=1"></script>
+<script defer src="../classroom/game-control.js?v=1"></script>
+<script defer src="./student.js?v=2"></script>
 </head><body>
 <header class="bio-head"><div class="bio-head-inner"><p>BIOLOGY CLASSROOM</p><h1 id="class-title">Biology</h1></div></header>
 <main>
@@ -21,7 +22,7 @@
   </section>
   <section class="panel" id="catalog" hidden>
     <h2>Class games</h2>
-    <ul class="bio-list" id="games"></ul>
+    <p id="games-access" role="status"></p><ul class="bio-list" id="games"></ul>
     <details><summary>Student account settings</summary>
       <p id="student-name"></p>
       <form class="bio-form" id="change">

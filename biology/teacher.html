@@ -8,19 +8,21 @@
 <script defer src="./client.js?v=1"></script>
 <script defer src="../classroom/custom-game-styles.js?v=1"></script>
 <script defer src="../classroom/teacher-builder.js?v=5"></script>
-<script defer src="./teacher.js?v=1"></script>
+<link rel="stylesheet" href="../classroom/game-control.css?v=1">
+<script defer src="../classroom/game-control.js?v=1"></script>
+<script defer src="./teacher.js?v=2"></script>
 </head><body>
 <header class="bio-head"><div class="bio-head-inner"><p>BIOLOGY CLASSROOM</p><h1>Ms. Warren’s Biology Dashboard</h1></div></header>
 <main>
   <p role="status" id="page-status">Opening teacher dashboard…</p>
   <section id="app" hidden>
-    <section class="panel">
+    <section class="panel" id="biology-class-links">
       <h2>Classes and student links</h2>
       <form class="bio-actions" id="class-form">
         <label>New class name <input name="name" maxlength="60" required placeholder="Biology · 1st period"></label>
         <button>Add class</button>
       </form>
-      <ul id="class-links" class="bio-list"></ul>
+      <ul id="class-links" class="bio-list"></ul><label>Class for game controls <select id="control-class"></select></label>
     </section>
     <details class="panel" id="student-results">
       <summary>Student accounts and results</summary>

@@ -223,5 +223,11 @@ window.initTeacherActivityTiles = ({ headers }) => {
     if (event.detail.block === block.value) loadCatalog();
   });
   loadCatalog();
-  return { block, progressPanels, controls };
+  async function enableOnly(target){
+    const response=await fetch(api,{method:'POST',headers:headers(),signal:AbortSignal.timeout(8000),
+      body:JSON.stringify({action:'teacher_section_lock',block:Number(target),locked:false})});
+    if(!response.ok)throw Error('Single-game mode was saved. Use Unlock games to release the class-wide lock.');
+    if(block.value===target)showAccess(false);
+  }
+  return { block, progressPanels, controls, enableOnly };
 };

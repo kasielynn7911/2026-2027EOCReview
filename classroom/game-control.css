@@ -1,0 +1,8 @@
+.game-control-actions,.formula-tiles{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.7rem 0}
+#game-controls-live details{border-top:1px solid currentColor;padding:.65rem 0;margin-top:.7rem}
+#game-controls-live li{margin:.4rem 0;overflow-wrap:anywhere}
+#game-controls-live li p{margin:.15rem 0}
+.formula-tiles{min-height:3rem;padding:.45rem}
+.formula-tiles button{min-height:2.6rem;font-size:1rem}
+.formula-build{background:#eaf3e8;color:#163422;border-radius:.5rem}
+#forge-meaning{display:block;min-height:6rem;width:min(100%,38rem);box-sizing:border-box;font:inherit}

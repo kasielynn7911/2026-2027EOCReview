@@ -4,6 +4,7 @@
 (() => {
   const base = new URL('./', document.currentScript.src);
   const cards = {
+    formulas: { title: 'Formula Forge', detail: 'Build formulas · Explain your reasoning', path: 'formulas/', image: 'thumbnails/races.webp' },
     court: { title: 'Snowcourt Shootout', detail: '10 questions · Solo score', path: 'play.html?game=court', image: 'thumbnails/snowcourt.webp' },
     rescue: { title: 'Operation Whiteout', detail: '9 stations · Team rescue', path: 'play.html?game=rescue', image: 'thumbnails/whiteout.webp' },
     chess: { title: 'Algebra Checkmate', detail: 'Solo or two players', path: 'chess/', image: 'chess/cover.webp' },

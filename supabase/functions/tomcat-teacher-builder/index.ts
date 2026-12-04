@@ -64,6 +64,13 @@ Deno.serve(async request=>{
       if(lock.error)throw lock.error;
       if(lock.data?.state?.gamesLocked)return reply(423,{error:"Games are locked for this class."});
       if(typeof id!=="string"||!uuid.test(id))return reply(404,{error:"This game is unavailable."});
+      const gameKey="custom:"+id;
+      const control=await db.from("classroom_game_rules").select("game,locked,paused,only_game").eq("scope","a:"+block).in("game",["*",gameKey]);
+      if(control.error)throw control.error;
+      const individual=control.data.find(row=>row.game===gameKey);
+      const single=control.data.find(row=>row.game==="*")?.only_game;
+      if(individual?.locked||individual?.paused||(single&&single!==gameKey))
+        return reply(423,{error:"Your teacher has paused or locked this game."});
       const r=await db.from(games).select("id,title,theme,questions").eq("block",block).eq("id",id).maybeSingle();
       if(r.error)throw r.error;
       if(!r.data)return reply(404,{error:"This game is unavailable for this block."});

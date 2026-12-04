@@ -17,5 +17,20 @@
     throw Error('Only sample data is available in the trial.');
   }});
   window.initTeacherSettings();
+  const classes=document.createElement('select');classes.add(new Option('Sample class','sample'));
+  const policy={only:null,games:{}},student={player:'sample',name:'Sample Avery',correct:4,answered:5,review:0,frozen:false,touched:new Date().toISOString()};
+  window.ClassroomGames.teacher({classes,signedIn:()=>true,scopeFor:()=> 'sample',anchor:document.getElementById('sample-control'),
+    request:async (action,data)=>{
+      if(action==='catalog')return {games:[['formulas','Formula Forge'],['obby','Skyline Obby']]};
+      if(action==='control'){
+        policy.games[data.game]??={};
+        if(data.control==='only'){
+          policy.only=data.value?data.game:null;
+          if(data.value)policy.games[data.game].locked=false;
+        }else policy.games[data.game][data.control]=data.value;
+      }
+      if(action==='freeze')student.frozen=data.value;
+      return {policy,scores:[student],latest:[]};
+    }});
   document.querySelector('#teacher-game-builder').open=true;
 })();

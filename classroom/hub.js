@@ -9,6 +9,7 @@ const dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-
 let published = [];
 let makeup = [];
 let gamesOpen = false;
+let gamePolicy;
 const iso = date => date.toISOString().slice(0, 10);
 const today = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const week = new Date(today + "T12:00:00Z");
@@ -21,7 +22,8 @@ function activity(entry, date) {
   try { url = new URL(entry.url, document.baseURI); } catch { return null; }
   if (!["http:", "https:"].includes(url.protocol)) return null;
   const thumbnail = thumbnailFor(url);
-  if (thumbnail && !gamesOpen) return null;
+  const key=window.ClassroomGames.keyFor(url.href);
+  if(key&&(!gamesOpen||['checking','game-locked'].includes(window.ClassroomGames.access(gamePolicy,key))))return null;
   const item = document.createElement("li"), link = document.createElement("a");
   link.className = "activity-tile";
   link.href = url.href;
@@ -73,11 +75,27 @@ if (!labels[block]) {
       status === "unavailable" ? "Game access could not be confirmed. The class page will keep checking." : "Checking whether games are open.";
     render();
   });
+  function showGames(){
+    for(const item of el('game-cards').children){
+      const status=window.ClassroomGames.access(gamePolicy,item.dataset.game);
+      item.hidden=['checking','game-locked'].includes(status);
+    }
+  }
+  let checking=false;
+  async function checkGames(){
+    if(document.hidden||checking)return;
+    checking=true;
+    try{gamePolicy=await window.ClassroomGames.call('policy',{scope:'a:'+block});}
+    catch{gamePolicy=null;}
+    finally{checking=false;showGames();render();}
+  }
+  void checkGames();
+  setInterval(checkGames,2400);
   for (const [mode, card] of Object.entries(cards)) {
-    if (mode === "races") continue;
     const item = document.createElement("li"), link = document.createElement("a");
     link.className = "activity-tile";
     link.href = linkFor(mode, block);
+    item.dataset.game=mode;item.hidden=true;
     addContents(link, card.title, card.detail, card.image);
     item.append(link);
     el("game-cards").append(item);
@@ -95,11 +113,13 @@ if (!labels[block]) {
       play.searchParams.set("block",block);
       play.searchParams.set("game",game.id);
       link.href=play.href;
+      item.dataset.game='custom:'+game.id;
       const style=window.TomcatGameStyles.styles[game.theme]||window.TomcatGameStyles.styles.sprint;
       addContents(link,game.title,style.label,'thumbnails/'+style.art);
       item.append(link);
       el("game-cards").append(item);
     }
+    showGames();
   }).catch(()=>{});
   fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
     body:JSON.stringify({action:"catalog",block})}).then(async response=>{

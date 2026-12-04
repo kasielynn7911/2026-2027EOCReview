@@ -118,6 +118,17 @@ Deno.serve(async req=>{
       if(!uuid(id))return fail(404,"Choose a game.");
       const game=checked(await db.from("biology_games").select("id,title,theme,questions,updated_at").eq("id",id).eq("class_id",classId).maybeSingle());
       if(!game)return fail(404,"This game is unavailable in your class.");
+      const scope="b:"+classId, gameKey="custom:"+id;
+      const [gameRules,freeze]=await Promise.all([
+        db.from("classroom_game_rules").select("game,locked,paused,only_game").eq("scope",scope).in("game",["*",gameKey]),
+        db.from("classroom_game_players").select("frozen").eq("scope",scope).eq("game",gameKey).eq("player",student.id).maybeSingle()
+      ]);
+      const policies=checked(gameRules), own=policies.find((row:any)=>row.game===gameKey);
+      const only=policies.find((row:any)=>row.game==="*")?.only_game;
+      if(own?.locked||own?.paused||(only&&only!==gameKey)||checked(freeze)?.frozen)
+        return fail(423,"Your teacher has paused or locked this game.");
+      checked(await db.from("classroom_game_players").upsert({scope,game:gameKey,player:student.id,name:student.username,touched:date()},
+        {onConflict:"scope,game,player"}));
       const rowFilter=(query:any)=>query.eq("student_id",student.id).eq("game_id",id).eq("game_version",game.updated_at);
       if(action==="play"){
         const answers=checked(await rowFilter(db.from("biology_answers").select("question_index,choice,correct")).order("question_index"));
@@ -132,6 +143,10 @@ Deno.serve(async req=>{
       checked(await db.from("biology_answers").upsert({student_id:student.id,game_id:id,game_version:game.updated_at,
         question_index:index,choice,correct:question.answer===choice},{onConflict:"student_id,game_id,game_version,question_index",ignoreDuplicates:true}));
       const saved=checked(await rowFilter(db.from("biology_answers").select("choice,correct")).eq("question_index",index).single());
+      checked(await db.from("classroom_game_answers").upsert({
+        scope,game:gameKey,player:student.id,attempt:game.updated_at+":"+index,prompt:question.prompt,
+        response:question.choices[saved.choice],expected:question.choices[question.answer],standard:question.standard,correct:saved.correct
+      },{onConflict:"scope,game,player,attempt",ignoreDuplicates:true}));
       return reply(200,{choice:saved.choice,correct:saved.correct,expected:question.choices[question.answer],explanation:question.explanation});
     }
     if(!await auth(req,true))return fail(401,"Open your private Biology teacher dashboard.");

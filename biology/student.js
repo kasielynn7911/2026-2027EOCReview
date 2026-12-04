@@ -8,7 +8,33 @@
   const styles=window.TomcatGameStyles;
   const classRequest=(action,data)=>call(action,{classId,...data},authorization.get());
   const panel=$('play'),notice=$('notice');
-  let creating=false,currentGame=0;
+  let creating=false,currentGame=0,activeId='', checking=false,lastPresence=0;
+  const controls=window.ClassroomGames,scope='b:'+classId;
+  async function policy(){
+    if(checking||document.hidden)return;
+    checking=true;
+    try{
+      const state=await controls.call('policy',{scope});
+      for(const row of $('games').children)row.hidden=controls.access(state,row.dataset.game)==='game-locked';
+      $('games-access').textContent=[...$('games').children].some(row=>!row.hidden)?'':'Games are locked for now.';
+      if(!panel.hidden&&activeId){
+        const id=activeId,announce=Date.now()-lastPresence>12000;
+        const gate=await controls.call(announce?'presence':'state',{scope,game:'custom:'+id},{Authorization:'Bearer '+authorization.get()});
+        if(panel.hidden||id!==activeId)return;
+        if(announce)lastPresence=Date.now();
+        const blocked=gate.locked||gate.paused||gate.frozen;
+        panel.querySelector('.play-inputs').inert=blocked;
+        if(blocked)notice.textContent=gate.frozen?'Your game is frozen.':gate.paused?'Your teacher paused this game.':'Your teacher locked this game.';
+        else if(panel.dataset.blocked)notice.textContent='';
+        panel.dataset.blocked=blocked?'yes':'';
+      }
+    }catch(failure){
+      if(!panel.hidden){
+        panel.querySelector('.play-inputs').inert=true;panel.dataset.blocked='yes';
+        error(failure);
+      }else $('games-access').textContent='Game access could not be confirmed.';
+    }finally{checking=false;}
+  }
   function setAccount(token,username='',message=''){
     authorization.set(token);identity.set(username);
     $('account').hidden=Boolean(token);$('catalog').hidden=!token;
@@ -42,11 +68,13 @@
       while(saved.has(index))index++;
       const score=el('p'),board=el('div'),question=el('p'),choices=el('div'),feedback=el('p');
       const next=button('Next question',()=>{do{index++;}while(saved.has(index));render();});
-      const back=button('Back to class games',()=>{currentGame++;panel.hidden=true;});
+      const back=button('Back to class games',()=>{currentGame++;activeId='';panel.hidden=true;});
       feedback.setAttribute('role','status');
       choices.className='bio-answers';
-      panel.replaceChildren(back,el('h2',game.title),score,board,question,choices,feedback,next);
-      panel.hidden=false;
+      const inputs=el('div');inputs.className='play-inputs';inputs.inert=true;
+      inputs.append(board,question,choices,feedback,next);
+      panel.replaceChildren(back,el('h2',game.title),score,inputs);
+      panel.hidden=false;activeId=id;lastPresence=0;void policy();
       notice.textContent='';
       function drawBoard(){
         const total=saved.size;
@@ -85,9 +113,13 @@
   try{
     const data=await classRequest('catalog');
     $('class-title').textContent=data.name;
-    $('games').replaceChildren(...data.games.map(game=>{
+    const formula=el('li');formula.dataset.game='formulas';formula.hidden=true;
+    const cover=el('img');cover.alt='';cover.className='bio-thumbnail';cover.src='../classroom/thumbnails/races.webp';
+    const forge=el('a','Formula Forge');forge.href='../classroom/formulas/?class='+encodeURIComponent(classId);
+    formula.append(cover,' ',forge);
+    $('games').replaceChildren(formula,...data.games.map(game=>{
       const row=el('li');
-      row.className='bio-actions';
+      row.className='bio-actions';row.dataset.game='custom:'+game.id;row.hidden=true;
       const image=el('img');
       image.alt='';
       image.loading='lazy';
@@ -96,7 +128,7 @@
       row.append(image,button(game.title,()=>void openGame(game.id)));
       return row;
     }));
-    if(!data.games.length)$('games').append(el('li','No games have been posted yet.'));
+    void policy();setInterval(policy,2400);
     setAccount(authorization.get(),identity.get());
   }catch(failure){error(failure);return;}
   $('toggle').addEventListener('click',mode);

@@ -48,6 +48,9 @@
   if (!script.hasAttribute('data-guard')) return;
   const copy = {
     checking: ['Checking game access', 'This game will open when access is confirmed.'],
+    'game-locked': ['This game is locked','Return to your class page to see which games are open.'],
+    paused: ['Game paused','Your teacher will resume the game when it is time.'],
+    frozen: ['Your game is frozen','Ask your teacher to unfreeze your game.'],
     locked: ['Games are locked', 'Your teacher will unlock games when it’s time to play. You can still open assignments and make-up work.'],
     unavailable: ['Reconnecting to your class', 'The game will reopen when we can confirm game access.'],
     class: ['Open your class link', 'Choose your class in Clever before opening a game.'],
@@ -79,7 +82,10 @@
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) dialog.close();
   }
-  const watcher = watch(initial, display);
+  let classState='checking',gameState=window.ClassroomGames?'checking':'open';
+  const redraw=()=>display(classState==='open'?gameState:classState);
+  const watcher=watch(initial,status=>{classState=status;redraw();});
+  const controls=window.ClassroomGames?.guard(initial,status=>{gameState=status;redraw();});
   const setLink = () => { back.href = new URL('?block=' + activeBlock, base); };
   setLink();
   window.tomcatPlayGate = {
@@ -89,10 +95,11 @@
       activeBlock = numeric === 0 ? 5 : numeric;
       setLink();
       watcher.setBlock(activeBlock);
+      controls?.setBlock(activeBlock);
     },
     locked(value) {
       this.setBlock(value);
-      display('locked');
+      classState='locked';redraw();
     },
   };
 })();

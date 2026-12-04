@@ -5,7 +5,7 @@
   const app=$('app'), status=$('page-status');
   const authorization=slot('biology-warren-teacher-v1');
   const request=(action,data)=>call(action,data,authorization.get());
-  const classSelect=$('class-results');
+  const classSelect=$('class-results'),controlClass=$('control-class');
   function showError(error){status.textContent=error.message;}
   function studentLink(id){
     const url=new URL('./index.html',location.href);
@@ -13,9 +13,11 @@
     return url.href;
   }
   function renderClasses(classes){
-    const previous=classSelect.value;
-    classSelect.replaceChildren(...classes.map(item=>new Option(item.name,item.id)));
-    if(classes.some(item=>item.id===previous))classSelect.value=previous;
+    for(const select of [classSelect,controlClass]){
+      const previous=select.value;
+      select.replaceChildren(...classes.map(item=>new Option(item.name,item.id)));
+      if(classes.some(item=>item.id===previous))select.value=previous;
+    }
     $('class-links').replaceChildren(...classes.map(item=>{
       const line=el('li');
       line.className='bio-actions';
@@ -45,6 +47,8 @@
     renderClasses(library.classes);
     builder=window.initTeacherBuilder({subject:'Biology',saveStandards:true,signedIn:()=>Boolean(authorization.get()),
       workspaceRequest:request});
+    window.ClassroomGames.teacher({headers:()=>({Authorization:'Bearer '+authorization.get()}),signedIn:()=>Boolean(authorization.get()),
+      classes:controlClass,scopeFor:value=>'b:'+value,anchor:$('biology-class-links')});
     app.hidden=false;
     $('teacher-game-builder').open=true;
     status.textContent='';

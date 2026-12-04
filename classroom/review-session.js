@@ -6,7 +6,7 @@
   const reviewRoot=new URL('../',script.src);
   const reviewPages=new Set(['','index.html','tct-formula-game.html','classroom/','classroom/index.html','classroom/play.html',
     'classroom/chess/','classroom/chess/index.html','classroom/missions/','classroom/missions/index.html',
-    'classroom/coaster/','classroom/coaster/index.html','classroom/obby/','classroom/obby/index.html']);
+    'classroom/formulas/','classroom/formulas/index.html','classroom/coaster/','classroom/coaster/index.html','classroom/obby/','classroom/obby/index.html']);
   const inputBlock=Number(new URLSearchParams(location.search).get('block'));
   let block=[1,3,4,5].includes(inputBlock)?inputBlock:script.dataset.review==='race'?5:1;
   const inactivity=12*60*1000;
@@ -123,6 +123,7 @@
 
   function showStatus() {
     const current=seats().filter(Boolean);
+    window.ClassroomGames?.track(block,current.map(person=>person.name));
     open.hidden=current.length>0;
     finish.hidden=current.length===0;
     status.textContent=current.length?'Review session · '+current.map(person=>person.name).join(' and '):'';
@@ -258,6 +259,7 @@
     store(namesKey(),list);
     const attempt={...event,id:event.id||crypto.randomUUID()};
     store(prefix+'event:'+block+':'+attempt.id,{person,event:attempt});
+    window.ClassroomGames?.record(block,person.name,attempt);
     flush();
   }
   function standard(code) {
