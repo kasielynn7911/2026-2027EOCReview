@@ -110,3 +110,4 @@
   outline: 2px solid currentColor;
   outline-offset: -4px;
 }
+.lock-in-notes p, .lock-in-notes ul { margin-block: .45rem; }

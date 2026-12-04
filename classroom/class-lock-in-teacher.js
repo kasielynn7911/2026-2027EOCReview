@@ -9,6 +9,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   const actions=(...children)=>{const group=el('div');group.className='lock-in-actions';group.append(...children);return group;};
   const panel=el('details');panel.id='teacher-lesson';panel.className='panel lock-in';
   const classSelect=el('select');
+  const lastClassKey='class-lock-in-last-class:'+location.pathname;
   const editor=el('details');editor.className='lock-in-editor';
   const title=Object.assign(el('input'),{maxLength:120,placeholder:'Lesson title'});
   const seconds=Object.assign(el('input'),{type:'number',min:'10',max:'59',step:'1',value:'45'});
@@ -23,10 +24,15 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   const keyList=el('div'),keyStatus=el('p');
   keyStatus.setAttribute('role','status');
   const uploadStatus=el('p');uploadStatus.setAttribute('role','status');
+  const draftStatus=el('p');draftStatus.setAttribute('role','status');
+  const savedFiles=el('ul');savedFiles.hidden=true;
+  const drafts=window.createClassLockInDrafts({headers,onStatus:(selected,text)=>{
+    if(scope===selected)draftStatus.textContent=text;
+  }});
   const notice=el('p');notice.setAttribute('role','status');
   const live=el('div'),board=el('dialog');
   board.className='lock-in lock-in-board';board.setAttribute('aria-label','Promethean board presentation');
-  const boardTitle=el('h2'),boardMode=el('p'),boardNotes=el('p'),boardQuestion=el('h3'),boardTime=el('output');
+  const boardTitle=el('h2'),boardMode=el('p'),boardNotes=el('div'),boardQuestion=el('h3'),boardTime=el('output');
   const boardChoices=el('ol'),boardAnswer=el('p'),boardMedia=el('div');
   boardTime.className='lock-in-clock';boardChoices.className='lock-in-choices';
   boardNotes.className='lock-in-notes';
@@ -37,28 +43,122 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     paused:'Timer paused',closed:'Time’s up',reveal:'Answer reveal',finished:'Lesson complete'
   };
   let scope='',state={},dirty=false,busy=false,reading=false,revision=0,media=null,lastReport='',lastBoard='',requestOwnToken=0;
-  const mediaByClass=new Map();
+  let files={},loadingDraft=false,draftReady=false,draftGeneration=0,publishing=false,imports=0;
+  const grouped=()=>scope==='a:all';
+  const assetLabels={board:'Board file',questions:'Question source',key:'Answer key source'};
+  function snapshot(){
+    return {title:title.value,seconds:seconds.value,lesson:lesson.value,questions:questions.value,assets:{...files}};
+  }
+  function queueDraft(){
+    drafts.update(scope,snapshot());
+  }
+  function changed(){
+    dirty=true;
+    queueDraft();
+  }
+  function savedFileList(){
+    const links=Object.entries(files).map(([kind,asset])=>{
+      const line=el('li');
+      const open=button(assetLabels[kind]+': '+asset.name,async()=>{
+        const selected=scope;
+        const tab=window.open('about:blank','_blank');
+        if(tab)tab.opener=null;
+        try{
+          const {url}=await drafts.file(selected,kind);
+          if(tab)tab.location.href=url;
+          else location.assign(url);
+        }catch(error){tab?.close();draftStatus.textContent=error.message;}
+      });
+      line.append(open);
+      return line;
+    });
+    savedFiles.replaceChildren(...links);
+    savedFiles.hidden=!links.length;
+  }
+  async function restoreBoard(selected){
+    if(!files.board||scope!==selected)return;
+    const path=files.board.path;
+    const {url}=await drafts.file(selected,'board');
+    if(scope!==selected||files.board?.path!==path)return;
+    if(media?.local)URL.revokeObjectURL(media.url);
+    media={url,image:files.board.type.startsWith('image/'),local:false};
+    material();
+  }
+  async function loadDraft(selected,generation){
+    try{
+      const row=await drafts.load(selected);
+      if(generation!==draftGeneration)return;
+      draftReady=true;
+      const draft=row.pending||row.content;
+      if(!draft)return;
+      title.value=draft.title||'';
+      seconds.value=draft.seconds||'45';
+      lesson.value=draft.lesson||'';
+      questions.value=draft.questions||'';
+      files=draft.assets||{};
+      dirty=true;
+      syncPublishedDraft();
+      savedFileList();
+      draftStatus.textContent=row.pending?'Draft changes pending…':'Draft restored.';
+      if(files.board)void restoreBoard(selected).catch(error=>{if(scope===selected)draftStatus.textContent=error.message;});
+    }catch(error){
+      if(generation===draftGeneration)draftStatus.textContent=error.message;
+    }finally{
+      if(generation===draftGeneration){loadingDraft=false;paint();void poll();}
+    }
+  }
+  function syncPublishedDraft(){
+    if(grouped()||!state.questions)return;
+    if(!dirty||title.value.trim()!==(state.title||'')||lesson.value.trim()!==(state.lesson||'')||
+      Number(seconds.value)!==(state.seconds||45))return;
+    try{
+      const items=readQuestions().map(item=>({...item,
+        prompt:item.prompt.trim(),choices:item.choices.map(value=>value.trim()),
+        standard:item.standard?.trim(),explanation:item.explanation?.trim(),
+        choiceFeedback:item.choiceFeedback?.map(value=>value.trim())
+      }));
+      if(encode(items,{lesson:true})===encode(state.questions,{lesson:true}))dirty=false;
+    }catch{}
+  }
+  async function persistFile(file,kind,current){
+    const selected=scope;
+    const asset=await drafts.upload(selected,kind,file);
+    if(!current())return;
+    files={...files,[kind]:asset};
+    savedFileList();
+    queueDraft();
+    await drafts.flush(selected);
+  }
 
   function syncClasses(){
     const options=[...classes.options].filter(option=>{
       const scope=scopeFor(option.value);
       return /^a:(1|3|4|5)$/.test(scope)||/^b:[a-f0-9-]{36}$/i.test(scope);
     });
-    const current=classSelect.value;
+    let current=classSelect.value;
+    try{current||=localStorage.getItem(lastClassKey)||'';}catch{}
+    if(options.some(option=>scopeFor(option.value)==='a:1'))options.push(new Option('All classes (except TCT)','all'));
     classSelect.replaceChildren(...options.map(option=>new Option(option.textContent,option.value)));
     if(options.some(option=>option.value===current))classSelect.value=current;
     else if(options.some(option=>option.value===classes.value))classSelect.value=classes.value;
     else if(options.length)classSelect.selectedIndex=0;
   }
   function selectClass(){
+    if(media?.local)URL.revokeObjectURL(media.url);
     scope=classSelect.value?scopeFor(classSelect.value):'';
-    media=mediaByClass.get(scope)||null;
+    if(scope)try{localStorage.setItem(lastClassKey,classSelect.value);}catch{}
+    media=null;files={};
     state={};dirty=false;lastBoard='';lastReport='';revision++;
+    const generation=++draftGeneration;
+    draftReady=false;
+    loadingDraft=Boolean(scope&&signedIn()&&panel.open);
     title.value=lesson.value=questions.value='';seconds.value='45';
     lessonFile.value=questionFile.value=keyFile.value='';boardMedia.replaceChildren();
     keyStatus.textContent='';keyList.replaceChildren();answerKey.open=false;
     report.replaceChildren();notice.textContent='';uploadStatus.textContent='';
-    if(scope){paint();void poll();}
+    draftStatus.textContent='';savedFileList();
+    paint();
+    if(loadingDraft)void loadDraft(scope,generation);
   }
   function material(){
     if(!media){boardMedia.replaceChildren();return;}
@@ -75,11 +175,13 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   async function upload(control,apply){
     const file=control.files[0],selected=scope;
     if(!file)return;
+    imports++;classSelect.disabled=true;paint();
     try{
       const current=()=>selected===scope&&control.files[0]===file;
       const result=await apply(file,current);
-      if(current())uploadStatus.textContent=result||'Loaded '+file.name+'.';
-    }catch(error){if(selected===scope)uploadStatus.textContent=error.message;}
+      if(current())uploadStatus.textContent=result||'Saved '+file.name+'.';
+    }catch(error){if(selected===scope&&control.files[0]===file)uploadStatus.textContent=error.message;}
+    finally{imports--;classSelect.disabled=imports>0;paint();}
   }
   lessonFile.addEventListener('change',()=>void upload(lessonFile,async(file,current)=>{
     if(file.size>25*1024*1024)throw Error('Choose a lesson file under 25 MB.');
@@ -88,21 +190,20 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     if(image||pdf){
       if(pdf&&await file.slice(0,5).text()!=='%PDF-')throw Error('That file is not a readable PDF.');
       if(!current())return;
-      const previous=mediaByClass.get(scope);
-      if(previous)URL.revokeObjectURL(previous.url);
-      media={url:URL.createObjectURL(pdf?new Blob([file],{type:'application/pdf'}):file),image};
-      mediaByClass.set(scope,media);
+      if(media?.local)URL.revokeObjectURL(media.url);
+      media={url:URL.createObjectURL(pdf?new Blob([file],{type:'application/pdf'}):file),image,local:true};
       material();
+      await persistFile(file,'board',current);
       return;
     }
     if(!/\.(txt|md)$/i.test(file.name))throw Error('Upload a text, PDF, or image file.');
     if(file.size>24000)throw Error('Choose a text lesson under 24 KB.');
     const text=await file.text();
-    if(current()){lesson.value=text;dirty=true;}
+    if(current()){lesson.value=text;changed();await drafts.flush(scope);}
   }));
   function writeDraft(items){
-    dirty=true;
     writeQuestions(items);
+    changed();
     renderAnswerKey();
   }
   const progress=current=>message=>{if(current())uploadStatus.textContent=message;};
@@ -115,6 +216,8 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
         if(!title.value.trim())title.value=file.name.replace(/\.pdf$/i,'').slice(0,120);
         writeDraft(items);
         answerKey.open=true;
+        await drafts.flush(scope);
+        if(current())await persistFile(file,'questions',current);
       }
       const missing=items.filter(item=>item.answer==null).length;
       return 'Imported '+items.length+' questions.'+(missing?' '+missing+' need an answer key.':' Review the answer key.')+
@@ -123,7 +226,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     if(file.size>850000)throw Error('Choose a question file under 850 KB.');
     const draft=parse(await file.text(),{lesson:true});
     if(!draft.length)throw Error('The file has no questions.');
-    if(current())writeDraft(draft);
+    if(current()){writeDraft(draft);await drafts.flush(scope);if(current())await persistFile(file,'questions',current);}
   }));
   keyFile.addEventListener('change',()=>void upload(keyFile,async(file,current)=>{
     const key=await (async()=>{
@@ -144,9 +247,11 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     });
     if(!matched)throw Error('The answer numbers do not match your imported questions.');
     writeDraft(updated);
+    await drafts.flush(scope);
+    if(current())await persistFile(file,'key',current);
     return 'Matched '+matched+' of '+items.length+' answers. Review the private answer key.';
   }));
-  for(const input of [title,seconds,lesson,questions])input.addEventListener('input',()=>{dirty=true;});
+  for(const input of [title,seconds,lesson,questions])input.addEventListener('input',changed);
   questions.addEventListener('change',renderAnswerKey);
 
   function renderAnswerKey(){
@@ -173,7 +278,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
       select.disabled=!editable;
       select.addEventListener('change',()=>{
         item.answer=select.value===''?null:Number(select.value);
-        dirty=true;writeQuestions(items);updateLabel();
+        writeQuestions(items);changed();updateLabel();
       });
       entry.append(label,field('Correct answer',select));
       const reasons=item.choiceFeedback||[];
@@ -182,7 +287,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
         const input=Object.assign(el('textarea'),{rows:2,maxLength:700,value:item.choiceFeedback[i],readOnly:!editable});
         input.addEventListener('input',()=>{
           item.choiceFeedback[i]=input.value;
-          dirty=true;writeQuestions(items);
+          writeQuestions(items);changed();
         });
         entry.append(field('Explain '+letter(i)+'. '+choice,input));
       }
@@ -223,6 +328,9 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     }finally{draftKeyButton.disabled=false;}
   }
   classSelect.addEventListener('change',selectClass);
+  addEventListener('beforeunload',event=>{
+    if(imports){event.preventDefault();event.returnValue=true;}
+  });
 
   async function send(action,data={}){
     if(!scope||!signedIn()||busy)return;
@@ -239,19 +347,34 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     }catch(error){if(scope===requested)notice.textContent=error.message;}
     finally{busy=false;paint();}
   }
-  function save(){
+  async function save(){
+    if(!scope||loadingDraft||busy||publishing||imports)return;
+    const selected=scope;
+    publishing=true;paint();
     try{
+      queueDraft();
+      const {version}=await drafts.flush(selected);
+      if(scope!==selected)return;
       const draft=readQuestions(),time=Number(seconds.value);
       if(!title.value.trim()||draft.length<1||draft.length>100)
         throw Error('Enter a lesson title and between 1 and 100 questions.');
       const missing=draft.findIndex(question=>!Number.isInteger(question.answer));
       if(missing!==-1){
         answerKey.open=true;
-        throw Error('Choose the correct answer for question '+(draft[missing].number??missing+1)+' in the private answer key.');
+        throw Error('Draft saved. Choose the correct answer for question '+(draft[missing].number??missing+1)+' before starting a lesson.');
       }
       if(!Number.isInteger(time)||time<10||time>59)throw Error('Choose a timer from 10 to 59 seconds.');
-      return send('save',{title:title.value,lesson:lesson.value,seconds:time,questions:draft});
-    }catch(error){notice.textContent=error.message;}
+      const plan={title:title.value,lesson:lesson.value,seconds:time,questions:draft};
+      if(grouped()){
+        busy=true;paint();
+        try{
+          await call(scope,'save_group',{teacher:true,version,...plan},headers());
+          for(const block of [1,3,4])drafts.invalidate('a:'+block);
+          if(scope===selected)notice.textContent='Saved to Blocks 1, 3, and 4. Choose a block to start teaching.';
+        }finally{busy=false;paint();}
+      }else await send('save',plan);
+    }catch(error){if(scope===selected)notice.textContent=error.message;}
+    finally{publishing=false;paint();}
   }
   async function draft(){
     if(!generate||!lesson.value.trim()){uploadStatus.textContent='Enter lesson text to draft questions.';return;}
@@ -269,11 +392,12 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   draftButton.hidden=!generate;
   const saveButton=button('Save lesson',()=>void save());
   const start=button('Start teaching',()=>{
-    if(dirty){notice.textContent='Save your changes before starting.';return;}
+    if(dirty||publishing){notice.textContent='Save your changes before starting.';return;}
     void send('start');
   });
   const openBoard=button('Present on board',async()=>{
     if(!board.open)board.showModal();
+    if(files.board&&!media?.local)void restoreBoard(scope).catch(error=>{draftStatus.textContent=error.message;});
     try{await board.requestFullscreen?.();}catch{}
   });
   const closeBoard=button('Back to teacher dashboard',async()=>{
@@ -297,9 +421,44 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   const boardBar=actions(open,pause,resume,reveal,next,closeBoard);
   const remoteButtons=[open,pause,resume,reveal,next].map(control=>button(control.textContent,()=>control.click()));
   board.append(boardTitle,boardMode,boardNotes,boardMedia,boardQuestion,boardTime,boardChoices,boardAnswer,boardBar);
+  const bullet=button('Bulleted list',()=>{
+    const from=lesson.selectionStart===0?0:lesson.value.lastIndexOf('\n',lesson.selectionStart-1)+1;
+    const next=lesson.value.indexOf('\n',Math.max(from,lesson.selectionEnd-1));
+    const end=next<0?lesson.value.length:next;
+    const lines=lesson.value.slice(from,end).split('\n');
+    const marker=/^\s*(?:[-*]|•)\s+/;
+    const remove=lines.every(line=>marker.test(line));
+    const text=lines.map(line=>remove?line.replace(marker,''):marker.test(line)?line:'- '+line).join('\n');
+    lesson.setRangeText(text,from,end,'end');
+    lesson.focus();changed();
+  });
+  lesson.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.shiftKey||lesson.selectionStart!==lesson.selectionEnd)return;
+    const cursor=lesson.selectionStart,start=lesson.value.lastIndexOf('\n',cursor-1)+1;
+    const prefix=lesson.value.slice(start,cursor);
+    if(!/^\s*(?:[-*]|•)\s+/.test(prefix))return;
+    event.preventDefault();
+    if(/^\s*(?:[-*]|•)\s+$/.test(prefix))lesson.setRangeText('',start,cursor,'end');
+    else lesson.setRangeText('\n- ',cursor,cursor,'end');
+    changed();
+  });
+  function paintNotes(text){
+    boardNotes.replaceChildren();
+    let list=null;
+    for(const line of text.split('\n')){
+      const entry=/^\s*(?:[-*]|•)\s+(.*)$/.exec(line);
+      if(entry){
+        if(!list){list=el('ul');boardNotes.append(list);}
+        list.append(el('li',entry[1]));
+      }else{
+        list=null;
+        if(line.trim())boardNotes.append(el('p',line));
+      }
+    }
+  }
   editor.append(el('summary','Prepare or upload your lesson'),field('Lesson title',title),field('Timer per question (seconds)',seconds),
-    field('Teaching notes for the board',lesson),field('Upload lesson text, PDF, or image',lessonFile),
-    el('p','PDFs and images are projected from this browser. Text notes and questions are saved with the class lesson.'),
+    field('Teaching notes for the board',lesson),actions(bullet),field('Upload lesson text, PDF, or image',lessonFile),
+    savedFiles,
     field('Multiple-choice questions',questions),field('Import questions from PDF, CSV, TSV, or JSON',questionFile),
     actions(draftButton,saveButton),uploadStatus);
   const draftKeyButton=button('Draft answers and explanations',()=>void draftKey());
@@ -308,7 +467,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   answerKey.addEventListener('toggle',()=>{if(answerKey.open)renderAnswerKey();});
   editor.open=true;
   live.append(privateMode,actions(start,openBoard,finish,focus,lock,only),actions(...remoteButtons),reportPanel);
-  panel.append(el('summary','Teacher Lesson · Class Lock-In'),field('Class',classSelect),editor,answerKey,notice,live,board);
+  panel.append(el('summary','Teacher Lesson · Class Lock-In'),field('Class',classSelect),draftStatus,editor,answerKey,notice,live,board);
   anchor.after(panel);
   const shortcut=document.querySelector('[data-open-teacher-lesson]');
   shortcut?.addEventListener('click',()=>{
@@ -375,7 +534,11 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     const phase=state.phase||'setup',hasLesson=Boolean(state.questions?.length);
     const active=!['setup','finished'].includes(phase);
     editor.hidden=active;
+    editor.inert=loadingDraft||publishing;
+    answerKey.inert=loadingDraft||publishing;
     keyTools.hidden=active;
+    live.hidden=grouped();
+    saveButton.textContent=grouped()?'Save lesson to Blocks 1, 3, and 4':'Save lesson';
     privateMode.textContent=(statuses[phase]||statuses.setup)+(state.locked?' · Game locked.':'');
     boardMode.textContent=statuses[phase]||statuses.setup;
     boardTitle.textContent=state.title||'Class Lock-In';
@@ -384,7 +547,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     if(signature!==lastBoard){
       lastBoard=signature;
       boardQuestion.textContent=active&&state.question?'Question '+state.position+' of '+state.total+' · '+state.question.prompt:'';
-      boardNotes.textContent=phase==='teach'?state.lesson||'':'';
+      paintNotes(phase==='teach'?state.lesson||'':'');
       boardMedia.hidden=phase!=='teach';
       boardChoices.replaceChildren(...(active?(state.question?.choices||[]):[]).map((choice,index)=>{
         const node=el('li',letter(index)+'. '+choice);
@@ -409,12 +572,15 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     openBoard.hidden=!active;
     finish.hidden=!active;
     for(const control of [start,openBoard,finish,focus,lock,only,saveButton])control.disabled=busy||!scope;
+    start.disabled||=Boolean(imports)||loadingDraft;
+    saveButton.disabled||=Boolean(imports)||loadingDraft;
     focus.hidden=lock.hidden=only.hidden=!hasLesson;
     renderReport();
   }
   function update(next){
     const phaseChanged=state.phase!==next.phase;
     state=next;
+    syncPublishedDraft();
     const before=questions.value;
     if(!dirty&&state.questions){
       title.value=state.title||'';
@@ -426,7 +592,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     paint();
   }
   async function poll(){
-    if(!scope||reading||busy||!signedIn()||(!panel.open&&!board.open)||document.hidden)return;
+    if(!scope||grouped()||loadingDraft||reading||busy||!signedIn()||(!panel.open&&!board.open)||document.hidden)return;
     reading=true;
     const version=revision;
     try{
@@ -436,7 +602,12 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     finally{reading=false;}
   }
   panel.addEventListener('toggle',()=>{
-    if(panel.open){if(!scope){syncClasses();selectClass();}else void poll();}
+    if(!panel.open||!signedIn())return;
+    if(!scope){syncClasses();selectClass();return;}
+    if(!draftReady&&!loadingDraft){
+      loadingDraft=true;paint();
+      void loadDraft(scope,draftGeneration);
+    }else void poll();
   });
   new MutationObserver(()=>{
     if(panel.open){const selected=classSelect.value;syncClasses();if(classSelect.value!==selected)selectClass();}

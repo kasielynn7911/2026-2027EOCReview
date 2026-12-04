@@ -100,27 +100,105 @@ async function feedbackDraft(body:any,scope:string){
   })});
 }
 
+const drafts="class_lock_in_drafts";
+const bucket=db.storage.from("class-lock-in-files");
+const assetKinds=["board","questions","key"];
+const mimeByExtension:Record<string,string>={pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",
+  webp:"image/webp",gif:"image/gif",avif:"image/avif",bmp:"image/bmp",txt:"text/plain",md:"text/markdown",
+  csv:"text/csv",tsv:"text/tab-separated-values",json:"application/json"};
+
+function filePath(scope:string){return scope.replace(":","-");}
+function canonical(value:any):any{
+  if(Array.isArray(value))return value.map(canonical);
+  if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])]));
+  return value;
+}
+
+async function draftAction(action:string,scope:string,body:any){
+  if(action==="draft_upload"){
+    const kind=body.kind;
+    const name=clean(body.name,160),ext=name.split(".").at(-1)?.toLowerCase()||"";
+    const board=["pdf","jpg","jpeg","png","webp","gif","avif","bmp"];
+    const documents=kind==="key"?["pdf","txt"]:["pdf","csv","tsv","json","txt","md"];
+    if(!assetKinds.includes(kind)||!(kind==="board"?board:documents).includes(ext))
+      return error(400,"This file type cannot be saved for the lesson.");
+    const path=filePath(scope)+"/"+kind+"/"+crypto.randomUUID()+"."+ext;
+    const result=read(await bucket.createSignedUploadUrl(path));
+    return reply(200,{url:result.signedUrl,asset:{path,name,type:mimeByExtension[ext]}});
+  }
+
+  const current=()=>db.from(drafts).select("version,content").eq("scope",scope).maybeSingle().then(read);
+  if(action==="draft_load"){
+    const row=await current();
+    return reply(200,row||{version:0,content:null});
+  }
+  if(action==="draft_file"){
+    if(!assetKinds.includes(body.kind))return error(400,"Choose a saved file.");
+    const asset=(await current())?.content?.assets?.[body.kind];
+    if(!asset)return error(404,"This lesson does not have that file.");
+    const result=read(await bucket.createSignedUrl(asset.path,3600));
+    return reply(200,{url:result.signedUrl});
+  }
+  const {version}=body;
+  if(!Number.isInteger(version)||version<0)return error(400,"Reload the lesson draft and try again.");
+  const raw=body.content;
+  if(!raw||typeof raw.questions!=="string"||raw.questions.length>850000)
+    return error(400,"The draft is too large to save.");
+  const assets:Record<string,unknown>={};
+  for(const kind of assetKinds){
+    const asset=raw.assets?.[kind];
+    if(!asset)continue;
+    const parts=typeof asset.path==="string"?asset.path.split("/"):[];
+    const owner=parts[0];
+    const base=parts[2]?.split(".")||[];
+    const type=mimeByExtension[base[1]];
+    const shared=(scope==="a:1"||scope==="a:3"||scope==="a:4")&&owner==="a-all";
+    if(parts.length!==3||(owner!==filePath(scope)&&!shared)||parts[1]!==kind||!uuid.test(base[0]||"")||base.length!==2||!type)
+      return error(400,"This file does not belong to the lesson.");
+    assets[kind]={path:asset.path,name:clean(asset.name,160),type};
+  }
+  const content={title:clean(raw.title,120),lesson:typeof raw.lesson==="string"?raw.lesson.slice(0,24000):"",
+    seconds:clean(raw.seconds,5),questions:raw.questions,assets};
+  const row=version===0?
+    read(await db.from(drafts).upsert({scope,content},{onConflict:"scope",ignoreDuplicates:true}).select("version").maybeSingle()):
+    read(await db.from(drafts).update({content,version:version+1}).eq("scope",scope).eq("version",version).select("version").maybeSingle());
+  if(row)return reply(200,row);
+  const latest=await current();
+  if(latest&&JSON.stringify(canonical(latest.content))===JSON.stringify(canonical(content)))return reply(200,{version:latest.version});
+  return error(409,"A newer draft was saved from another tab. Keep this tab open and copy any edits before reloading.");
+}
+
 Deno.serve(async request=>{
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
   if(request.method!=="POST"||(request.headers.has("origin")&&request.headers.get("origin")!==origin))
     return error(405,"Request unavailable.");
   try{
     const raw=await request.text();
-    if(raw.length>900000)return error(413,"Choose a smaller lesson or question file.");
+    if(raw.length>1900000)return error(413,"Choose a smaller lesson or question file.");
     let body;try{body=JSON.parse(raw);}catch{return error(400,"Invalid request.");}
     const {scope,action}=body||{};
-    if(typeof scope!=="string"||!(/^a:(1|3|4|5)$/.test(scope)||(scope.startsWith("b:")&&uuid.test(scope.slice(2)))))
+    if(typeof scope!=="string"||!(/^a:(1|3|4|5|all)$/.test(scope)||(scope.startsWith("b:")&&uuid.test(scope.slice(2)))))
       return error(400,"Choose a class.");
     const forTeacher=body.teacher===true||action==="evidence";
+    const draftActions=["draft_load","draft_save","draft_file","draft_upload"];
+    if(scope==="a:all"&&(!forTeacher||![...draftActions,"save_group","draft_feedback"].includes(action)))return error(400,"Choose one class to teach.");
+    if(action==="save_group"&&scope!=="a:all")return error(400,"Choose All classes (except TCT).");
     let person=null;
     if(forTeacher){
       if(!await teacher(request,scope))return error(401,"Sign in to the teacher dashboard.");
-      if(!["status","save","start","open","pause","resume","reveal","next","finish","focus","freeze","rule","evidence","draft_feedback"].includes(action))
+      if(!["status","save","start","open","pause","resume","reveal","next","finish","focus","freeze","rule","evidence","draft_feedback","save_group",...draftActions].includes(action))
         return error(400,"Choose a lesson action.");
     }else{
       if(!["status","join","answer","away"].includes(action))return error(400,"Choose a student action.");
       person=await student(request,scope);
       if(!person)return error(401,"Sign in to your class dashboard.");
+    }
+    if(draftActions.includes(action))return await draftAction(action,scope,body);
+    if(action==="save_group"){
+      const payload=plan(body);
+      if(!payload||!Number.isInteger(body.version))return error(400,"Save the draft and complete the answer key first.");
+      const saved=read(await db.rpc("class_lock_in_publish_group",{p_plan:payload,p_version:body.version}));
+      return saved?reply(200,{saved:true}):error(409,"The lesson was not copied. Finish any active lesson in Blocks 1, 3, or 4, then try again.");
     }
     if(action==="draft_feedback")return await feedbackDraft(body,scope);
     if(action==="evidence"){
