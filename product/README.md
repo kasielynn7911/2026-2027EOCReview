@@ -1,4 +1,4 @@
-# Level Up Lab
+# Project Dashboard
 
 This pilot runs as a separate Node application with its own SQLite database. Use fictional teacher profiles and student nicknames. It reuses the five existing alternate-number review banks, which are loaded as question data on the server.
 

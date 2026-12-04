@@ -92,7 +92,7 @@ test('fictional classes isolate results, reusable sets, assistant access, appear
     assert.equal((await post('/teacher/classes/' + second.id + '/assignments', {}, cedar)).status, 404);
     assert.equal((await post('/teacher/classes', { name: 'Wrong origin' }, cedar, 'https://example.com')).status, 403);
 
-    assert.match(await (await get('/teacher', cedar)).text(), /Level Up Lab/);
+    assert.match(await (await get('/teacher', cedar)).text(), /Project Dashboard/);
     const manual = {
       title: 'Earth and space',
       prompt: 'What is the closest star to Earth?',

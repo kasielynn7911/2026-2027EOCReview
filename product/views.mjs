@@ -4,7 +4,7 @@ import { letters, maxQuestions } from './question-sets.mjs';
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const h = escapeHtml;
-const brand = 'Level Up Lab';
+const brand = 'Project Dashboard';
 export const patterns = ['none', 'grid', 'dots', 'diagonal', 'checkerboard', 'waves', 'topographic', 'stripes', 'hexagon'];
 
 export function page(title, body, { theme = '', script = '' } = {}) {

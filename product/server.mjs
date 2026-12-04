@@ -568,5 +568,5 @@ createServer((req, res) => {
     }
   });
 }).listen(Number(env.PORT || 4170), env.HOST || '127.0.0.1', () => {
-  console.log('Level Up Lab pilot at ' + publicOrigin.origin);
+  console.log('Project Dashboard pilot at ' + publicOrigin.origin);
 });
