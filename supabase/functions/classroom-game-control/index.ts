@@ -96,6 +96,35 @@ Deno.serve(async req=>{
       const names=new Map(read(people).map((p:any)=>[p.player,p.name]));
       return respond(200,{policy,scores:read(scores),latest:read(latest).map((row:any)=>({...row,name:names.get(row.player)||"Student"}))});
     }
+    if(["competition_join","competition_board","competition_score"].includes(action)){
+      if(bio(scope)||game!=="obby")return error(400,"Open Skyline Obby from your class page.");
+      const person=await participant(req,scope,body);
+      if(!person)return error(401,"Check in to join Class Competition.");
+      const rule=gate(await settings(scope),game);
+      const student=read(await session(scope,game,person.id));
+      if(rule.locked||rule.paused||student?.frozen)return error(423,"Skyline Obby is locked or paused.");
+      const day=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",dateStyle:"short"}).format(new Date());
+      const cup="obby-cup:"+day;
+      const alias="Runner "+(await digest(scope+day+person.id)).slice(0,7).toUpperCase();
+      if(action==="competition_join"){
+        read(await db.from(players).upsert({scope,game:cup,player:person.id,name:alias,touched:timestamp()},
+          {onConflict:"scope,game,player"}));
+        return respond(200,{alias});
+      }
+      if(!read(await session(scope,cup,person.id)))return error(401,"Join Class Competition first.");
+      if(action==="competition_score"){
+        if(!Number.isSafeInteger(body.checkpoint)||body.checkpoint<1||body.checkpoint>100000)
+          return error(400,"Finish a checkpoint first.");
+        await archiveAttempt(scope,cup,person,"checkpoint:"+body.checkpoint,{
+          prompt:"Course checkpoint",response:String(body.checkpoint),correct:true
+        });
+        return respond(200,{ok:true});
+      }
+      const totals=read(await db.rpc("classroom_game_scores",{p_scope:scope,p_game:cup}));
+      const ranked=totals.map(({name,correct}:any)=>({alias:name,checkpoints:Number(correct)}))
+        .sort((a:any,b:any)=>b.checkpoints-a.checkpoints||a.alias.localeCompare(b.alias)).slice(0,20);
+      return respond(200,{rows:ranked});
+    }
     if(!validGame||!["presence","record","state","formula_open","formula_answer"].includes(action))return error(400,"Choose a game.");
     const person=await participant(req,scope,body);
     if(!person)return error(401,"Check in with your class first.");

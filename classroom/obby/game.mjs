@@ -1,6 +1,6 @@
 import { mountRoom } from '../remote-room.mjs?v=4';
-import { currentTier, nextRecord, projectFor, questionFor } from './questions.mjs?v=2';
-import { buildCount, checkpointCount } from './course.mjs?v=2';
+import { currentTier, currentStage, nextRecord, normalizeRecord, questionFor, questionCount, routeParts, avoidPassed, submitProject, stages } from './questions.mjs?v=3';
+import { checkpointCount } from './course.mjs?v=3';
 
 await window.tomcatStudent?.ready;
 
@@ -23,7 +23,27 @@ const classValid = [1, 3, 4, 5].includes(block);
 let world, room, record, storageKey, opening = 0;
 let phase = 'idle', mode = '', question, firstTry, cleared = 0;
 let identity, focusPending, held = false, restoreQuestion = false;
+let boostedUntil=0,shieldUntil=0,shield=false;
+let competitionPlayer,competitionRequest=false;
 let pendingRace = 0, confirmedRace = 0, raceCode = '', syncing = false, jumpTimer;
+
+function cup(action,extra={}) {
+  return window.ClassroomGames.call(action,{scope:'a:'+block,game:'obby',...competitionPlayer,...extra});
+}
+async function standings(){
+  if(mode!=='competition'||competitionRequest||document.hidden)return;
+  competitionRequest=true;
+  try{
+    const {rows}=await cup('competition_board');
+    const list=el('standings');
+    list.replaceChildren(...rows.map(row=>{
+      const item=document.createElement('li');
+      item.textContent=row.alias+' · '+row.checkpoints+' checkpoints';
+      return item;
+    }));
+  }catch{el('competition-status').textContent='The leaderboard is reconnecting.';}
+  finally{competitionRequest=false;}
+}
 
 function announce(message) { el('status').textContent = message; }
 function blocked() { return !classValid || held || Boolean(window.tomcatPlayGate?.blocked()); }
@@ -115,8 +135,10 @@ function showQuestion() {
   firstTry = !record.missed;
   keys.clear();
   phase = 'question';
-  el('question-title').textContent = 'Level ' + (record.completed + 1);
+  el('question-title').textContent = currentStage(record).code + ' · Question ' + (record.cursor + 1);
   el('feedback').textContent = '';
+  el('strategic-response').hidden = question.dok !== 3;
+  el('justification').value = '';
   renderChoices(question.prompt, question.options).autofocus = true;
   dialog.showModal();
   el('open-question').hidden = true;
@@ -146,19 +168,27 @@ function reviewAttempt(prompt, options, value, correct) {
 
 function clearQuestion() {
   const tierBefore = currentTier(record);
-  const project = tierBefore === 4 ? projectFor(record.index) : null;
-  const updated = nextRecord(record, firstTry, question.group);
+  const stageBefore=currentStage(record).id;
+  const updated = nextRecord(record, firstTry);
+  avoidPassed(updated);
+  const streak=firstTry?(record.streak||0)+1:0;
+  const earnedPower=streak>0&&streak%3===0;
+  if(question.dok===3)window.tomcatReview?.note({
+    activity:'Skyline Obby',standard:question.standard,dok:3,prompt:'Design reasoning · '+question.prompt,
+    response:el('justification').value.trim(),expected:question.explanation,correct:null
+  });
   record = {
-    ...updated, missed: false, earned: true, pieces:[],
-    finishedProject: project?.step === 2 ? project.number : record.finishedProject
+    ...updated, missed: false, earned: true, pieces:[],kitTier:tierBefore,streak,
+    power:Math.min(3,(record.power||0)+Number(earnedPower))
   };
   save();
   phase = 'earned';
   el('answer').hidden = true;
   el('continue').hidden = false;
-  el('feedback').textContent = currentTier(record) === tierBefore ?
-    'Build kit earned. Place three parts to open this stretch.' :
-    'DOK ' + tierBefore + ' mastered and locked. DOK ' + currentTier(record) + ' opens next.';
+  el('feedback').textContent = currentTier(record)!==tierBefore?
+    'DOK '+tierBefore+' mastered and locked. DOK '+currentTier(record)+' opens after this course.' :
+    currentStage(record).id!==stageBefore?'Standard mastered. Build this route to unlock the next standard.':
+    'Build kit earned.'+(earnedPower?' You also earned a power-up.':'');
   el('continue').focus();
 }
 
@@ -167,6 +197,10 @@ el('challenge').addEventListener('submit', event => {
   if (blocked() || !['question','reason'].includes(phase)) return;
   const selected = new FormData(event.target).get('choice');
   if (selected === null) return;
+  if(question.dok===3&&el('justification').value.trim().length<15){
+    el('feedback').textContent='Explain your choice and why another answer fails.';
+    return;
+  }
   const answer = Number(selected);
   const [prompt, options] = phase === 'reason' ? question.reasoning : [question.prompt, question.options];
   reviewAttempt(prompt, options, answer, answer === 0);
@@ -174,13 +208,13 @@ el('challenge').addEventListener('submit', event => {
     firstTry = false;
     record.missed = true;
     save();
-    el('feedback').textContent = question.explanation + ' Try again.';
+    el('feedback').textContent = (phase==='reason'?question.reasoningExplanation:question.explanation) + ' Try again.';
     return;
   }
   if (phase === 'question' && question.reasoning) {
     phase = 'reason';
     renderChoices(...question.reasoning).focus({preventScroll:true});
-    el('feedback').textContent = 'Now choose the reasoning that supports your answer.';
+    el('feedback').textContent = 'Now apply the same skill to a second case.';
     return;
   }
   clearQuestion();
@@ -194,73 +228,62 @@ el('continue').addEventListener('click', () => {
   el('sockets').querySelector('button:not([disabled])')?.focus();
 });
 el('open-question').addEventListener('click', showQuestion);
+for (const type of ['shield','boost'])el('use-'+type).addEventListener('click',()=>{
+  if(blocked()||phase!=='run'||!record.power||(type==='shield'&&shield)||(type==='boost'&&performance.now()<boostedUntil))return;
+  record.power--;if(type==='shield')shield=true;else boostedUntil=performance.now()+6000;
+  save();display();announce(type==='shield'?'Shield ready for one drone or sweeper hit.':'Speed boost active for six seconds.');
+});
 
 function display() {
-  el('progress').textContent = String(record.completed + 1);
-  const tier = currentTier(record);
-  el('tier').textContent = (tier === 4 ? 'DOK 4 design lab' : 'DOK ' + tier) +
-    (record.mastered ? ' · DOK ' + (record.mastered > 1 ? '1–' + record.mastered : '1') + ' locked' : '');
-  el('open-question').hidden = phase !== 'ready';
-  el('build').hidden = phase !== 'earned' || dialog.open;
-  if(phase==='earned')drawBuild();
-  el('touch').hidden = phase !== 'run';
-  el('respawn').disabled = phase !== 'run';
-  el('projects').hidden = tier !== 4;
-  if (tier === 4) updateProject();
+  el('progress').textContent = record.tier>4?'Complete':String(record.stage+1)+' / '+stages.length;
+  const tier=currentTier(record),stage=currentStage(record),project=record.tier===4&&phase==='ready';
+  el('tier').textContent=record.tier>4?'All design projects submitted':
+    'DOK '+tier+' · '+stage.code+' · '+stage.title+(tier<4?' · '+record.passed.length+'/24 mastered':'');
+  el('open-question').hidden=phase!=='ready'||record.tier>=4;
+  el('build').hidden=phase!=='earned'||dialog.open;
+  if(phase==='earned'){
+    el('tower-shape').disabled=(record.kitTier||1)<2;
+    if(el('piece-shape').selectedOptions[0]?.disabled)el('piece-shape').value='deck';
+    drawBuild();
+  }
+  el('touch').hidden=phase!=='run';
+  el('power-ups').hidden=phase!=='run';
+  el('power-count').textContent=(record.power||0)+' power-ups';
+  el('respawn').disabled=phase!=='run';
+  el('projects').hidden=!project;
+  if(project)updateProject(stage);
 }
 
-function updateProject(design) {
-  const current = projectFor(record.index - Number(record.earned && record.index > 0));
-  const project = design ? projectFor((design - 1) * 3) : current;
-  const panel = el('project');
-  const signature = current.number + ':' + project.number;
-  if (panel.dataset.project === signature) return;
-  panel.dataset.project = signature;
-  const brief = document.createElement('p');
-  brief.textContent = project.brief + ' Use the next three levels to compare costs and test the built sections. Explain what you would change if the route were 5 meters longer.';
-  const form = document.createElement('form');
-  const label = document.createElement('label');
-  label.textContent = 'Design evidence for your teacher';
-  const evidence = document.createElement('textarea');
-  evidence.className = 'project-entry';
-  evidence.rows = 4;
-  evidence.required = true;
-  evidence.maxLength = 3200;
-  evidence.value = record.projects?.[project.number] || '';
-  label.append(evidence);
-  const download = document.createElement('button');
-  download.textContent = 'Download work to turn in';
-  form.append(label, download);
-  evidence.addEventListener('input', () => {
-    record.projects = {...record.projects, [project.number]: evidence.value};
-    save();
-  });
-  form.addEventListener('submit', event => {
+function updateProject(stage) {
+  const panel=el('project');
+  if(panel.dataset.project===stage.id)return;
+  panel.dataset.project=stage.id;
+  const form=document.createElement('form'), brief=document.createElement('p');
+  brief.textContent=stage.code+' · '+stage.project+' Investigate two designs, record results from two trials, revise one design, and explain what changed. Return after collecting your evidence.';
+  const label=document.createElement('label');
+  label.textContent='Design evidence and revision';
+  const evidence=document.createElement('textarea');
+  evidence.required=true;evidence.maxLength=600;evidence.minLength=60;evidence.rows=6;
+  evidence.value=record.designDraft||'';
+  evidence.addEventListener('input',()=>{record.designDraft=evidence.value;save();});
+  const submit=document.createElement('button');submit.textContent='Submit design for teacher review';
+  label.append(evidence);form.append(brief,label,submit);
+  form.addEventListener('submit',event=>{
     event.preventDefault();
-    const blob = new Blob(['Skyline Obby • Design ' + project.number + '\n\n' + project.brief + '\n\n' + evidence.value], {type:'text/plain'});
-    const url = URL.createObjectURL(blob);
-    const link = Object.assign(document.createElement('a'), {href:url, download:'skyline-design-' + project.number + '.txt'});
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if(blocked()||evidence.value.trim().length<60||currentStage(record)!==stage)return;
+    window.tomcatReview?.note({activity:'Skyline Obby',standard:stage.code,dok:4,prompt:brief.textContent,
+      response:evidence.value.trim(),expected:'Review both trials, mathematical evidence, revision and justification.',correct:null});
+    record={...submitProject(record,evidence.value.trim()),designDraft:'',kitTier:4,earned:true,pieces:[]};
+    phase='earned';save();display();announce('Design submitted for teacher review. Build the design route to continue.');
   });
-  const selector = document.createElement('select');
-  const projectLabel = document.createElement('label');
-  projectLabel.textContent = 'Design ';
-  const available = new Set([current.number, ...Object.keys(record.projects || {}).map(Number)]);
-  if (record.finishedProject) available.add(record.finishedProject);
-  for (const number of [...available].sort((a,b) => b-a)) {
-    selector.append(new Option('Design ' + number, String(number), false, number === project.number));
-  }
-  selector.addEventListener('change', () => updateProject(Number(selector.value)));
-  projectLabel.append(selector);
-  panel.replaceChildren(projectLabel, brief, form);
+  panel.replaceChildren(form);el('projects').open=true;
 }
 
 function drawBuild() {
-  const pieces=record.pieces||[];
+  const pieces=record.pieces||[],buildCount=routeParts(record);
   el('build-count').textContent=pieces.filter(Boolean).length+' of '+buildCount+' pieces placed';
   el('sockets').replaceChildren(...Array.from({length:buildCount},(_,index)=>{
-    const label=['Dock edge','Midspan','Landing'][index];
+    const label=['Dock edge','Midspan','Ramp','Bridge deck','Observation tower','Landing'][index];
     const button=Object.assign(document.createElement('button'),{
       type:'button',textContent:pieces[index]?label+' ✓':'Place '+label.toLowerCase(),disabled:Boolean(pieces[index])
     });
@@ -282,6 +305,7 @@ function drawBuild() {
 }
 function beginRun() {
   phase='run';
+  shield=false;shieldUntil=boostedUntil=0;
   stage.focus({preventScroll:true});
   display();
   announce('Route built. Cross it and outrun the drone. Jump over sweepers and keep moving on orange platforms.');
@@ -311,6 +335,7 @@ function reachGate() {
   keys.clear();
   cleared++;
   record.completed++;
+  if(mode==='competition')void cup('competition_score',{checkpoint:record.completed}).then(standings).catch(()=>{el('competition-status').textContent='Score could not sync.';});
   record.earned = false;
   record.pieces=[];
   save();
@@ -333,15 +358,17 @@ async function start(kind, name) {
   stage.replaceChildren(cover);
   dialog.close();
   mode = kind;
+  el('solo').textContent=kind==='solo'?'Playing solo':'Play solo';
+  el('competition-panel').hidden=kind!=='competition';
+  el('competition').disabled=kind==='competition';
   identity = seatFor(name);
   void updateFocus();
   phase = 'loading';
   el('solo').disabled = true;
   el('project').removeAttribute('data-project');
   storageKey = 'skyline-obby:' + block + ':' + name.toLowerCase();
-  const fresh = { mastered:0, index:0, recent:[], completed:0 };
-  try { record = {...fresh, ...JSON.parse((window.tomcatStudent ? window.tomcatStudent.get('skyline',localStorage,storageKey) : localStorage.getItem(storageKey)) || 'null')}; }
-  catch { record = fresh; }
+  try { record = normalizeRecord(JSON.parse((window.tomcatStudent ? window.tomcatStudent.get('skyline',localStorage,storageKey) : localStorage.getItem(storageKey)) || 'null')); }
+  catch { record = normalizeRecord(null); }
   cleared = kind === 'race' ? confirmedRace : record.completed;
   announce('Loading the skyline…');
   const callbacks = {
@@ -351,14 +378,21 @@ async function start(kind, name) {
       announce(hit==='drone'?'The patrol drone caught you. Try again from your checkpoint.':
         hit==='sweeper'?'A sweeper caught you. Jump as it crosses your path.':'Back at your checkpoint. Your built route is still in place.');
     },
+    difficulty: () => record.kitTier || currentTier(record),
+    boost: () => performance.now()<boostedUntil,
+    protect: () => {
+      if(performance.now()<shieldUntil)return true;
+      if(!shield)return false;
+      shield=false;shieldUntil=performance.now()+1100;announce('Shield used. Keep moving!');return true;
+    },
     paused: () => phase !== 'run' || document.hidden || blocked()
   };
   try {
-    const { buildWorld } = await import('./scene.mjs?v=2');
+    const { buildWorld } = await import('./scene.mjs?v=3');
     if (token !== opening) return;
     try { world = buildWorld(stage, keys, callbacks); }
     catch {
-      const { buildFlatWorld } = await import('./flat.mjs?v=2');
+      const { buildFlatWorld } = await import('./flat.mjs?v=3');
       if (token !== opening) return;
       world = buildFlatWorld(stage, keys, callbacks);
     }
@@ -376,12 +410,13 @@ async function start(kind, name) {
       if(piece)world.install(index,piece.shape,piece.color);
     }
   }
-  if(record.earned&&record.pieces?.filter(Boolean).length===buildCount)beginRun();
+  if(record.earned&&record.pieces?.filter(Boolean).length===routeParts(record))beginRun();
   else{
     display();
     announce(record.earned?'Place your skyway pieces to continue.':'Open the level question to earn a build kit.');
   }
   el('solo').disabled = kind === 'solo';
+  if(kind==='competition')void standings();
   stage.scrollIntoView({block:'nearest'});
 }
 
@@ -424,10 +459,25 @@ if (classValid) {
       void start('solo', name);
     });
   });
+  el('competition').addEventListener('click',()=>{
+    if(blocked())return;
+    window.tomcatReview?.requirePlayers(1,async()=>{
+      const name=window.tomcatReview.studentName();
+      if(!name||!room.detach())return;
+      competitionPlayer=window.ClassroomGames.student(block,name);
+      try{
+        const {alias}=await cup('competition_join');
+        el('competition-status').textContent='Racing as '+alias+' · Daily class leaderboard';
+        await start('competition',name);
+      }catch(error){announce(error.message);}
+    });
+  });
+  setInterval(standings,5500);
   setInterval(() => void syncRace(), 1600);
   setInterval(() => void updateFocus(), 2500);
 } else {
   el('solo').disabled = true;
+  el('competition').disabled = true;
   announce('Open Skyline Obby through your class link in Clever.');
 }
 

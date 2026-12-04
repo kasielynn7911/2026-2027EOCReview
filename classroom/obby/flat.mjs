@@ -1,6 +1,6 @@
-import { createRun } from './course.mjs?v=2';
+import { createRun } from './course.mjs?v=3';
 
-export function buildFlatWorld(stage, keys, { onCheckpoint, onFall, paused }) {
+export function buildFlatWorld(stage, keys, { onCheckpoint, onFall, paused, difficulty=()=>1, boost=()=>false, protect=()=>false }) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-label', 'Playable skyline obstacle course');
   const context = canvas.getContext('2d');
@@ -20,7 +20,7 @@ export function buildFlatWorld(stage, keys, { onCheckpoint, onFall, paused }) {
     const dt = Math.min((now - (last || now)) / 1000, .045);
     last = now;
     if (!paused()) {
-      const result=run.tick(keys,dt);
+      const result=run.tick(keys,dt,difficulty(),boost(),protect);
       if(result.hit){reset(progress,false);onFall(result.hit);}
       if(result.checkpoint)onCheckpoint();
     }

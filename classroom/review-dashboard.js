@@ -82,6 +82,48 @@
     region.append(create('h3',(worksheet.first_name||'Student')+' · '+worksheetName(day)));
     region.append(results.body.childElementCount?results.scroll:create('p','Waiting for an answer.'));
   }
+  const guideBank = new URL('obby/algebra-bank.mjs',document.currentScript.src);
+  async function printSkylineGuide(metrics){
+    const {stageByCode,practiceQuestion}=await import(guideBank.href);
+    const focused=metrics.filter(row=>row.total>row.correct).sort((a,b)=>
+      (b.total-b.correct)-(a.total-a.correct)||a.value-b.value).slice(0,4);
+    const ready=focused.filter(row=>stageByCode[row.code]);
+    if(!ready.length)throw Error('There are no missed Skyline Obby standards with practice available in this session.');
+    const frame=create('iframe');
+    frame.title='Printable Skyline Obby study guide';
+    Object.assign(frame.style,{position:'fixed',width:'1px',height:'1px',right:'0',bottom:'0',border:'0'});
+    document.body.append(frame);
+    const view=frame.contentDocument;
+    view.title='Skyline Obby Study Guide';
+    view.body.style.cssText='font: 15px/1.5 system-ui; color: #172033; margin: 36px';
+    function put(tag,text,root=view.body){
+      const node=view.createElement(tag);node.textContent=text;root.append(node);return node;
+    }
+    put('h1','Skyline Obby Study Guide');
+    put('p','Name ____________________________ Date __________________');
+    const answers=[];
+    for(const row of ready){
+      const unit=stageByCode[row.code];
+      const section=put('section','');
+      section.style.breakInside='avoid';
+      put('h2',row.code+' · '+unit.title,section);
+      for(let i=0;i<3;i++){
+        const item=practiceQuestion(unit,1,47+i+ready.indexOf(row)*5);
+        const correct=item.options[0];
+        const offset=(answers.length+1)%4;
+        const choices=[...item.options.slice(offset),...item.options.slice(0,offset)];
+        const number=answers.length+1;
+        put('p',number+'. '+item.prompt,section);
+        put('p',choices.map((x,index)=>'ABCD'[index]+'. '+x).join('    '),section);
+        answers.push(number+'. '+'ABCD'[choices.indexOf(correct)]+'. '+correct+' · '+item.explanation);
+      }
+    }
+    const key=put('h2','Teacher answer key');key.style.breakBefore='page';
+    for(const answer of answers)put('p',answer);
+    frame.contentWindow.addEventListener('afterprint',()=>frame.remove(),{once:true});
+    frame.contentWindow.focus();frame.contentWindow.print();
+  }
+
   function showEvidence(region,report){
     region.replaceChildren();
     if(!report)return;
@@ -103,6 +145,27 @@
       create('p','Activities: '+(activity.join(', ')||'No answers yet.')),
       create('p','Strengths: '+summary(strength,'Gather more evidence.')),
       create('p','Needs practice: '+summary(revisit,'No pattern below 70% on two or more distinct questions.')));
+    const skyline=skills(report.events.filter(event=>event.activity==='Skyline Obby'));
+    if(skyline.length){
+      const standings=standardSummary(skyline);
+      const missed=[...skyline].filter(row=>row.correct<row.total).sort((a,b)=>(b.total-b.correct)-(a.total-a.correct));
+      const worst=missed[0]&&missed.filter(row=>row.total-row.correct===missed[0].total-missed[0].correct);
+      region.append(create('h3','Skyline Obby summary'),
+        create('p','Best standards · '+standings.highest),
+        create('p','Most missed · '+(worst?worst.map(row=>row.code+' ('+(row.total-row.correct)+' missed)').join(', '):'No missed questions')));
+      if(missed.length){
+        const createGuide=create('button','Make study guide'),notice=create('p','');
+        notice.setAttribute('role','status');
+        createGuide.type='button';
+        createGuide.addEventListener('click',async()=>{
+          createGuide.disabled=true;
+          try{await printSkylineGuide(skyline);}
+          catch(error){notice.textContent=error.message;}
+          finally{createGuide.disabled=false;}
+        });
+        region.append(createGuide,notice);
+      }
+    }
     if(metrics.length){
       const matrix=table(['Standard','First tries on distinct questions','Evidence']);
       for(const item of metrics){

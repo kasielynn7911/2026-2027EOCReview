@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.mjs';
-import { createRun } from './course.mjs?v=2';
+import { createRun } from './course.mjs?v=3';
 
-export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
+export function buildWorld(stage, keys, { onCheckpoint, onFall, paused, difficulty=()=>1, boost=()=>false, protect=()=>false }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   const scene = new THREE.Scene();
@@ -98,7 +98,7 @@ export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
     let moving = false;
     if (!paused()) {
       time += dt;
-      const result=run.tick(keys,dt);
+      const result=run.tick(keys,dt,difficulty(),boost(),protect);
       moving=result.moving;
       if(result.hit){reset(progress,false);onFall(result.hit);}
       if(result.checkpoint)onCheckpoint();
@@ -137,6 +137,8 @@ export function buildWorld(stage, keys, { onCheckpoint, onFall, paused }) {
       if(pad.mesh)return;
       pad.mesh=box(scene,pad.width,.27,pad.depth,pad.x,pad.top-.135,pad.z,color);
       buildMeshes.push(pad.mesh);
+      if(pad.tower)for(const side of [-1,1])buildMeshes.push(
+        box(scene,.22,3,.28,pad.x+side*(pad.width/2-.18),pad.top-1.5,pad.z,0x353559));
     },
     destroy() {
       cancelAnimationFrame(frame);

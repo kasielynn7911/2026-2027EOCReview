@@ -13,19 +13,23 @@
   <link rel="stylesheet" href="../class-lock.css?v=3"><script defer src="../student-focus.js?v=3" data-focus-activity="Skyline Obby" data-confirm-focus-loss></script><link rel="stylesheet" href="../student-account.css?v=1"><script src="../student-account.js?v=1"></script><script defer src="../review-session.js?v=10" data-review="class"></script>
   <script defer src="../game-control.js?v=1"></script><script defer src="../class-lock.js?v=3" data-guard="game"></script>
   <script defer src="../class-help.js" data-student-help="class"></script>
-  <script type="module" src="game.mjs?v=13"></script>
+  <script type="module" src="game.mjs?v=14"></script>
 </head>
 <body>
   <header class="top"><a id="class-link" href="../">← Class activities</a></header>
   <main>
     <section class="hero">
       <h1>Skyline <em>Obby</em></h1>
-      <p>Earn skyway parts with Algebra 1. Build three pieces, then outrun the patrol drone through moving platforms, sweepers, and crumbling landings.</p>
+      <p>Master Tennessee Algebra I standards, earn power-ups, and build bigger skyways as you advance. Sign in through Student account to save across devices.</p>
       <button id="solo" type="button">Play solo</button>
+      <button id="competition" type="button">Class Competition</button>
+    </section>
+    <section class="arena" id="competition-panel" hidden aria-label="Class Competition standings">
+      <h2>Class Competition</h2><p id="competition-status" role="status"></p><ol id="standings"></ol>
     </section>
     <section class="arena" aria-label="Obstacle course">
       <div class="toolbar">
-        <div><strong>Level</strong> <output id="progress">1</output> <span id="tier">DOK 1</span></div>
+        <div><strong>Standard</strong> <output id="progress">1</output> <span id="tier">DOK 1</span></div>
         <button id="respawn" type="button" disabled>Return to checkpoint</button>
       </div>
       <div id="stage" tabindex="0">
@@ -33,7 +37,7 @@
       </div>
       <div class="build" id="build" hidden>
         <strong id="build-count">0 of 3 pieces placed</strong>
-        <label>Part shape <select id="piece-shape"><option value="deck">Wide deck</option><option value="step">Raised step</option></select></label>
+        <label>Part shape <select id="piece-shape"><option value="deck">Wide deck</option><option value="step">Raised step</option><option value="tower" id="tower-shape">Tower platform · DOK 2+</option></select></label>
         <label>Part color <select id="bridge-color">
           <option value="13630048">Lime</option>
           <option value="5632750">Aqua</option>
@@ -42,6 +46,9 @@
         <div id="sockets" aria-label="Skyway build positions"></div>
       </div>
       <button id="open-question" type="button" hidden>Open level question</button>
+      <div id="power-ups" hidden aria-label="Power-ups"><span id="power-count"></span>
+        <button id="use-shield" type="button">Use shield</button><button id="use-boost" type="button">Use speed boost</button>
+      </div>
       <div id="touch" hidden aria-label="Movement controls">
         <button data-key="left" aria-label="Move left">←</button>
         <div><button data-key="forward" aria-label="Move forward">↑</button>
@@ -63,6 +70,7 @@
       <form id="challenge">
         <h2 id="question-title"></h2>
         <fieldset id="question"></fieldset>
+        <label id="strategic-response" hidden>Explain your choice and why another answer fails <textarea id="justification" maxlength="400" rows="3"></textarea></label>
         <p id="feedback" role="status"></p>
         <button id="answer" type="submit">Check answer</button>
         <button id="continue" type="button" hidden>Back to course</button>

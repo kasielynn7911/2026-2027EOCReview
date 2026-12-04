@@ -23,14 +23,13 @@ export function makeCourse() {
   return pads;
 }
 
-export const buildCount = 3;
 
 export function buildPiece(checkpoint, index, style, color) {
-  const x = style === 'step' ? [0, -.42, .42][index] : 0;
+  const x = style === 'step' ? [0, -.42, .42][index % 3] : 0;
   return {
     x, position:x, previous:x, z:-checkpoint * sectorLength - 4.45 - index * 1.65,
-    top:style === 'step' ? .22 + index * .18 : .13,
-    width:style === 'step' ? 2.05 : 3.35, depth:1.88, color, built:true
+    top:style === 'tower' ? .65 : style === 'step' ? .22 + index * .18 : .13,
+    width:style === 'step' ? 2.05 : 3.35, depth:1.88, color, built:true, tower:style==='tower'
   };
 }
 
@@ -65,17 +64,17 @@ export function createRun() {
     pads.push(pad);
     return pad;
   }
-  function tick(keys,dt) {
+  function tick(keys,dt,tier=1,boost=false,protect=()=>false) {
     time += dt;
     for(const pad of pads) {
       pad.previous=pad.position;
-      if(pad.travel)pad.position=pad.x+Math.sin(time*1.35+pad.phase)*pad.travel;
+      if(pad.travel)pad.position=pad.x+Math.sin(time*(1.12+.18*tier)+pad.phase)*pad.travel;
     }
     sweeper.x=Math.sin(time*1.75)*3.2;
-    const moving=stepPlayer(player,pads,keys,dt,progress);
+    const moving=stepPlayer(player,pads,keys,dt,progress,boost);
     if(player.ground?.fragile){
       player.ground.crumble+=dt;
-      if(player.ground.crumble>1.05){
+      if(player.ground.crumble>1.30-.13*tier){
         player.ground.gone=true;
         player.ground=null;
       }
@@ -83,18 +82,21 @@ export function createRun() {
     if(player.ground?.checkpoint===progress+1)return {moving,checkpoint:true};
     if(player.y < -7)return {moving,hit:'fall'};
     if(sweeper.active&&Math.abs(player.x-sweeper.x)<.8&&Math.abs(player.z-sweeper.z)<.65&&player.y<sweeper.y)
-      return {moving,hit:'sweeper'};
+      if(!protect())return {moving,hit:'sweeper'};
     if(player.z < -progress*sectorLength-2.8)drone.active=true;
     if(drone.active){
       const dx=player.x-drone.x,dz=player.z-drone.z;
       const distance=Math.hypot(dx,dz)||.001;
-      const speed=5.7+(progress%3)*.45;
+      const speed=5.15+tier*.55+(progress%3)*.38;
       const step=Math.min(distance,speed*dt);
       drone.x+=dx/distance*step;
       drone.z+=dz/distance*step;
       drone.y+=(Math.max(.8,player.y+.55)-drone.y)*dt*2;
       drone.gap=distance-step;
-      if(drone.gap<.85&&Math.abs(drone.y-player.y-.55)<1.2)return {moving,hit:'drone'};
+      if(drone.gap<.85&&Math.abs(drone.y-player.y-.55)<1.2){
+        if(!protect())return {moving,hit:'drone'};
+        drone.z+=3;
+      }
     }
     return {moving};
   }
@@ -102,12 +104,12 @@ export function createRun() {
   return {pads,player,drone,sweeper,place,reset,tick};
 }
 
-export function stepPlayer(player, pads, keys, dt, progress) {
+export function stepPlayer(player, pads, keys, dt, progress, boost=false) {
   const ground = player.ground;
   if (ground) player.x += ground.position - ground.previous;
   const forward = Number(keys.has('forward')) - Number(keys.has('back'));
   const sideways = Number(keys.has('right')) - Number(keys.has('left'));
-  const distance = 9.4 * dt / (Math.hypot(forward, sideways) || 1);
+  const distance = (boost?12.9:9.4) * dt / (Math.hypot(forward, sideways) || 1);
   player.x += sideways * distance;
   player.z = Math.max(-(progress + 1) * sectorLength - 2.7, player.z - forward * distance);
   if (keys.has('jump') && ground) {
