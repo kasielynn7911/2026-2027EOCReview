@@ -1,0 +1,28 @@
+:root{font-family:system-ui,sans-serif;color:#183249;background:#edf3f9}
+body{margin:0}
+main{max-width:64rem;margin:auto;padding:clamp(1rem,3vw,2rem)}
+[hidden]{display:none!important}
+a{color:#0c5865}
+.level-header{display:grid;grid-template-columns:minmax(11rem,1fr) 2fr;gap:1rem;align-items:center}
+.level-header a{grid-column:1/-1}
+.level-header img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.7rem}
+.level-header h1{margin:0;font-size:clamp(1.6rem,4vw,2.5rem)}
+.level-panel{background:white;border:1px solid #bdcedb;border-radius:.75rem;margin-top:1rem;padding:clamp(1rem,3vw,2rem)}
+.level-toolbar{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:.65rem}
+.level-stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.5rem;padding:0;list-style:none}
+.level-stages li{background:#eaf1f7;border-left:4px solid #81a4b8;border-radius:.35rem;padding:.45rem .65rem}
+.level-stages [aria-current]{background:#dcf1ec;border-color:#087769;font-weight:700}
+.level-panel h2{margin-top:1.3rem}
+.level-panel p{line-height:1.55;white-space:pre-wrap}
+#level-cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.7rem}
+#level-cases article{padding:.65rem;background:#f4f7fa;border-radius:.4rem}
+#level-cases h3,#level-cases p{margin:.25rem 0}
+.level-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem;margin:1rem 0}
+.level-fields label{display:grid;gap:.3rem;font-weight:650}
+.level-writing{grid-column:1/-1}
+.level-panel :is(button,select,input,textarea){font:inherit;padding:.48rem .6rem;border:1px solid #869dad;border-radius:.38rem}
+.level-panel button{background:#135e65;color:white;cursor:pointer;font-weight:700}
+.level-panel button:disabled{opacity:.65;cursor:default}
+.level-panel [aria-invalid]{border-color:#a02639;outline:1px solid #a02639}
+.level-panel :focus-visible,.level-header a:focus-visible{outline:3px solid #006894;outline-offset:3px}
+@media(max-width:34rem){.level-header{grid-template-columns:1fr}.level-header img{max-width:20rem}}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game levels</title>
+<link rel="stylesheet" href="../student-account.css?v=3">
+<link rel="stylesheet" href="./levels.css?v=1">
+<script src="../student-account.js?v=6" data-account-required data-account-separate-class></script>
+<script defer src="../game-cards.js?v=8"></script>
+<script type="module" src="./levels.mjs?v=2"></script>
+</head><body>
+<main>
+  <header class="level-header">
+    <a id="level-back" href="../">Back to class games</a>
+    <img id="level-image" alt="" hidden>
+    <div><h1 id="level-title">Game levels</h1><p id="level-status" role="status">Opening levels…</p></div>
+  </header>
+  <section class="level-panel" id="level-panel" hidden>
+    <div class="level-toolbar"><label>Level <select id="level-select"></select></label><strong id="level-progress"></strong></div>
+    <ol class="level-stages" id="level-stages" aria-label="Difficulty and progress"></ol>
+    <h2 id="level-brief" tabindex="-1"></h2>
+    <p id="level-context"></p>
+    <p id="level-prompt"></p>
+    <form id="level-form">
+      <div id="level-cases"></div>
+      <div class="level-fields" id="level-fields"></div>
+      <button id="level-check">Check my work</button>
+    </form>
+    <p id="level-feedback" role="status"></p>
+    <button type="button" id="level-next" hidden>Next level</button>
+  </section>
+</main>
+</body></html>

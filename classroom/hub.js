@@ -97,7 +97,7 @@ if (!labels[block]) {
     link.href = linkFor(mode, block);
     item.dataset.game=mode;item.hidden=true;
     addContents(link, card.title, card.detail, card.image);
-    item.append(link);
+    item.append(link,window.classroomLevelLink(mode,block));
     el("game-cards").append(item);
   }
   fetch("https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-teacher-builder",{
@@ -116,7 +116,7 @@ if (!labels[block]) {
       item.dataset.game='custom:'+game.id;
       const style=window.TomcatGameStyles.styles[game.theme]||window.TomcatGameStyles.styles.sprint;
       addContents(link,game.title,style.label,'thumbnails/'+style.art);
-      item.append(link);
+      item.append(link,window.classroomLevelLink("custom:"+game.id,block));
       el("game-cards").append(item);
     }
     showGames();

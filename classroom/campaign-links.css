@@ -1,0 +1,4 @@
+.campaign-link{display:inline-block;padding:.32rem .65rem;margin:.3rem .2rem;color:#16454e;background:#e9f8f4;border:1px solid #6d9f9d;border-radius:.42rem;font-weight:700;text-decoration:none}
+.campaign-link:hover{text-decoration:underline}
+.campaign-link:focus-visible{outline:3px solid #118094;outline-offset:2px}
+.campaign-entry{padding:.4rem clamp(.5rem,2vw,1.5rem)}

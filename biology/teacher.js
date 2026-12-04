@@ -52,6 +52,10 @@
     window.initClassLockInTeacher({headers:()=>({Authorization:'Bearer '+authorization.get()}),
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,
       anchor:$('biology-class-links')});
+    void import('../classroom/teacher-grades.mjs?v=1').then(({initTeacherGrades})=>initTeacherGrades({
+      headers:()=>({Authorization:'Bearer '+authorization.get()}),signedIn:()=>Boolean(authorization.get()),
+      classes:controlClass,scopeFor:value=>'b:'+value,anchor:$('biology-class-links')
+    }));
     app.hidden=false;
     $('teacher-lesson-shortcut').hidden=false;
     $('teacher-game-builder').open=true;

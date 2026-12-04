@@ -23,6 +23,8 @@ window.initClassLockInStudent=({scope,headers,anchor,eligible})=>{
   const lock=button('Lock in answer',()=>void submit());
   const actions=el('div');actions.className='lock-in-actions';actions.append(lock);
   panel.append(summary,title,status,prompt,timer,choices,actions,reasons,feedback);
+  if(window.classroomLevelLink)panel.append(window.classroomLevelLink('lock-in',
+    scope.startsWith('a:')?scope.slice(2):null,scope.startsWith('b:')?scope.slice(2):null));
   anchor.before(panel);
   let state={},key='',selected=null,signature='',busy=false,reading=false,lastJoin=0,message='',revision=0,left=null,reporting=false;
 

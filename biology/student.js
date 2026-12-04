@@ -123,7 +123,7 @@
     const formula=el('li');formula.dataset.game='formulas';formula.hidden=true;
     const cover=el('img');cover.alt='';cover.className='bio-thumbnail';cover.src='../classroom/thumbnails/formula-forge.webp';
     const forge=el('a','Formula Forge');forge.href='../classroom/formulas/?class='+encodeURIComponent(classId);
-    formula.append(cover,' ',forge);
+    formula.append(cover,' ',forge,window.classroomLevelLink('formulas',null,classId));
     $('games').replaceChildren(formula,...data.games.map(game=>{
       const row=el('li');
       row.className='bio-actions';row.dataset.game='custom:'+game.id;row.hidden=true;
@@ -132,7 +132,7 @@
       image.loading='lazy';
       image.className='bio-thumbnail';
       image.src='../classroom/thumbnails/'+(styles.styles[game.theme]?.art||styles.styles.sprint.art);
-      row.append(image,button(game.title,()=>void openGame(game.id)));
+      row.append(image,button(game.title,()=>void openGame(game.id)),window.classroomLevelLink('custom:'+game.id,null,classId));
       return row;
     }));
     window.initClassLockInStudent({scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),
