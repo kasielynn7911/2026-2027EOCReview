@@ -33,6 +33,7 @@ function score(){
   });
 }
 function draw(){
+  window.GameCoach.clear(el('status'));
   const q=game.questions[index];
   ready=Boolean(q);
   score();
@@ -103,7 +104,11 @@ el('question').addEventListener('submit',async event=>{
     el('question').hidden=true;
     el('choices').replaceChildren();
     el('next').hidden=false;
-    message((result.correct?'Correct. ':'Correct answer: '+result.expected+'. ')+result.explanation);
+    message(result.correct?'Correct. '+result.explanation:'Review this question before continuing.');
+    if(!result.correct)window.GameCoach.show(el('status'),{
+      solution:result.explanation||'Compare the choices with the question. The correct answer is '+result.expected+'.',
+      prompt:question.prompt,choices:question.choices,answer:result.expected,rework:true
+    });
   }catch(error){message(error.message);}
   finally{busy=false;el('answer').disabled=false;}
 });

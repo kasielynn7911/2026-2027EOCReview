@@ -109,6 +109,7 @@ function renderChallenge() {
   } else $('reasons').replaceChildren();
   $('feedback').textContent = state.feedback;
   $('computer-turn').hidden = state.phase !== 'miss';
+  if (state.phase !== 'miss') window.GameCoach.clear($('feedback'));
 }
 
 function canMove() {
@@ -329,7 +330,15 @@ $('question-form').addEventListener('submit', event => {
   save();
   postRoom();
   if (right) squares.find(square => square.tabIndex === 0)?.focus();
-  else $('computer-turn').focus();
+  else {
+    const slot = state.deck[state.index % state.deck.length];
+    const [practicePrompt, practiceOptions, practiceHint] = reviewQuestion(groups, replaceReviewForm(groups, slot));
+    window.GameCoach.show($('feedback'), {
+      solution:q.explanation+' The answer is '+q.options[0]+'.'+(q.reason?' '+q.reason[1][0]:''),
+      prompt:practicePrompt, choices:practiceOptions, answer:practiceOptions[0], hint:practiceHint,
+      blocked:()=>!canInteract()
+    });
+  }
 });
 $('computer-turn').addEventListener('click', () => {
   if (state.phase !== 'miss' || !canInteract()) return;

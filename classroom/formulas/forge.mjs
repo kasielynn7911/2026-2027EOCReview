@@ -33,6 +33,7 @@ function score(){
   $('score').textContent=right+' formulas correct · '+saved.size+' / '+rounds.length+' submitted';
 }
 function draw(){
+  window.GameCoach.clear($('status'));
   while(saved.has('round:'+index))index++;
   score();next.hidden=true;
   if(index>=rounds.length){
@@ -78,7 +79,12 @@ form.addEventListener('submit',async event=>{
     window.tomcatReview?.note({activity:'Formula Forge',prompt:rounds[index].prompt,response:pieces.join(' ')+' · '+explanation,
       expected:result.expected,correct:result.correct});
     form.hidden=true;
-    status(result.correct?'Formula correct. Your explanation was saved.':'Expected: '+result.expected+'. Your explanation was saved.');
+    status(result.correct?'Formula correct. Your explanation was saved.':'Your original explanation was saved.');
+    if(!result.correct)window.GameCoach.show($('status'),{
+      solution:'The formula is '+result.expected+'. Read it from left to right, then match each symbol to the quantity it represents.',
+      prompt:rounds[index].prompt+' Write the formula using the tiles as a reference: '+rounds[index].tiles.join(' · '),
+      answer:result.expected,rework:true,blocked
+    });
     next.textContent=saved.size===rounds.length?'Finish game':'Next formula';
     next.hidden=false;next.focus();
   }catch(error){status(error.message);}

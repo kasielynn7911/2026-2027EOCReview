@@ -174,6 +174,7 @@ function drawTrack() {
 }
 function resetRun(){
   $('verdict').hidden=true;
+  $('track-practice').replaceChildren();
   $('next').hidden=true;
   $('status').textContent=built.every(Boolean)?'Ready for a test run.':'Install all three sections to run a test.';
   car=startCar;
@@ -203,10 +204,25 @@ function install(event){
 }
 function record(result) {
   let understood=true;
+  const practiceRoot=$('track-practice');
+  practiceRoot.replaceChildren();
+  const practiceIndex=(current+1)%contracts.length;
+  const parallels=sections(contracts[practiceIndex],practiceIndex);
   for(const [index,spec] of readSpecs().entries()){
     const {track,reason}=built[index], design=spec.choices[track], evidence=spec.reasons?.[reason];
     const correct=design.correct&&(!spec.reasons||evidence?.correct===true);
     understood=understood&&correct;
+    if(!correct){
+      const parallel=parallels[index];
+      const anchor=node('h4',spec.name);
+      practiceRoot.append(anchor);
+      window.GameCoach.show(anchor,{
+        solution:spec.feedback+' Choose '+spec.choices.find(choice=>choice.correct).label+'.'+
+          (spec.reasons?' '+spec.reasons.find(choice=>choice.correct).label:''),
+        prompt:parallel.prompt, choices:parallel.choices.map(choice=>choice.label),
+        answer:parallel.choices.find(choice=>choice.correct).label,hint:parallel.feedback
+      });
+    }
     const answer=design.label+(evidence?' · '+evidence.label:'');
     if(recorded[index]===answer)continue;
     window.tomcatReview?.note({activity:'Roller Coaster Engineer',standard:spec.standard,dok:spec.dok,prompt:spec.prompt,

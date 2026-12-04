@@ -2,6 +2,7 @@
 (async()=>{
 await window.tomcatStudent?.ready;
 
+const practiceBank=import("./coach-algebra.mjs?v=1").catch(()=>null);
 const params=new URLSearchParams(location.search);
 const labels={1:"Block 1",3:"Block 3",4:"Block 4",5:"TCT"};
 const block=Number(params.get("block"));
@@ -26,7 +27,7 @@ const swapKey=tokenKey+':swap:'+token;
 let pendingSwap;
 try{pendingSwap=JSON.parse(sessionStorage.getItem(swapKey)||'null');}catch{}
 let departure=null;
-let state=null, busy=false, visitPending=false, lastView="", lastScores="", hold=false, draftTimer, leaving=false, reading=false;
+let state=null, busy=false, visitPending=false, lastView="", lastScores="", hold=false, missedQuestion=null, draftTimer, leaving=false, reading=false;
 
 async function request(action,fields={},options={}) {
   const response=await fetch(api,{method:"POST",cache:"no-store",keepalive:options.keepalive??false,signal:AbortSignal.timeout(6500),
@@ -163,6 +164,18 @@ function renderGame() {
     el("continue")?.addEventListener("click",()=>{hold=false;render();el("answer-form")?.querySelector("input")?.focus();});
   }
   paintGraph();
+  const review=el('play').querySelector('.route-note[role="status"],.game-status[role="status"]');
+  if(review&&(hold||!q)&&last?.correct===false&&missedQuestion?.result===last.feedback){
+    const missed=missedQuestion;
+    void practiceBank.then(bank=>{
+      if(!review.isConnected||missed!==missedQuestion)return;
+      window.GameCoach.show(review,{
+        solution:missed.result, ...(bank?.algebraPractice(missed.standard,missed.prompt,missed.index)||
+          {prompt:missed.prompt,rework:true}),
+        blocked:()=>visitPending||Boolean(pendingSwap)||Boolean(state?.player?.frozen)
+      });
+    });
+  }
   const form=el("answer-form");
   if(form) {
     const fields=()=>({index:q.index,revision:q.revision,...Object.fromEntries(new FormData(form))});
@@ -187,7 +200,7 @@ function render() {
   el("play").hidden=!joined||frozen;
   el("standings").hidden=!joined;
   el("focus").hidden=!frozen;
-  if(!joined){hold=false;lastView="";joinView();return;}
+  if(!joined){hold=false;missedQuestion=null;lastView="";joinView();return;}
   if(el("join-form")) {el("join").replaceChildren();lastScores="";}
   updateStandings();
   const signature=JSON.stringify([state.round,hold,frozen,state.question?.index,state.question?.revision,state.crew,state.player.last]);
@@ -206,6 +219,7 @@ async function perform(action,fields) {
     }
     if(action==="submit"&&question&&next.player){
       const result=next.player.last;
+      missedQuestion=result?.correct===false?{...question,result:result.feedback}:null;
       const selections=question.choices||question.options;
       const response=[selections?.[Number(fields.choice)]||String(fields.choice??""),question.reasons?.[Number(fields.reason)]]
         .filter(Boolean).join(" · ");

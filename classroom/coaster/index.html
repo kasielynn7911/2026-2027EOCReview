@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="../class-lock.css?v=3"><script defer src="../student-focus.js?v=4" data-focus-activity="Roller Coaster Engineer"></script><link rel="stylesheet" href="../student-account.css?v=3"><script src="../student-account.js?v=5" data-account-required></script><script defer src="../review-session.js?v=11" data-review="class"></script>
   <script defer src="../game-control.js?v=1"></script><script defer src="../class-lock.js?v=4" data-guard="game"></script>
   <script defer src="../class-help.js" data-student-help="class"></script>
-  <script type="module" src="game.mjs?v=11"></script>
+  <link rel="stylesheet" href="../game-coach.css?v=1"><script defer src="../game-coach.js?v=1"></script><script type="module" src="game.mjs?v=coach1"></script>
 </head>
 <body>
   <header class="site-header"><a id="class-link" href="../">← Class activities</a><span>Engineering Lab</span></header>
@@ -51,7 +51,7 @@
         </div>
         <section id="verdict" class="verdict" hidden aria-labelledby="verdict-title">
           <h3 id="verdict-title"></h3>
-          <p id="verdict-detail"></p>
+          <p id="verdict-detail"></p><div id="track-practice"></div>
           <button id="next" type="button" hidden>Next build contract</button>
         </section>
       </div>

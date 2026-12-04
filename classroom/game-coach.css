@@ -1,0 +1,21 @@
+.game-coach {
+  margin-block: .8rem;
+  padding: .8rem 1rem;
+  border: 2px solid #457e78;
+  border-radius: .65rem;
+  background: #eaf8f4;
+  color: #123b39;
+  text-align: start;
+}
+.game-coach h3, .game-coach p { margin-block: .35em; }
+.game-coach-inputs { display: grid; justify-items: start; gap: .5rem; }
+.game-coach-inputs label { display: grid; gap: .35rem; max-width: 100%; }
+.game-coach-inputs :is(input, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  width: min(28rem, 100%);
+  color: #123b39;
+  background: #fff;
+}
+.game-coach-inputs [role="group"] { display: flex; flex-wrap: wrap; gap: .45rem; }
+.game-coach-inputs button { white-space: normal; }

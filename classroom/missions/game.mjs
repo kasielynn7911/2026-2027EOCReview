@@ -23,7 +23,7 @@ function onlineHandoff(allowed){
   const room=roomChannel?.current();
   const active=Boolean(allowed&&room&&session?.mode==='online'&&session.phase==='feedback');
   const finished=session&&session.index+1>=session.deck.length;
-  if(!active||finished||!$('decision-form').hidden){
+  if(!active||finished||session.records.at(-1)?.right===false||!$('decision-form').hidden){
     clearTimeout(passTimer);passFor='';
     return;
   }
@@ -123,6 +123,7 @@ function showQuestion() {
     session.mode==='online'?'Pass to the next player':'Continue';
   $('review').textContent = waiting ? teamLabel(side()) + ', select Start my turn when you’re ready.' : session.feedback || '';
   $('summary').hidden = !finished;
+  if (session.phase !== 'feedback') window.GameCoach.clear($('review'));
   if (active) {
     $('prompt').textContent = current.prompt;
     renderChoices($('choices'), 'answer', current.answers, session.answerOrder, session.answer);
@@ -343,7 +344,16 @@ $('question-form').addEventListener('submit', event => {
   render();
   postRoom();
   if (session.phase === 'action') document.querySelector('[data-action]')?.focus();
-  else $('next-turn').focus();
+  else if (right) $('next-turn').focus();
+  else {
+    const slot = session.deck[session.index];
+    const [practicePrompt, practiceOptions, practiceHint] = reviewQuestion(groups, replaceReviewForm(groups, slot));
+    window.GameCoach.show($('review'), {
+      solution:explanation+' The answer is '+options[0]+'.'+(reason?' '+reason[1][0]:''),
+      prompt:practicePrompt, choices:practiceOptions, answer:practiceOptions[0], hint:practiceHint,
+      blocked:()=>!canInteract()
+    });
+  }
 });
 $('decision-form').addEventListener('submit', event => {
   event.preventDefault();

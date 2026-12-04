@@ -243,7 +243,16 @@ function showChallenge(index) {
         'All stations checked. Finish at the Shelter.' : 'Choose your next adjacent station on the map.') + '</p>';
     get("map-message").textContent = item.name + (correct ? " checked." : " checked via detour.");
     if (state.visited.size === 9 && index === 8) finishMission();
-    get("challenge").focus();
+    if(!correct){
+      const anchor=document.createElement('p');
+      get("challenge").append(anchor);
+      window.GameCoach.show(anchor,{
+        solution:item.dispatch,prompt:item.graph||item.table ? item.proof : item.prompt,
+        choices:item.graph||item.table ? [] : item.options,
+        answer:item.graph||item.table ? undefined : item.options?.[Number(item.answer)]||item.answer,
+        rework:true,blocked:()=>state.frozen
+      });
+    }else get("challenge").focus();
   });
 }
 

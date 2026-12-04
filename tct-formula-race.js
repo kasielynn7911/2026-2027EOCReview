@@ -61,6 +61,7 @@
   let focusBlocked = false, raceRunning = false, pendingDeparture = 0, reportingDeparture = null, departureVersion = 0;
   let timing = null, localDeadline = 0, firedRound = -1, pausedCount = 0, away = false;
   let lockedTurn = -1, draftTimer, pendingDraft = null, pendingSwap = null;
+  const practiceBank=import("./classroom/coach-algebra.mjs?v=1").catch(()=>null);
   const packetDeck = () => timedMode ? window.TimedPacket.questions : window.DeliberatePacket.questions;
   const pauseStorageKey = () => 'tct-race-pauses-' + room;
   const pendingStorageKey = () => pauseStorageKey() + '-pending';
@@ -402,16 +403,29 @@
     try {
       const result = await request('answer',block?{turn:current.turn,revision:current.revision,...choice}:{turn:current.turn,revision:current.revision,choice});
       const tracker=window.tomcatReview;
-      if(tracker){
+      {
         const card=block?packetDeck()[cardIndex(current)]:null;
         const number=cardIndex(current)+1;
         const reviewStandard=number<=6?'A1.A.REI.D.5':number<=12?'A1.A.CED.A.2':number<=18?'A1.F.IF.B.6':number<=25?'A1.F.IF.C.9':
           ['A1.A.APR.A.1','A1.A.REI.B.2.a','A1.S.ID.C.5','A1.F.IF.B.6','A1.F.LE.A.2'][number-26];
         const actual=block?(result.reviewChoice??(card.options?
           [choice.answer].flat().map(value=>card.options[Number(value)]).filter(Boolean).join(' · '):String(choice.answer??''))):current.choices[choice];
-        tracker.note({activity:timedMode?'Timed Packet Race':block?'Packet Race':'TCT Formula Race',
+        tracker?.note({activity:timedMode?'Timed Packet Race':block?'Packet Race':'TCT Formula Race',
           standard:block?reviewStandard:tracker.standard(current.standard),prompt:card?.prompt||current.prompt,
           response:actual,expected:result.answer||'',correct:timedMode?(result.reviewScore??null):result.review?null:result.correct});
+        if(!timedMode&&!result.review&&result.correct===false){
+          const submitted=current;
+          const prompt=card?.prompt||submitted.prompt;
+          const standard=block?reviewStandard:submitted.standard;
+          const solution=[result.rule,result.answer?'Correct answer: '+result.answer+'.':''].filter(Boolean).join(' ');
+          void practiceBank.then(bank=>{
+            if(current!==submitted||!waitingForNext)return;
+            const practice=bank?.algebraPractice(standard,prompt,cardIndex(submitted))||{prompt,rework:true};
+            window.GameCoach.show($('feedback'),{
+              solution, ...practice, blocked:()=>focusBlocked||Boolean(pendingSwap)
+            });
+          });
+        }
       }
       if(timedMode){
         lockedTurn=current.turn;
@@ -486,6 +500,7 @@
     waitingForNext = false;
     $('next').hidden = true;
     $('options').hidden = true;
+    window.GameCoach.clear($('feedback'));
     message('feedback','');
     current = null;
     poll();

@@ -59,6 +59,7 @@ select{font:inherit;min-height:45px;padding:8px;border-radius:8px;border:1px sol
 .path .progress{background:#7d519e}.path .marker{z-index:1}
 #fireworks{position:fixed;z-index:20;inset:0;width:100vw;height:100vh;pointer-events:none}
 #demo-reset{background:#ede5f9;color:#402364}.card p{margin-bottom:8px}</style>
+<link rel="stylesheet" href="./classroom/game-coach.css?v=1"><script defer src="./classroom/game-coach.js?v=1"></script>
 <script defer src="./eoc-packet.js?v=2"></script>
 <script defer src="./deliberate-packet.js"></script>
 <script defer src="./timed-packet.js"></script>
@@ -528,7 +529,15 @@ window.addEventListener("DOMContentLoaded",()=>{
       }
       $('next').textContent = result.score === raceGoal() ? 'Finish' : 'Next card';
       $('next').hidden = false;
-      $('next').focus();
+      if(!result.review&&result.correct===false){
+        const card=block?packetDeck()[current.number-1]:null;
+        const choices=card?.options||current.choices||[];
+        window.GameCoach.show($('feedback'),{
+          solution:[result.rule,result.answer?'Correct answer: '+result.answer+'.':''].filter(Boolean).join(' '),
+          prompt:card?.prompt||current.prompt,choices,answer:choices.includes(result.answer)?result.answer:undefined,
+          rework:true
+        });
+      }else $('next').focus();
     } catch (error) {
       message('game-error',error.message);
       if (error.status === 409) current = null;
@@ -583,6 +592,7 @@ window.addEventListener("DOMContentLoaded",()=>{
     waitingForNext = false;
     $('next').hidden = true;
     $('options').hidden = true;
+    window.GameCoach.clear($('feedback'));
     message('feedback','');
     current = null;
     poll();

@@ -1,5 +1,14 @@
 "use strict";
 
+const courtSolutions = {
+  "SSE.A.1.b":"Subtract 1 from the growth factor 1.08 to get 0.08. Convert to a percent to find an 8% increase each period.",
+  "APR.A.1":"Expand the product: (x + 5)(x + 2) = x² + 2x + 5x + 10. Subtract the removed x² area to leave 7x + 10.",
+  "REI.C.4":"Let a count adult tickets. The other 20 − a tickets cost $3 each. Solve 5a + 3(20 − a) = 76 to get 2a = 16 and a = 8.",
+  "REI.D.5":"Test the coordinates by substituting x into y = 2x − 1. For x = 3, the output is 5, so (3, 5) is on the line.",
+  "F.LE.A.2":"The initial value is 100. Each week’s value is 0.8 times the previous week’s value, so H(t) = 100(0.8)ᵗ.",
+  "S.ID.C.5":"The coefficient of x is 2.5, so one more minute adds 2.5 to the predicted score."
+};
+
 const get = id => document.getElementById(id);
 const arena = get("arena");
 const block = get("block");
@@ -263,6 +272,23 @@ function drawRound() {
       ? (right ? "Bucket! +" + points + " points." : "Miss. Correct answer: " + item[3].split("|")[item[4]] +
           (item[5] ? " " + item[6].split("|")[item[7]] : ""))
       : (madeRelayShot ? "Three passes and a bucket! +3 team points." : right ? "Pass complete." : "Turnover. The answer was " + item[3] + ".") + " " + item[5];
+    if (!right) {
+      const answer = isBasketball ? item[3].split("|")[item[4]] : item[3];
+      const reasons = isBasketball && item[5] ? item[6].split("|") : null;
+      const review = get("answer-feedback");
+      const changed = isBasketball ? relay.find(example => example[0]===item[0]) :
+        basketball.find(example => example[0]===item[0]);
+      const solution = isBasketball ? (
+        reasons?.[item[7]] || courtSolutions[item[0]] || ('The correct answer is '+answer+'.')
+      ) : item[5];
+      window.GameCoach.show(review,{
+        solution,
+        prompt:changed?.[2]||item[2],
+        choices:!isBasketball&&changed ? changed[3].split("|") : [],
+        answer:changed ? (isBasketball ? changed[3] : changed[3].split("|")[changed[4]]) : answer,
+        rework:!changed,blocked:()=>state.frozen
+      });
+    }
     get("next-round").hidden = false;
     if (state.index === 9) get("next-round").textContent = "See final standings";
     showScores(state.index + 1);

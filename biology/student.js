@@ -87,6 +87,7 @@
         });
       }
       function render(){
+        window.GameCoach.clear(feedback);
         choices.replaceChildren();feedback.textContent='';next.hidden=true;
         const item=game.questions[index];
         question.textContent=item?'Question '+(index+1)+' · '+item.prompt:styles.ending(run)+' Your score is saved.';
@@ -99,7 +100,12 @@
             const answer=await classRequest('answer',{id,version:game.version,index,choice});
             if(revision!==currentGame)return;
             saved.set(index,answer);styles.answer(run,answer.correct);
-            feedback.textContent=(answer.correct?'Correct.':'Correct answer: '+answer.expected+'.')+' '+answer.explanation;
+            feedback.textContent=answer.correct?'Correct. '+answer.explanation:'Review this question before continuing.';
+            if(!answer.correct)window.GameCoach.show(feedback,{
+              solution:answer.explanation||'Compare the choices with the question. The correct answer is '+answer.expected+'.',
+              prompt:item.prompt,choices:item.choices,answer:answer.expected,rework:true,
+              blocked:()=>inputs.inert||panel.hidden
+            });
             next.textContent=saved.size>=game.questions.length?'Finish game':'Next question';
             next.hidden=false;
           }catch(failure){error(failure);options.forEach(option=>{option.disabled=false;});}

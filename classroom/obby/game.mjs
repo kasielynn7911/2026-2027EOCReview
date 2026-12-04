@@ -176,6 +176,7 @@ function renderChoices(legend, options) {
 function showQuestion() {
   if (blocked() || phase !== 'ready' || dialog.open) return;
   question = questionFor(record);
+  window.GameCoach.clear(el('feedback'));
   firstTry = !record.missed;
   keys.clear();
   phase = 'question';
@@ -252,9 +253,19 @@ el('challenge').addEventListener('submit', event => {
     firstTry = false;
     record.missed = true;
     save();
-    el('feedback').textContent = (phase==='reason'?question.reasoningExplanation:question.explanation) + ' Try again.';
+    const reasoning = phase === 'reason';
+    const explanation = reasoning ? question.reasoningExplanation : question.explanation;
+    const parallel = questionFor({...record, form:record.form + 12});
+    const [practicePrompt, practiceOptions] = reasoning ? parallel.reasoning : [parallel.prompt, parallel.options];
+    el('feedback').textContent = 'Review the method, then return to the checkpoint question.';
+    window.GameCoach.show(el('feedback'), {
+      solution:explanation+' The answer is '+options[0]+'.',
+      prompt:practicePrompt, choices:practiceOptions, answer:practiceOptions[0],
+      hint:reasoning ? parallel.reasoningExplanation : parallel.explanation, blocked
+    });
     return;
   }
+  window.GameCoach.clear(el('feedback'));
   if (phase === 'question' && question.reasoning) {
     phase = 'reason';
     renderChoices(...question.reasoning).focus({preventScroll:true});
