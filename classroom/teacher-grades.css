@@ -7,3 +7,14 @@
 .teacher-grades-table thead th{background:#ddf3ef;color:#173c43;position:sticky;top:0}
 .teacher-grades-table tbody tr:nth-child(even){background:#f1f8f7}
 .teacher-grades-table td div{font-size:.9em}
+
+#teacher-grades-shortcut {
+  background: #ffd0e5;
+  color: #521335;
+  font-weight: 750;
+}
+
+#teacher-grades-shortcut:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
