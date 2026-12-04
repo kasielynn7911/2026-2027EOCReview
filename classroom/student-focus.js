@@ -98,6 +98,7 @@
   }
 
   function start(name, block, label = activity) {
+    if (window.tomcatStudent?.signInRequired()) return;
     if (typeof name !== 'string' || !name.trim() || ![1,3,4,5].includes(Number(block))) return;
     const clean = name.trim().normalize('NFC');
     const key = 'tomcat-focus:' + block + ':' + clean.toLowerCase();

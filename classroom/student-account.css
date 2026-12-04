@@ -4,3 +4,10 @@
 .student-account-form [hidden] { display:none; }
 .student-account-form input, .student-account-form select { font:inherit; padding:.5em; max-width:100%; }
 .student-account-form button { font:inherit; padding:.5em .8em; }
+html[data-student-access="required"] main,
+html[data-student-access="required"] #pause {display:none!important}
+.student-sign-in-gate {box-sizing:border-box;width:min(100% - 2rem,40rem);margin:1.25rem auto 2rem;padding:1.2rem 1.35rem;color:#231a30;background:#fff;border:1px solid #c8bcd4;border-radius:.9rem}
+.student-sign-in-gate h1 {font-size:clamp(1.45rem,4vw,2rem);margin:.1rem 0 .55rem}
+.student-sign-in-gate .student-account-form {display:grid;align-items:start;justify-items:start}
+.student-sign-in-gate .student-account-form label {max-width:100%}
+.student-sign-in-gate .student-account-form [hidden] {display:none!important}

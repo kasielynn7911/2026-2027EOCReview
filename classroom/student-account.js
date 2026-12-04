@@ -1,9 +1,29 @@
 'use strict';
 (() => {
   const api = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-student-account';
+  const script=document.currentScript;
+  const required=script.hasAttribute('data-account-required');
   const url = new URLSearchParams(location.search);
-  const block = Number(url.get('block')) || Number(document.currentScript.dataset.accountDefaultBlock);
-  if (![1,3,4,5].includes(block)) return;
+  const block = Number(url.get('block')) || Number(script.dataset.accountDefaultBlock);
+  if (![1,3,4,5].includes(block)) {
+    if(required&&!script.hasAttribute('data-account-class-index')&&
+       !(script.hasAttribute('data-account-separate-class')&&url.has('class'))){
+      document.documentElement.dataset.studentAccess='required';
+      document.addEventListener('DOMContentLoaded',()=>{
+        const panel=document.createElement('section');
+        panel.className='student-sign-in-gate';
+        const heading=document.createElement('h1');heading.textContent='Choose your class';
+        const list=document.createElement('ul');
+        for(const [id,label] of [[1,'Block 1'],[3,'Block 3'],[4,'Block 4'],[5,'TCT']]){
+          const target=new URL(location.href);target.searchParams.set('block',id);
+          const link=document.createElement('a');link.href=target.href;link.textContent=label;
+          const item=document.createElement('li');item.append(link);list.append(item);
+        }
+        panel.append(heading,list);document.querySelector('main').before(panel);
+      },{once:true});
+    }
+    return;
+  }
   const sessionKey = 'tomcat-student-account:' + block;
   const stored = key => { try { return JSON.parse(sessionStorage.getItem(key)||'null'); } catch { return null; } };
   const remember = (key,value) => {
@@ -16,6 +36,8 @@
   let saving, timer, alertText = '';
   const el = (tag,text) => Object.assign(document.createElement(tag),{textContent:text||''});
   const hub = document.currentScript.hasAttribute('data-account-hub');
+  const access = document.documentElement.dataset;
+  if(required)access.studentAccess='required';
   const inline = document.currentScript.hasAttribute('data-account-inline');
   const hubURL = new URL('./?block='+block,document.currentScript.src);
   let status;
@@ -59,7 +81,11 @@
     session.items=[...items.values()];
     remember(sessionKey,session);
   }
-  const ready=load().then(()=>{if(Object.keys(pending).length)void flush();});
+  const signInRequired=()=>required&&access.studentAccess==='required';
+  const ready=load().then(()=>{
+    if(required&&account())delete access.studentAccess;
+    if(Object.keys(pending).length)void flush();
+  });
   function account() { return session?.account?.needsPassword ? null : session?.account; }
   function get(slot,storage,key) {
     if(!account())return storage.getItem(key);
@@ -115,6 +141,47 @@
     }
     return true;
   }
+  const guestBackup=key=>'tomcat-guest-backup:'+block+':'+key;
+  function preserveGuestWork(){
+    try{
+      const simple=['algebra-checkmate:'+block,'tomcat-coaster-v1:'+block];
+      for(const key of Object.keys(sessionStorage)){
+        if(simple.includes(key)||key.startsWith('algebra-mission-v1:'+block+':')||
+          key.startsWith('teacher-game:'+block+':')||new RegExp('^tomcat-[1-7]-'+block+'-[A-Z0-9-]+$').test(key)){
+          const value=sessionStorage.getItem(key);
+          if(value)localStorage.setItem(guestBackup(key),value);
+        }
+      }
+    }catch{}
+  }
+  async function carryGuestWork(firstName){
+    const name=firstName.toLowerCase();
+    const recover=(slot,value)=>{
+      if(value&&value.length<=48000&&!Object.hasOwn(pending,slot)&&!items.get(slot)?.value)set(slot,localStorage,'',value);
+    };
+    try{
+      recover('skyline',localStorage.getItem('skyline-obby:'+block+':'+name));
+      const test=localStorage.getItem('assessment-attempt:'+block);
+      if(JSON.parse(test||'null')?.focusName?.toLowerCase()===name)recover('test',test);
+    }catch{}
+    try{
+      for(let day=1;day<=7;day++){
+        const code=localStorage.getItem('tomcat-first-name-'+day+'-'+block+'-'+name);
+        if(!/^[A-Z0-9-]{4,24}$/.test(code||''))continue;
+        const key='tomcat-'+day+'-'+block+'-'+code;
+        recover('worksheet:'+day,sessionStorage.getItem(key)||localStorage.getItem(guestBackup(key)));
+      }
+      const namedGame=new RegExp('^teacher-game:'+block+':([0-9a-f-]{36}):(.+)$');
+      const prefix=guestBackup('');
+      for(const saved of Object.keys(localStorage)){
+        if(!saved.startsWith(prefix))continue;
+        const key=saved.slice(prefix.length), parts=key.match(namedGame);
+        if(parts?.[2]===name)recover('custom:'+parts[1],sessionStorage.getItem(key)||localStorage.getItem(saved));
+      }
+    }catch{}
+    if(Object.keys(pending).length)await flush();
+  }
+  if(required)preserveGuestWork();
   function field(form,label,name,options) {
     const wrapper=el('label',label+' ');
     const input=document.createElement('input');
@@ -129,7 +196,8 @@
   function install() {
     const host=document.getElementById('student-account')||document.querySelector('main');
     if(!host)return;
-    if(!hub&&!inline){
+    const needsSignIn=signInRequired();
+    if(!hub&&!inline&&!needsSignIn){
       if(!session)return;
       status=el('p',alertText);
       status.setAttribute('role','status');
@@ -137,16 +205,21 @@
       if(session.account?.needsPassword)location.replace(hubURL.href);
       return;
     }
-    const panel=el('details');
+    const panel=el(needsSignIn?'section':'details');
     panel.className='panel';
     panel.open=Boolean(session?.account?.needsPassword);
     if(inline)panel.id='skyline-account-panel';
     status=el('p',alertText);
     status.setAttribute('role','status');
-    host.append(panel);
+    if(needsSignIn){
+      panel.classList.add('student-sign-in-gate');
+      document.querySelector('main').before(panel);
+    }else host.append(panel);
     const render=()=>{
       const active=session?.account;
-      const summary=el('summary',active&&!active.needsPassword?'Student account · '+active.firstName:'Student account · Save your progress');
+      const summary=el(needsSignIn?'h1':'summary',needsSignIn?
+        (active?.needsPassword?'Choose a new password':'Student sign-in'):
+        active&&!active.needsPassword?'Student account · '+active.firstName:'Student account · Save your progress');
       const form=el('form');
       form.className='student-account-form';
       panel.replaceChildren(summary,status,form);
@@ -169,7 +242,7 @@
       }
       const change=Boolean(active?.needsPassword);
       let creating=false;
-      if(!change)form.append(el('p','Sign in to continue your saved activities on another device.'));
+      if(!change)form.append(el('p',needsSignIn?'Use your username and password to open your class activities. New here? Choose Create an account.':'Sign in to continue your saved activities on another device.'));
       const name=change?null:field(form,'First name','firstName',{maxLength:40,autocomplete:'given-name'});
       if(name){name.hidden=true;name.firstElementChild.required=false;}
       if(!change)field(form,'Username','username',{maxLength:24,minLength:3,pattern:'[A-Za-z0-9_.\\-]{3,24}',title:'Use 3–24 letters, numbers, periods, underscores, or hyphens.',autocomplete:'username',spellcheck:false,autocapitalize:'none'});
@@ -203,13 +276,19 @@
           form.reset();
           if(!session?.account?.needsPassword){
             notice('Signed in. Your saved progress is ready.');
-            if(creating||inline){
+            if(required)await carryGuestWork(data.account.firstName);
+            else if(creating||inline){
               const guest=localStorage.getItem('skyline-obby:'+block+':'+data.account.firstName.toLowerCase());
               const hasSkyline=Object.hasOwn(pending,'skyline')||Boolean(items.get('skyline')?.value);
               if(guest&&(inline?!hasSkyline:window.confirm('Bring over Skyline Obby progress saved under your first name on this device?'))){
                 set('skyline',localStorage,'',guest);
                 await saveNow('skyline');
               }
+            }
+            if(needsSignIn){
+              notice('Signed in. Opening class activities…');
+              location.reload();
+              return;
             }
             if(inline)document.dispatchEvent(new CustomEvent('skyline-account-ready'));
           }
@@ -220,7 +299,7 @@
     };
     render();
   }
-  window.tomcatStudent={ready,account,get,set,saveNow};
+  window.tomcatStudent={ready,account,get,set,saveNow,signInRequired};
   addEventListener('online',()=>void flush());
   addEventListener('pagehide',()=>{if(Object.keys(pending).length)void flush();});
   setInterval(()=>{if(Object.keys(pending).length)void flush();},5000);

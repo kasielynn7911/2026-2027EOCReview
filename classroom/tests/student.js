@@ -1,6 +1,7 @@
 'use strict';
 (async () => {
   await window.tomcatStudent?.ready;
+  if(window.tomcatStudent?.signInRequired())return;
   const $=id=>document.getElementById(id);
   const api=document.body.dataset.assessmentApi;
   const input=new URLSearchParams(location.search);

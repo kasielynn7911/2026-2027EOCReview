@@ -77,6 +77,7 @@
     currentState = status;
     const blocked = status !== 'open';
     main.inert = blocked;
+    if(document.documentElement.dataset.studentAccess==='required'){dialog.close();return;}
     if (blocked) {
       [name.textContent, note.textContent] = copy[status];
       if (!dialog.open) dialog.showModal();
@@ -89,7 +90,7 @@
   const setLink = () => { back.href = new URL('?block=' + activeBlock, base); };
   setLink();
   window.tomcatPlayGate = {
-    blocked: () => currentState !== 'open' || Boolean(window.tomcatFocus?.blocked()),
+    blocked: () => Boolean(document.documentElement.dataset.studentAccess==='required') || currentState !== 'open' || Boolean(window.tomcatFocus?.blocked()),
     setBlock(value) {
       const numeric = Number(value);
       activeBlock = numeric === 0 ? 5 : numeric;

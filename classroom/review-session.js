@@ -129,7 +129,7 @@
     status.textContent=current.length?'Review session · '+current.map(person=>person.name).join(' and '):'';
   }
   function pingSeats() {
-    if(document.hidden||finishing)return;
+    if(document.hidden||finishing||window.tomcatStudent?.signInRequired())return;
     lastPing=Date.now();
     const target=block;
     for(const [index,person] of seats().entries()){
@@ -167,6 +167,7 @@
   }
 
   function requirePlayers(count,next) {
+    if(window.tomcatStudent?.signInRequired())return;
     const account=window.tomcatStudent?.account();
     if(account&&count===1){useName(account.firstName);next();return;}
     const list=seats();
@@ -302,7 +303,7 @@
     setTimeout(()=>{continuing=false;},1500);
   });
   window.addEventListener('pagehide',()=>{
-    if(continuing||finishing)return;
+    if(continuing||finishing||window.tomcatStudent?.signInRequired())return;
     const players=seats().filter(Boolean);
     if(!players.length)return;
     const queue=outstanding().map(load).filter(Boolean);
@@ -323,7 +324,7 @@
   window.addEventListener('pageshow',event=>{if(event.persisted){continuing=false;pingSeats();}});
   window.addEventListener('online',flush);
   setInterval(()=>{
-    if(document.hidden||finishing)return;
+    if(document.hidden||finishing||window.tomcatStudent?.signInRequired())return;
     flush();
     if(Date.now()-lastInteraction>120000||Date.now()-lastPing<45000)return;
     pingSeats();

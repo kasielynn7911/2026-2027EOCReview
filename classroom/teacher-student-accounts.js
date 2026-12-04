@@ -14,7 +14,7 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
   status.setAttribute('role','status');
   const result=el('div');
   const roster=el('ul');
-  panel.append(title,label,status,result,roster);
+  panel.append(title,el('p','Students create their own accounts. Find their username here or issue a temporary password if they forget theirs.'),label,status,result,roster);
   document.getElementById('app').append(panel);
   panel.open=location.hash==='#student-accounts';
   let version=0, resetting=false;

@@ -109,9 +109,9 @@ if(classId){
   else status('Sign in from your Biology class page.');
 }else{
   try{
-    await load('student-focus.js?v=2','focusActivity','Formula Forge');
-    await load('review-session.js?v=10','review','class');
-    await load('class-lock.js?v=3','guard','game');
+    await load('student-focus.js?v=4','focusActivity','Formula Forge');
+    await load('review-session.js?v=11','review','class');
+    await load('class-lock.js?v=4','guard','game');
     start.disabled=false;
   }catch{status('Refresh to reconnect to your class.');}
 }
