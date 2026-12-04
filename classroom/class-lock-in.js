@@ -12,7 +12,7 @@
 
   async function call(scope,action,data,headers,keepalive=false){
     const result=await fetch(endpoint,{
-      method:'POST',cache:'no-store',keepalive,signal:AbortSignal.timeout(9000),
+      method:'POST',cache:'no-store',keepalive,signal:AbortSignal.timeout(action==='draft_feedback'?42000:9000),
       headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({scope,action,...data})
     });
     const body=await result.json();

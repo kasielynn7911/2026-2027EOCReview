@@ -14,11 +14,15 @@ window.initClassLockInStudent=({scope,headers,anchor,eligible})=>{
   status.setAttribute('role','status');
   timer.className='lock-in-clock';
   const count=clock(timer);
+  const reasons=el('ul');
+  reasons.className='lock-in-option-reasons';
+  reasons.setAttribute('aria-label','Why each answer choice is correct or incorrect');
+  reasons.hidden=true;
   const choices=el('div');choices.className='lock-in-choices';
   choices.setAttribute('role','group');choices.setAttribute('aria-label','Answer choices');
   const lock=button('Lock in answer',()=>void submit());
   const actions=el('div');actions.className='lock-in-actions';actions.append(lock);
-  panel.append(summary,title,status,prompt,timer,choices,actions,feedback);
+  panel.append(summary,title,status,prompt,timer,choices,actions,reasons,feedback);
   anchor.before(panel);
   let state={},key='',selected=null,signature='',busy=false,reading=false,lastJoin=0,message='',revision=0,left=null,reporting=false;
 
@@ -38,7 +42,7 @@ window.initClassLockInStudent=({scope,headers,anchor,eligible})=>{
     const visible=(open||reveal||phase==='closed')&&!blocked&&Boolean(question);
     prompt.textContent=visible?question.prompt:'';
     if(!visible)timer.hidden=true;
-    const nextSignature=JSON.stringify([key,visible,open,reveal,question?.choices,response,selected,busy]);
+    const nextSignature=JSON.stringify([key,visible,open,reveal,question?.choices,response,selected,busy,reveal?question?.answer:null,reveal?question?.choiceFeedback:null,reveal?question?.explanation:null]);
     if(signature!==nextSignature){
       signature=nextSignature;
       choices.replaceChildren(...(visible?question.choices:[]).map((answer,index)=>{
@@ -48,15 +52,29 @@ window.initClassLockInStudent=({scope,headers,anchor,eligible})=>{
           choices.children[index]?.focus({preventScroll:true});
         });
         option.disabled=!open||response!=null||busy;
-        option.setAttribute('aria-pressed',String(selected===index||response===answer));
-        if(reveal&&index===question.answer)option.classList.add('lock-in-correct');
+        if(reveal){
+          if(index===question.answer){
+            option.classList.add('lock-in-correct');
+            option.append(el('span',' · Correct answer'));
+          }
+        }else option.setAttribute('aria-pressed',String(selected===index||response===answer));
         return option;
       }));
+      reasons.hidden=!(reveal&&question);
+      reasons.replaceChildren(...(reveal&&question?question.choices.map((choice,index)=>{
+        const correct=index===question.answer;
+        const note=question.choiceFeedback?.[index]||(correct?question.explanation:'');
+        const row=el('li');
+        row.append(el('strong',letter(index)+'. '+choice+' · '+(correct?'Correct':'Incorrect')));
+        if(note)row.append(el('p',note));
+        else if(!correct&&question.explanation)row.append(el('p',question.explanation));
+        return row;
+      }):[]));
     }
     lock.hidden=!open||response!=null||!question;
     lock.disabled=selected===null||busy||!count.open();
     if(reveal&&question)feedback.textContent=response==null?
-      'Correct answer: '+question.choices[question.answer]+'. '+question.explanation:
+      'Correct answer: '+question.choices[question.answer]+'.':
       'You chose '+response+'.'+(response===question.choices[question.answer]?' Correct.':''); 
     else feedback.textContent='';
   }
@@ -69,7 +87,7 @@ window.initClassLockInStudent=({scope,headers,anchor,eligible})=>{
       const expected=state.question.choices[state.question.answer];
       if(state.response!==expected&&!feedback.nextElementSibling?.classList.contains('game-coach')){
         window.GameCoach.show(feedback,{
-          solution:state.question.explanation||'The correct answer is '+expected+'. Compare it with the other choices using the question.',
+          solution:state.question.choiceFeedback?.[state.question.answer]||state.question.explanation||'The correct answer is '+expected+'. Compare it with the other choices using the question.',
           prompt:state.question.prompt,choices:state.question.choices,answer:expected,rework:true,
           blocked:()=>!panel.open||state.phase!=='reveal'||state.frozen||state.paused||state.locked
         });

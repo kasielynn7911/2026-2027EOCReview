@@ -1,10 +1,11 @@
 'use strict';
 (() => {
-  function encode(questions){
-    const row=q=>[q.prompt,...q.choices,'ABCD'[q.answer],q.standard,q.explanation].map(v=>'"'+String(v||'').replaceAll('"','""')+'"').join(',');
+  function encode(questions,{lesson=false}={}){
+    const row=q=>[q.prompt,...q.choices,'ABCD'[q.answer],q.standard,q.explanation,
+      ...(lesson?[...(q.choiceFeedback||['','','','']),q.number]:[])].map(v=>'"'+String(v||'').replaceAll('"','""')+'"').join(',');
     return questions.map(row).join('\n');
   }
-  function parse(raw){
+  function parse(raw,{lesson=false}={}){
     if(!raw.trim())return [];
     if(raw.trimStart().startsWith('[')||raw.trimStart().startsWith('{')){
       const object=JSON.parse(raw);
@@ -27,11 +28,16 @@
     rows.push([...row,value]);
     const entries=rows.filter(r=>r.some(v=>v.trim()));
     if(entries[0]?.[0]?.trim().toLowerCase()==='question'&&/choice|option/i.test(entries[0][1]||''))entries.shift();
-    return entries.map(([prompt,a,b,c,d,answer,standard='',explanation=''],i)=>{
+    return entries.map(([prompt,a,b,c,d,answer,standard='',explanation='',whyA='',whyB='',whyC='',whyD='',number=''],i)=>{
       const correct='ABCD'.indexOf((answer||'').trim().toUpperCase());
-      if(!prompt||![a,b,c,d].every(Boolean)||correct<0||!answer||answer.trim().length!==1)
+      if(!prompt||![a,b,c,d].every(Boolean)||(!(lesson&&!answer?.trim())&&(correct<0||answer.trim().length!==1)))
         throw Error('Question '+(i+1)+' needs four choices and an answer letter A–D.');
-      return {prompt,choices:[a,b,c,d],answer:correct,standard,explanation};
+      const item={prompt,choices:[a,b,c,d],answer:correct<0?null:correct,standard,explanation};
+      if(lesson){
+        item.choiceFeedback=[whyA,whyB,whyC,whyD];
+        if(/^\d{1,3}$/.test(number))item.number=Number(number);
+      }
+      return item;
     });
   }
   window.ClassroomQuestionImport = {encode, parse};

@@ -3,6 +3,9 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   if(!anchor||!classes)return;
   const {call,el,button,field,letter,clock}=window.ClassLockIn;
   const {parse,encode}=window.ClassroomQuestionImport;
+  const readQuestions=()=>parse(questions.value,{lesson:true});
+  const writeQuestions=items=>{questions.value=encode(items,{lesson:true});};
+  const pdf=()=>import('./lesson-pdf.mjs?v=1');
   const actions=(...children)=>{const group=el('div');group.className='lock-in-actions';group.append(...children);return group;};
   const panel=el('details');panel.id='teacher-lesson';panel.className='panel lock-in';
   const classSelect=el('select');
@@ -10,9 +13,15 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   const title=Object.assign(el('input'),{maxLength:120,placeholder:'Lesson title'});
   const seconds=Object.assign(el('input'),{type:'number',min:'10',max:'59',step:'1',value:'45'});
   const lesson=Object.assign(el('textarea'),{rows:5,maxLength:24000,placeholder:'Learning target, example, or discussion notes'});
-  const questions=Object.assign(el('textarea'),{rows:6,maxLength:180000,placeholder:'Question,Choice A,Choice B,Choice C,Choice D,Answer (A–D),Standard,Explanation'});
+  const questions=Object.assign(el('textarea'),{rows:6,maxLength:850000,placeholder:'Question,Choice A,Choice B,Choice C,Choice D,Answer (A–D),Standard,Explanation'});
   const lessonFile=Object.assign(el('input'),{type:'file',accept:'.txt,.md,.pdf,image/*'});
-  const questionFile=Object.assign(el('input'),{type:'file',accept:'.csv,.tsv,.json,.txt'});
+  const questionFile=Object.assign(el('input'),{type:'file',accept:'.pdf,.csv,.tsv,.json,.txt'});
+  const keyFile=Object.assign(el('input'),{type:'file',accept:'.pdf,.txt'});
+  const answerKey=el('details');
+  answerKey.className='lock-in-answer-key';
+  answerKey.id='lesson-answer-key';
+  const keyList=el('div'),keyStatus=el('p');
+  keyStatus.setAttribute('role','status');
   const uploadStatus=el('p');uploadStatus.setAttribute('role','status');
   const notice=el('p');notice.setAttribute('role','status');
   const live=el('div'),board=el('dialog');
@@ -46,7 +55,8 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     media=mediaByClass.get(scope)||null;
     state={};dirty=false;lastBoard='';lastReport='';revision++;
     title.value=lesson.value=questions.value='';seconds.value='45';
-    lessonFile.value=questionFile.value='';boardMedia.replaceChildren();
+    lessonFile.value=questionFile.value=keyFile.value='';boardMedia.replaceChildren();
+    keyStatus.textContent='';keyList.replaceChildren();answerKey.open=false;
     report.replaceChildren();notice.textContent='';uploadStatus.textContent='';
     if(scope){paint();void poll();}
   }
@@ -66,8 +76,9 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     const file=control.files[0],selected=scope;
     if(!file)return;
     try{
-      await apply(file,()=>selected===scope&&control.files[0]===file);
-      if(selected===scope)uploadStatus.textContent='Loaded '+file.name+'.';
+      const current=()=>selected===scope&&control.files[0]===file;
+      const result=await apply(file,current);
+      if(current())uploadStatus.textContent=result||'Loaded '+file.name+'.';
     }catch(error){if(selected===scope)uploadStatus.textContent=error.message;}
   }
   lessonFile.addEventListener('change',()=>void upload(lessonFile,async(file,current)=>{
@@ -89,13 +100,128 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     const text=await file.text();
     if(current()){lesson.value=text;dirty=true;}
   }));
+  function writeDraft(items){
+    dirty=true;
+    writeQuestions(items);
+    renderAnswerKey();
+  }
+  const progress=current=>message=>{if(current())uploadStatus.textContent=message;};
   questionFile.addEventListener('change',()=>void upload(questionFile,async(file,current)=>{
-    if(file.size>180000)throw Error('Choose a question file under 180 KB.');
-    const draft=parse(await file.text());
+    if(/\.pdf$/i.test(file.name)){
+      const {questions:items,skipped}=await (await pdf()).questionsFromPdf(file,progress(current));
+      if(!items.length)throw Error('No complete A–D questions were found. Check that the PDF has numbered questions and labeled choices.');
+      if(items.length>100)throw Error('This PDF has more than 100 questions. Split it into smaller lessons.');
+      if(current()){
+        if(!title.value.trim())title.value=file.name.replace(/\.pdf$/i,'').slice(0,120);
+        writeDraft(items);
+        answerKey.open=true;
+      }
+      const missing=items.filter(item=>item.answer==null).length;
+      return 'Imported '+items.length+' questions.'+(missing?' '+missing+' need an answer key.':' Review the answer key.')+
+        (skipped.length?' Review incomplete PDF questions: '+skipped.join(', ')+'.':'');
+    }
+    if(file.size>850000)throw Error('Choose a question file under 850 KB.');
+    const draft=parse(await file.text(),{lesson:true});
     if(!draft.length)throw Error('The file has no questions.');
-    if(current()){questions.value=encode(draft);dirty=true;}
+    if(current())writeDraft(draft);
+  }));
+  keyFile.addEventListener('change',()=>void upload(keyFile,async(file,current)=>{
+    const key=await (async()=>{
+      if(/\.pdf$/i.test(file.name))return (await pdf()).keyFromPdf(file,progress(current));
+      if(file.size>24000)throw Error('Choose a text key under 24 KB.');
+      const {readAnswerKey}=await import('./lesson-pdf-parse.mjs?v=1');
+      return readAnswerKey(await file.text());
+    })();
+    if(!key.size)throw Error('No numbered answer letters were found in that key.');
+    if(!current())return;
+    const items=readQuestions();
+    let matched=0;
+    const updated=items.map((item,index)=>{
+      const answer=key.get(item.number??index+1);
+      if(!Number.isInteger(answer))return item;
+      matched++;
+      return {...item,answer};
+    });
+    if(!matched)throw Error('The answer numbers do not match your imported questions.');
+    writeDraft(updated);
+    return 'Matched '+matched+' of '+items.length+' answers. Review the private answer key.';
   }));
   for(const input of [title,seconds,lesson,questions])input.addEventListener('input',()=>{dirty=true;});
+  questions.addEventListener('change',renderAnswerKey);
+
+  function renderAnswerKey(){
+    let items;
+    try{items=readQuestions();}
+    catch(error){keyList.replaceChildren(el('p',error.message));return;}
+    if(!items.length){
+      keyList.replaceChildren(el('p','Import or enter questions to build an answer key.'));
+      return;
+    }
+    const editable=['setup','finished'].includes(state.phase||'setup');
+    const expanded=new Set([...keyList.querySelectorAll('details[open]')].map(node=>node.dataset.position));
+    keyList.replaceChildren(...items.map((item,index)=>{
+      const entry=el('details');
+      entry.dataset.position=String(index);
+      entry.open=expanded.has(entry.dataset.position);
+      const label=el('summary');
+      const updateLabel=()=>{label.textContent=(item.number??index+1)+'. '+item.prompt+
+        (item.answer==null?' · Choose an answer':' · Answer '+letter(item.answer));};
+      updateLabel();
+      const select=el('select');
+      select.append(new Option('Choose the correct answer',''),...item.choices.map((choice,i)=>new Option(letter(i)+'. '+choice,i)));
+      select.value=item.answer??'';
+      select.disabled=!editable;
+      select.addEventListener('change',()=>{
+        item.answer=select.value===''?null:Number(select.value);
+        dirty=true;writeQuestions(items);updateLabel();
+      });
+      entry.append(label,field('Correct answer',select));
+      const reasons=item.choiceFeedback||[];
+      item.choiceFeedback=[0,1,2,3].map(i=>reasons[i]||'');
+      for(const [i,choice] of item.choices.entries()){
+        const input=Object.assign(el('textarea'),{rows:2,maxLength:700,value:item.choiceFeedback[i],readOnly:!editable});
+        input.addEventListener('input',()=>{
+          item.choiceFeedback[i]=input.value;
+          dirty=true;writeQuestions(items);
+        });
+        entry.append(field('Explain '+letter(i)+'. '+choice,input));
+      }
+      if(item.explanation)entry.append(el('p','Imported explanation: '+item.explanation));
+      return entry;
+    }));
+  }
+
+  async function draftKey(){
+    const requested=scope,original=questions.value;
+    let items;
+    try{items=readQuestions();}
+    catch(error){keyStatus.textContent=error.message;return;}
+    const incomplete=items.filter(item=>item.answer==null||!item.choiceFeedback?.every(Boolean)||item.choiceFeedback.length!==4);
+    if(!incomplete.length){keyStatus.textContent='Each question already has an answer and four explanations.';return;}
+    draftKeyButton.disabled=true;
+    let drafted=0;
+    try{
+      for(let i=0;i<incomplete.length;i+=8){
+        const batch=incomplete.slice(i,i+8);
+        keyStatus.textContent='Drafting answers and explanations · '+(i+1)+'–'+(i+batch.length)+' of '+incomplete.length+'…';
+        const response=await call(requested,'draft_feedback',{teacher:true,questions:batch},headers());
+        if(scope!==requested||questions.value!==original)return;
+        response.items.forEach((draft,j)=>{
+          const item=batch[j];
+          if(!Number.isInteger(draft.answer))return;
+          item.answer??=draft.answer;
+          item.choiceFeedback=draft.choiceFeedback.map((reason,index)=>item.choiceFeedback?.[index]||reason);
+          drafted++;
+        });
+      }
+      writeDraft(items);
+      keyStatus.textContent='Drafted feedback for '+drafted+' questions. Review the answers and explanations before saving.';
+    }catch(error){
+      if(scope!==requested||questions.value!==original)return;
+      if(drafted)writeDraft(items);
+      keyStatus.textContent=error.message;
+    }finally{draftKeyButton.disabled=false;}
+  }
   classSelect.addEventListener('change',selectClass);
 
   async function send(action,data={}){
@@ -115,9 +241,14 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   }
   function save(){
     try{
-      const draft=parse(questions.value),time=Number(seconds.value);
-      if(!title.value.trim()||draft.length<1||draft.length>40)
-        throw Error('Enter a lesson title and between 1 and 40 questions.');
+      const draft=readQuestions(),time=Number(seconds.value);
+      if(!title.value.trim()||draft.length<1||draft.length>100)
+        throw Error('Enter a lesson title and between 1 and 100 questions.');
+      const missing=draft.findIndex(question=>!Number.isInteger(question.answer));
+      if(missing!==-1){
+        answerKey.open=true;
+        throw Error('Choose the correct answer for question '+(draft[missing].number??missing+1)+' in the private answer key.');
+      }
       if(!Number.isInteger(time)||time<10||time>59)throw Error('Choose a timer from 10 to 59 seconds.');
       return send('save',{title:title.value,lesson:lesson.value,seconds:time,questions:draft});
     }catch(error){notice.textContent=error.message;}
@@ -130,8 +261,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     try{
       const output=await generate(lesson.value);
       if(id!==requestOwnToken||scope!==selected)return;
-      questions.value=encode(output.game.questions);
-      dirty=true;uploadStatus.textContent='Review the generated questions and answer key before saving.';
+      writeDraft(output.game.questions);uploadStatus.textContent='Review the generated questions and answer key before saving.';
     }catch(error){if(scope===selected)uploadStatus.textContent=error.message;}
     finally{draftButton.disabled=false;}
   }
@@ -155,7 +285,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   });
   const command=(label,action)=>button(label,()=>void send(action));
   const open=command('Start countdown','open'),pause=command('Pause timer','pause'),resume=command('Unpause timer','resume');
-  const reveal=command('Close answers and reveal','reveal'),next=command('Next teaching moment','next');
+  const reveal=command('Reveal answer','reveal'),next=command('Next teaching moment','next');
   const finish=command('End lesson','finish');
   const focus=button('Focus',()=>void send('focus',{value:!state.focus}));
   const lock=button('Lock game',()=>void send('rule',{control:'locked',value:!state.locked}));
@@ -170,11 +300,15 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   editor.append(el('summary','Prepare or upload your lesson'),field('Lesson title',title),field('Timer per question (seconds)',seconds),
     field('Teaching notes for the board',lesson),field('Upload lesson text, PDF, or image',lessonFile),
     el('p','PDFs and images are projected from this browser. Text notes and questions are saved with the class lesson.'),
-    field('Multiple-choice questions',questions),field('Import questions from CSV, TSV, or JSON',questionFile),
+    field('Multiple-choice questions',questions),field('Import questions from PDF, CSV, TSV, or JSON',questionFile),
     actions(draftButton,saveButton),uploadStatus);
+  const draftKeyButton=button('Draft answers and explanations',()=>void draftKey());
+  const keyTools=actions(field('Import a separate answer key (PDF or text)',keyFile),draftKeyButton);
+  answerKey.append(el('summary','Private answer key'),keyTools,keyStatus,keyList);
+  answerKey.addEventListener('toggle',()=>{if(answerKey.open)renderAnswerKey();});
   editor.open=true;
   live.append(privateMode,actions(start,openBoard,finish,focus,lock,only),actions(...remoteButtons),reportPanel);
-  panel.append(el('summary','Teacher Lesson · Class Lock-In'),field('Class',classSelect),editor,notice,live,board);
+  panel.append(el('summary','Teacher Lesson · Class Lock-In'),field('Class',classSelect),editor,answerKey,notice,live,board);
   anchor.after(panel);
   const shortcut=document.querySelector('[data-open-teacher-lesson]');
   shortcut?.addEventListener('click',()=>{
@@ -228,6 +362,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     const phase=state.phase||'setup',hasLesson=Boolean(state.questions?.length);
     const active=!['setup','finished'].includes(phase);
     editor.hidden=active;
+    keyTools.hidden=active;
     privateMode.textContent=(statuses[phase]||statuses.setup)+(state.locked?' · Game locked.':'');
     boardMode.textContent=statuses[phase]||statuses.setup;
     boardTitle.textContent=state.title||'Class Lock-In';
@@ -265,13 +400,16 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     renderReport();
   }
   function update(next){
+    const phaseChanged=state.phase!==next.phase;
     state=next;
+    const before=questions.value;
     if(!dirty&&state.questions){
       title.value=state.title||'';
       lesson.value=state.lesson||'';
       seconds.value=String(state.seconds||45);
-      questions.value=encode(state.questions);
+      writeQuestions(state.questions);
     }
+    if(answerKey.open&&(before!==questions.value||phaseChanged))renderAnswerKey();
     paint();
   }
   async function poll(){

@@ -73,7 +73,19 @@
   background: var(--lock-in-mint);
   color: var(--lock-in-text);
 }
-.lock-in-choices :is([aria-pressed="true"],.lock-in-correct) { background: var(--lock-in-gold); border-color: #98742a; }
+.lock-in-choices [aria-pressed="true"] { background: var(--lock-in-gold); border-color: #98742a; }
+.lock-in-choices .lock-in-correct, .lock-in-choices button.lock-in-correct:disabled {
+  background: #c5f0ce;
+  color: #154422;
+  border-color: #28713b;
+  opacity: 1;
+}
+.lock-in-option-reasons { padding-inline-start: 1.2rem; }
+.lock-in-option-reasons li { margin-block: .6rem; }
+.lock-in-option-reasons p { margin-block: .15rem; }
+.lock-in-answer-key { margin-block: .9rem; }
+.lock-in-answer-key details { border-block-start: 1px solid var(--lock-in-line); padding-block: .6rem; }
+
 .lock-in-roster { list-style: none; padding: 0; }
 .lock-in-roster li { padding: .65rem .35rem; border-bottom: 1px solid #b8d6ce; }
 .lock-in-roster li details { margin-block-start: .55rem; }
