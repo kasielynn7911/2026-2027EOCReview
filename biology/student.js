@@ -48,9 +48,9 @@
   }
   function mode(){
     creating=!creating;
-    $('account-title').textContent=creating?'Create a student account':'Student account';
+    $('account-title').textContent=creating?'Create your student account':'Student account';
     $('submit').textContent=creating?'Create account':'Sign in';
-    $('toggle').textContent=creating?'Back to sign in':'Create an account';
+    $('toggle').textContent=creating?'Already have an account? Sign in':'Create an account';
     $('auth').elements.password.autocomplete=creating?'new-password':'current-password';
     $('create-help').hidden=!creating;
   }
@@ -130,6 +130,7 @@
     }));
     void policy();setInterval(policy,2400);
     setAccount(authorization.get(),identity.get());
+    if(!authorization.get())mode();
   }catch(failure){error(failure);return;}
   $('toggle').addEventListener('click',mode);
   $('auth').addEventListener('submit',async event=>{

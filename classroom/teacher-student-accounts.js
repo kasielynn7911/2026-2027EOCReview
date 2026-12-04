@@ -12,12 +12,16 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
   label.append(block);
   const status=el('p');
   status.setAttribute('role','status');
+  const refresh=el('button','Refresh usernames');
+  refresh.type='button';
+  const studentLink=el('a','Open student sign-in');
+  studentLink.target='_blank';studentLink.rel='noopener';
   const result=el('div');
   const roster=el('ul');
-  panel.append(title,el('p','Students create their own accounts. Find their username here or issue a temporary password if they forget theirs.'),label,status,result,roster);
+  panel.append(title,el('p','Students create their own accounts. Find their username here or issue a temporary password if they forget theirs.'),label,refresh,studentLink,status,result,roster);
   document.getElementById('app').append(panel);
   panel.open=location.hash==='#student-accounts';
-  let version=0, resetting=false;
+  let version=0, resetting=false,requesting=false,signature='';
   async function request(action,target,fields={}) {
     const response=await fetch(api,{method:'POST',cache:'no-store',headers:headers(),
       signal:AbortSignal.timeout(9000),body:JSON.stringify({action,block:Number(target),...fields})});
@@ -27,7 +31,7 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
   }
   function draw(students,target) {
     roster.replaceChildren();
-    if(!students.length){roster.append(el('li','No student accounts in this block yet.'));return;}
+    if(!students.length){roster.append(el('li','No one in this block has created a username and password yet. Students can choose Create an account from their class link.'));return;}
     for(const student of students){
       const row=el('li');
       row.className='row';
@@ -58,19 +62,37 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
       roster.append(row);
     }
   }
-  async function load(){
-    const current=++version,target=block.value;
-    result.replaceChildren();roster.replaceChildren();status.textContent='';
-    if(!panel.open||!signedIn())return;
-    status.textContent='Loading usernames…';
+  async function load(manual=false){
+    if(requesting||!panel.open||!signedIn())return;
+    const current=version,target=block.value;
+    requesting=true;refresh.disabled=true;
+    if(manual||!signature)status.textContent='Checking for student accounts…';
     try{
       const data=await request('teacher_list',target);
-      if(current!==version||!signedIn())return;
-      draw(data.students,target);status.textContent='';
+      if(current!==version||!signedIn()||!panel.open)return;
+      const next=JSON.stringify(data.students);
+      if(next!==signature){draw(data.students,target);signature=next;}
+      status.textContent=data.students.length?
+        data.students.length+' registered '+(data.students.length===1?'student':'students')+'.':'';
     }catch(error){if(current===version)status.textContent=error.message;}
+    finally{
+      requesting=false;refresh.disabled=false;
+      if(current!==version&&panel.open)void load(true);
+    }
   }
-  block.addEventListener('change',load);
-  panel.addEventListener('toggle',load);
+  function resetView(){
+    version++;signature='';
+    result.replaceChildren();roster.replaceChildren();status.textContent='';
+    studentLink.href='classroom/?block='+block.value;
+    if(panel.open)void load(true);
+  }
+  studentLink.href='classroom/?block='+block.value;
+  block.addEventListener('change',resetView);
+  panel.addEventListener('toggle',resetView);
+  refresh.addEventListener('click',()=>void load(true));
+  setInterval(()=>{
+    if(!document.hidden&&panel.getClientRects().length)void load();
+  },5000);
   document.getElementById('lock')?.addEventListener('click',()=>{
     version++;panel.open=false;result.replaceChildren();roster.replaceChildren();
   });

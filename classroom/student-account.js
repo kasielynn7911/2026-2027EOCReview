@@ -218,7 +218,7 @@
     const render=()=>{
       const active=session?.account;
       const summary=el(needsSignIn?'h1':'summary',needsSignIn?
-        (active?.needsPassword?'Choose a new password':'Student sign-in'):
+        (active?.needsPassword?'Choose a new password':'Create your student account'):
         active&&!active.needsPassword?'Student account · '+active.firstName:'Student account · Save your progress');
       const form=el('form');
       form.className='student-account-form';
@@ -241,10 +241,10 @@
         return;
       }
       const change=Boolean(active?.needsPassword);
-      let creating=false;
-      if(!change)form.append(el('p',needsSignIn?'Use your username and password to open your class activities. New here? Choose Create an account.':'Sign in to continue your saved activities on another device.'));
+      let creating=needsSignIn&&!change;
+      const instructions=el('p','');
+      if(!change)form.append(instructions);
       const name=change?null:field(form,'First name','firstName',{maxLength:40,autocomplete:'given-name'});
-      if(name){name.hidden=true;name.firstElementChild.required=false;}
       if(!change)field(form,'Username','username',{maxLength:24,minLength:3,pattern:'[A-Za-z0-9_.\\-]{3,24}',title:'Use 3–24 letters, numbers, periods, underscores, or hyphens.',autocomplete:'username',spellcheck:false,autocapitalize:'none'});
       else{
         const identity=field(form,'Username','username',{value:active.username,readOnly:true,autocomplete:'username'});
@@ -255,15 +255,20 @@
       const submit=button(change?'Save new password':'Sign in','submit');
       form.append(submit);
       if(!change){
-        const toggle=button('Create an account');
-        toggle.addEventListener('click',()=>{
-          creating=!creating;
-          toggle.textContent=creating?'Back to sign in':'Create an account';
+        const toggle=button('');
+        function renderChoice(){
+          if(needsSignIn)summary.textContent=creating?'Create your student account':'Student sign-in';
+          instructions.textContent=creating?
+            'Enter your first name as you did when you played. Choose a username and a password with at least 10 characters.':
+            'Use your existing username and password for this class.';
+          toggle.textContent=creating?'Already have an account? Sign in':'Create an account';
           submit.textContent=creating?'Create account':'Sign in';
           name.hidden=!creating;
           name.firstElementChild.required=creating;
           password.firstElementChild.autocomplete=creating?'new-password':'current-password';
-        });
+        }
+        toggle.addEventListener('click',()=>{creating=!creating;renderChoice();});
+        renderChoice();
         form.append(toggle);
       }
       form.addEventListener('submit',async event=>{
