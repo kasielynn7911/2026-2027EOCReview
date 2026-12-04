@@ -105,7 +105,7 @@ function renderChoices(legend, options) {
   el('question').replaceChildren(title, ...labels);
   el('answer').hidden = false;
   el('continue').hidden = true;
-  labels[0].firstElementChild.focus();
+  return labels[0].firstElementChild;
 }
 
 function showQuestion() {
@@ -114,11 +114,11 @@ function showQuestion() {
   firstTry = !record.missed;
   keys.clear();
   phase = 'question';
-  el('open-question').hidden = true;
   el('question-title').textContent = 'Level ' + (record.completed + 1);
   el('feedback').textContent = '';
+  renderChoices(question.prompt, question.options).autofocus = true;
   dialog.showModal();
-  renderChoices(question.prompt, question.options);
+  el('open-question').hidden = true;
 }
 
 document.addEventListener('tomcat-focus-departure',()=>{
@@ -178,7 +178,7 @@ el('challenge').addEventListener('submit', event => {
   }
   if (phase === 'question' && question.reasoning) {
     phase = 'reason';
-    renderChoices(...question.reasoning);
+    renderChoices(...question.reasoning).focus({preventScroll:true});
     el('feedback').textContent = 'Now choose the reasoning that supports your answer.';
     return;
   }

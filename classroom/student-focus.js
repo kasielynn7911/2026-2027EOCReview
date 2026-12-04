@@ -1,6 +1,8 @@
 'use strict';
 (() => {
-  const activity = document.currentScript.dataset.focusActivity;
+  const script = document.currentScript;
+  const activity = script.dataset.focusActivity;
+  const confirmFocusLoss = script.hasAttribute('data-confirm-focus-loss');
   const api = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api';
   const dialog = document.createElement('dialog');
   const heading = document.createElement('h2');
@@ -11,7 +13,7 @@
   dialog.append(heading, message);
   document.body.append(dialog);
   dialog.addEventListener('cancel', event => event.preventDefault());
-  let session, sending, automatic = true, awayNotified = false;
+  let session, sending, blurTimer, automatic = true, awayNotified = false;
   const memory = new Map();
   const read = key => {
     try { return localStorage.getItem(key) ?? memory.get(key); }
@@ -76,6 +78,7 @@
   }
 
   function away() {
+    clearTimeout(blurTimer);
     const person = session;
     if (!person || !automatic) return;
     const alreadyPaused = person.pending || person.paused;
@@ -110,11 +113,24 @@
   }
 
   function back(){
+    clearTimeout(blurTimer);
     if(!document.hidden&&document.hasFocus())awayNotified=false;
     void sync();
   }
   document.addEventListener('visibilitychange', () => document.hidden ? away() : back());
-  window.addEventListener('blur', away);
+  window.addEventListener('blur', event => {
+    if (!confirmFocusLoss) {
+      away();
+      return;
+    }
+    if (event.target !== window || !session || !automatic) return;
+    const person = session;
+    clearTimeout(blurTimer);
+    // Moving between the course and its question dialog can briefly shift focus.
+    blurTimer = setTimeout(() => {
+      if (session === person && (document.hidden || !document.hasFocus())) away();
+    }, 350);
+  });
   window.addEventListener('focus', back);
   window.addEventListener('pagehide', away);
   window.addEventListener('pageshow', () => void sync());
