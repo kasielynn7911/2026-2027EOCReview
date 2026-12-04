@@ -73,6 +73,8 @@ window.initTeacherActivityTiles = ({ headers }) => {
     addContents(element, title, detail, image);
     item.append(element);
     if (gameKey) {
+      item.dataset.gameLock=gameKey;
+      item.dataset.gameTitle=title;
       item.classList.add('game-with-progress');
       const details = document.createElement('details');
       details.className = 'game-progress';
@@ -229,5 +231,5 @@ window.initTeacherActivityTiles = ({ headers }) => {
     if(!response.ok)throw Error('Single-game mode was saved. Use Unlock games to release the class-wide lock.');
     if(block.value===target)showAccess(false);
   }
-  return { block, progressPanels, controls, enableOnly };
+  return { block, progressPanels, controls, enableOnly, gameCards:grid };
 };

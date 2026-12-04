@@ -290,6 +290,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subjec
   const save=button('Save game',()=>void act(async()=>{
     const data=await request('save',{id:current||null,block:block.value?(workspaceRequest?block.value:Number(block.value)):null,standards:standards.value,game:game()});
     current=data.id;
+    document.dispatchEvent(new Event('teacher-game-library-changed'));
     await refresh();
     status.textContent=block.value?'Game published on the selected class page.':'Draft saved in your game library.';
   },'Saving your game…'));

@@ -6,3 +6,10 @@
 .formula-tiles button{min-height:2.6rem;font-size:1rem}
 .formula-build{background:#eaf3e8;color:#163422;border-radius:.5rem}
 #forge-meaning{display:block;min-height:6rem;width:min(100%,38rem);box-sizing:border-box;font:inherit}
+.game-card-lock{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .55rem;margin:.38rem 0;max-width:16rem}
+.game-card-lock button{margin:0}
+.game-card-lock span{font-size:.85em}
+.game-lock-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));gap:.65rem;list-style:none;padding:0}
+.listed-game-card{min-width:0;border:1px solid #a49ca8;border-radius:.65rem;padding:.65rem;overflow-wrap:anywhere}
+.activity-grid .listed-game-card{min-height:4.5rem}
+.game-lock-notice:empty{display:none}

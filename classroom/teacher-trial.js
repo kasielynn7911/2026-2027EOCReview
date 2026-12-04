@@ -22,12 +22,14 @@
   window.ClassroomGames.teacher({classes,signedIn:()=>true,scopeFor:()=> 'sample',anchor:document.getElementById('sample-control'),
     request:async (action,data)=>{
       if(action==='catalog')return {games:[['formulas','Formula Forge'],['obby','Skyline Obby']]};
+      if(action==='policy')return policy;
       if(action==='control'){
         policy.games[data.game]??={};
         if(data.control==='only'){
           policy.only=data.value?data.game:null;
           if(data.value)policy.games[data.game].locked=false;
         }else policy.games[data.game][data.control]=data.value;
+        return policy;
       }
       if(action==='freeze')student.frozen=data.value;
       return {policy,scores:[student],latest:[]};

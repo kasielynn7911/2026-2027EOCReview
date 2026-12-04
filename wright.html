@@ -127,9 +127,9 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <link rel="stylesheet" href="./classroom/teacher-builder.css?v=3">
 <link rel="stylesheet" href="./classroom/custom-game-styles.css?v=1">
 <script src="./classroom/custom-game-styles.js?v=1"></script>
-<link rel="stylesheet" href="./classroom/game-control.css?v=1">
-<script src="./classroom/game-control.js?v=1"></script>
-<script src="./classroom/teacher-builder.js?v=4"></script>
+<link rel="stylesheet" href="./classroom/game-control.css?v=2">
+<script src="./classroom/game-control.js?v=2"></script>
+<script src="./classroom/teacher-builder.js?v=6"></script>
 <script src="./classroom/teacher-settings.js?v=1"></script>
 <script defer src="./teacher-appearance.js?v=3"></script>
 <script src="./classroom/teacher-focus.js?v=1"></script>
@@ -139,7 +139,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <script src="./classroom/review-dashboard.js?v=5"></script>
 <script src="./classroom/tests/teacher.js?v=2"></script>
 <script src="./classroom/obby/teacher-focus.js?v=1"></script>
-<script src="./classroom/activity-tiles.js?v=7"></script>
+<script src="./classroom/activity-tiles.js?v=8"></script>
 <script src="./eoc-packet.js?v=2"></script>
 <script src="./deliberate-packet.js"></script>
 <script src="./tct-day1.js"></script>
@@ -457,7 +457,7 @@ const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
 window.ClassroomGames.teacher({headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:activityShelf?.block,
- scopeFor:value=>'a:'+value,anchor:activityShelf?.block?.closest('section'),onOnly:activityShelf?.enableOnly});
+ scopeFor:value=>'a:'+value,anchor:activityShelf?.block?.closest('section'),onOnly:activityShelf?.enableOnly,gameCards:activityShelf?.gameCards});
 window.initClassroomFocus?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 window.initTeacherBuilder?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 $('#open-classroom-focus').addEventListener('click',()=>{

@@ -76,7 +76,7 @@
     void call('record',{scope:'a:'+block,game,...student(block,name),attempt:event.id,prompt:event.prompt,
       response:event.response,expected:event.expected,standard:event.standard,correct:event.correct}).catch(()=>{});
   }
-  function teacher({classes,scopeFor,headers,signedIn,anchor,request,onOnly}){
+  function teacher({classes,scopeFor,headers,signedIn,anchor,request,onOnly,gameCards}){
     if(!classes||!anchor)return;
     const panel=el('details'), game=el('select'), toolbar=el('div'), notice=el('p');
     panel.className='panel';panel.id='game-controls-live';
@@ -88,10 +88,9 @@
     scorePanel.open=feedPanel.open=true;
     let policy={only:null,games:{}},loading=false,changing=false,version=0,scoreKey='',feedKey='';
     const control=(type,next)=>mutate('control',{control:type,value:next});
-    const lock=button('Lock game',()=>control('locked',!policy.games[game.value]?.locked));
     const only=button('Open only this game',()=>control('only',policy.only!==game.value));
     const pause=button('Pause game',()=>control('paused',!policy.games[game.value]?.paused));
-    toolbar.append(picker,lock,only,pause);
+    toolbar.append(picker,only,pause);
     panel.append(el('summary','Game controls & live tracker'),toolbar,notice,scorePanel,feedPanel);
     anchor.after(panel);
     function send(action,extra={}){
@@ -100,10 +99,9 @@
     }
     function show(){
       const current=policy.games[game.value];
-      lock.textContent=current?.locked?'Unlock game':'Lock game';
       only.textContent=policy.only===game.value?'End single-game mode':'Open only this game';
       pause.textContent=current?.paused?'Unpause game':'Pause game';
-      for(const action of [lock,only,pause,...scores.querySelectorAll('button')])action.disabled=!game.value||changing;
+      for(const action of [only,pause,...scores.querySelectorAll('button')])action.disabled=!game.value||changing;
       const restriction=Array.from(game.options).find(option=>option.value===policy.only)?.textContent;
       const state=access(policy,game.value);
       notice.textContent=(restriction?'Only '+restriction+' is open. ':'')+(game.value?
@@ -164,7 +162,8 @@
       changing=true;const target=++version, selectedClass=classes.value;show();
       let failure='';
       try{
-        await send(action,data);
+        const updated=await send(action,data);
+        if(action==='control'&&target===version){cardPolicy=updated;paintCards();}
         if(action==='control'&&data.control==='only'&&data.value)await onOnly?.(selectedClass);
       }catch(error){failure=error.message;}
       finally{changing=false;}
@@ -175,7 +174,88 @@
     panel.addEventListener('toggle',()=>{if(panel.open)void list();});
     classes.addEventListener('change',()=>{clear();void list();});
     game.addEventListener('change',()=>{version++;clear();void refresh();});
-    show();setInterval(refresh,2400);
+    const external=Boolean(gameCards);
+    if(!gameCards){
+      const box=el('section');box.className='panel';
+      gameCards=el('ul');gameCards.className='game-lock-grid';
+      box.append(el('h2','Games'),gameCards);
+      panel.before(box);
+    }
+    const cardStatus=el('p');cardStatus.className='game-lock-notice';cardStatus.setAttribute('role','status');
+    gameCards.after(cardStatus);
+    let cardPolicy,cardClass='',catalogGeneration=0,policyRead=false,lockBusy=false,needsCatalog=true;
+    function ask(action,scope,fields={}){
+      return request?request(action,{scope,...fields}):call(action,{scope,...fields},headers());
+    }
+    function paintCards(){
+      for(const card of gameCards.querySelectorAll('[data-game-lock]')){
+        const key=card.dataset.gameLock,title=card.dataset.gameTitle;
+        let menu=card.querySelector('.game-card-lock');
+        if(!menu){
+          menu=el('div');menu.className='game-card-lock';
+          menu.append(button('Lock game',()=>void toggleCard(key)),el('span'));
+          const details=card.querySelector('.game-progress');
+          if(details)details.before(menu);else card.append(menu);
+        }
+        const [switcher,state]=menu.children;
+        const individuallyLocked=Boolean(cardPolicy?.games[key]?.locked);
+        switcher.textContent=individuallyLocked?'Unlock game':'Lock game';
+        switcher.setAttribute('aria-label',switcher.textContent+' · '+title);
+        switcher.disabled=!cardPolicy||lockBusy;
+        state.textContent=!cardPolicy?'':individuallyLocked?'Locked':
+          cardPolicy.only&&cardPolicy.only!==key?'Restricted by single-game mode':'';
+      }
+    }
+    async function toggleCard(key){
+      if(!cardPolicy||lockBusy||!signedIn())return;
+      const target=cardClass,value=!cardPolicy.games[key]?.locked;
+      lockBusy=true;catalogGeneration++;paintCards();cardStatus.textContent='';
+      try{
+        const updated=await ask('control',target,{game:key,control:'locked',value});
+        if(target!==cardClass)return;
+        cardPolicy=updated;policy=updated;show();
+        cardStatus.textContent=!value&&updated.only&&updated.only!==key?
+          'Game unlocked. It stays restricted until single-game mode ends.':'';
+      }catch(error){
+        if(target===cardClass){cardPolicy=null;cardStatus.textContent=error.message;}
+      }finally{lockBusy=false;paintCards();void loadCards();}
+    }
+    async function loadCards(){
+      if(!signedIn()||!classes.value||document.hidden)return;
+      const scope=scopeFor(classes.value);
+      if(scope!==cardClass){
+        cardClass=scope;catalogGeneration++;needsCatalog=true;cardPolicy=null;
+        gameCards.querySelectorAll('[data-catalog-card]').forEach(card=>card.remove());
+        cardStatus.textContent='';paintCards();
+      }
+      if(policyRead||lockBusy)return;
+      policyRead=true;const target=catalogGeneration;
+      try{
+        if(needsCatalog){
+          const {games}=await ask('catalog',scope);
+          if(target!==catalogGeneration)return;
+          const known=new Set([...gameCards.querySelectorAll('[data-game-lock]')].map(card=>card.dataset.gameLock));
+          for(const [key,title] of games){
+            if(known.has(key)||external&&!key.startsWith('custom:'))continue;
+            const item=el('li');item.className='listed-game-card';
+            item.dataset.gameLock=key;item.dataset.gameTitle=title;item.dataset.catalogCard='';
+            item.append(el('strong',title));gameCards.append(item);
+          }
+          needsCatalog=false;
+        }
+        const next=await ask('policy',scope);
+        if(target===catalogGeneration){cardPolicy=next;paintCards();}
+      }catch(error){if(target===catalogGeneration){cardPolicy=null;paintCards();cardStatus.textContent=error.message;}}
+      finally{policyRead=false;}
+    }
+    classes.addEventListener('change',()=>void loadCards());
+    document.addEventListener('teacher-game-library-changed',()=>{
+      needsCatalog=true;catalogGeneration++;
+      gameCards.querySelectorAll('[data-catalog-card]').forEach(card=>card.remove());
+      void loadCards();
+    });
+    paintCards();void loadCards();
+    show();setInterval(()=>{void refresh();void loadCards();},2400);
   }
   window.ClassroomGames={call,keyFor,access,student,guard,track,record,teacher};
 })();
