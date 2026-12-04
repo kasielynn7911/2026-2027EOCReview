@@ -114,7 +114,7 @@
     const data=await classRequest('catalog');
     $('class-title').textContent=data.name;
     const formula=el('li');formula.dataset.game='formulas';formula.hidden=true;
-    const cover=el('img');cover.alt='';cover.className='bio-thumbnail';cover.src='../classroom/thumbnails/races.webp';
+    const cover=el('img');cover.alt='';cover.className='bio-thumbnail';cover.src='../classroom/thumbnails/formula-forge.webp';
     const forge=el('a','Formula Forge');forge.href='../classroom/formulas/?class='+encodeURIComponent(classId);
     formula.append(cover,' ',forge);
     $('games').replaceChildren(formula,...data.games.map(game=>{
