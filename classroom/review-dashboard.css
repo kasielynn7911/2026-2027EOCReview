@@ -22,6 +22,15 @@
 .review-dashboard .review-evidence { padding: .85rem 0 0; }
 .review-dashboard .review-evidence h3 { margin: .4rem 0; }
 .review-dashboard .review-evidence p { margin: .35rem 0; }
+.review-dashboard #standards-summary {
+  margin-block: .8rem;
+  padding: .8rem 1rem;
+  border: 1px solid #a76b13;
+  border-inline-start-width: .35rem;
+  border-radius: .65rem;
+  background: #fff2c6;
+}
+#standards-summary > summary { color: #552e09; font-weight: 750; cursor: pointer; }
 .review-dashboard .review-outcome { margin-left: .45rem; font-weight: 750; }
 
 body[data-reading-color] :is(article,.panel,.card,.scorecard,.challenge,.setup,.review-reading-controls,.review-session-dialog) {
