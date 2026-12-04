@@ -14,3 +14,50 @@
 #teacher-builder-toggle { margin-top:.65rem; background:#eae1f5; color:#49216d; }
 .teacher-builder [hidden] { display:none; }
 .teacher-builder [aria-label="Game preview"] button { margin: .18rem; }
+
+.builder-studio {
+  --builder-border: color-mix(in srgb, currentColor 23%, transparent);
+  display: grid;
+  justify-items: stretch;
+  max-width: 56rem;
+}
+.builder-conversation {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: .65rem;
+  max-height: min(42vh, 28rem);
+  overflow: auto;
+  padding: .55rem .35rem .75rem;
+}
+.builder-message {
+  max-width: min(100%, 42rem);
+  padding: .7rem .95rem;
+  border: 1px solid var(--builder-border);
+  border-radius: .7rem;
+  overflow-wrap: anywhere;
+}
+.builder-message p { white-space: pre-wrap; }
+.builder-message-user {
+  justify-self: end;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.builder-composer {
+  display: grid;
+  gap: .55rem;
+  border: 1px solid var(--builder-border);
+  border-radius: .8rem;
+  padding: .8rem;
+}
+.builder-composer textarea { min-height: 5.5rem; }
+.builder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .55rem;
+}
+.builder-actions label { width: auto; }
+.builder-editor { padding: .5rem 0; }
+.builder-editor[open] { display: grid; gap: .65rem; }
+.builder-editor summary { cursor: pointer; }
+.builder-studio > [role="status"]:empty { display: none; }

@@ -35,7 +35,39 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   const block=make('select');
   for(const [name,value] of [['Draft only',''],['Block 1','1'],['Block 3','3'],['Block 4','4'],['TCT','5']])
     block.add(new Option(name,value));
-  const ai=area(3,'Example: Make a 6-question treasure hunt on quadratic functions. Include four choices and short feedback.');
+  const ai=area(4,'Describe what students should see, do, and practice.');
+  ai.maxLength=1800;
+  const chat=make('div');
+  chat.className='builder-conversation';
+  chat.setAttribute('role','log');
+  chat.setAttribute('aria-label','Game design conversation');
+  chat.tabIndex=0;
+  let instructions=[];
+  function addTurn(name,text){
+    const turn=make('article');
+    turn.className=name==='You'?'builder-message builder-message-user':'builder-message';
+    turn.append(make('strong',name),make('p',text));
+    chat.append(turn);
+    chat.scrollTop=chat.scrollHeight;
+  }
+  function beginConversation(draft){
+    instructions=[];
+    chat.replaceChildren();
+    addTurn('Game Builder',draft?'“'+draft.title+'” is open. What would you like to change?':
+      'Tell me about the game you picture. What are students doing, and what should they practice?');
+    ai.value='';
+    ai.placeholder=draft?'Describe the changes you want.':'Describe what students should see, do, and practice.';
+  }
+  function updateDraft(draft,previous){
+    const count=draft.questions.length;
+    const theme=games.styles[draft.theme];
+    const parts=['“'+draft.title+'” has '+count+' '+(count===1?'question.':'questions.')];
+    if(!previous||previous.theme!==draft.theme)parts.push(theme.label+'. '+theme.hint);
+    else if(previous.title!==draft.title)parts.push('I updated the title.');
+    if(previous&&encode(previous.questions)===encode(draft.questions))parts.push('I kept your questions and answer key.');
+    parts.push('Preview the draft or tell me what to change next.');
+    addTurn('Game Builder',parts.join(' '));
+  }
   const standards=area(2,'List your standards or learning targets.');
   const input=area(7,'Question,Choice A,Choice B,Choice C,Choice D,Answer (A–D),Standard,Explanation');
   const upload=Object.assign(make('input'),{type:'file',accept:'.csv,.tsv,.json,.txt'});
@@ -51,7 +83,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     localWorker=null;
     localJob?.reject(Error(message));
   }
-  function localDraft(previous){
+  function localDraft(previous,instruction){
     let approved=false;
     try{approved=localStorage.getItem(localApprovalKey)==='yes';}catch{}
     if(!approved){
@@ -59,7 +91,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
       if(!accepted)throw Error('AI download canceled.');
       try{localStorage.setItem(localApprovalKey,'yes');}catch{}
     }
-    localWorker??=new Worker(new URL('classroom/local-game-ai-worker.mjs?v=1',location.href),{type:'module'});
+    localWorker??=new Worker(new URL('classroom/local-game-ai-worker.mjs?v=2',location.href),{type:'module'});
     cancel.hidden=false;
     return new Promise((resolve,reject)=>{
       const finish=(callback,value)=>{
@@ -79,7 +111,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
         if(data.status==='ready'||data.status==='writing')status.textContent='Writing your game draft in this browser…';
       };
       status.textContent='Loading the browser AI model…';
-      localWorker.postMessage({instruction:ai.value,standards:standards.value,theme:themes.value,themes:Object.keys(games.styles),previous});
+      localWorker.postMessage({instruction,context:instructions.slice(-3),standards:standards.value,theme:themes.value,themes:Object.keys(games.styles),previous});
     });
   }
   async function request(action,fields={}){
@@ -152,6 +184,8 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     block.value=String(item?.block||'');
     standards.value=item?.standards||'';
     use(item);
+    preview.hidden=true;
+    beginConversation(item);
   }
   async function refresh(){
     if(!signedIn())return;
@@ -171,26 +205,52 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     if(!connected&&browserAI)aiStatus.textContent='Drafts use the AI model installed in this browser. Review every answer before publishing.';
     generate.disabled=!(connected||browserAI||canRunLocal);
   }
-  const generate=button('Ask AI to draft or revise',()=>void act(async()=>{
-    if(!ai.value.trim())throw Error('Describe the game or change you want.');
-    const previous=title.value&&input.value.trim()?game():null;
-    let data;
-    if(connected)data=await request('generate',{instruction:ai.value,standards:standards.value,previous});
-    else if(browserAI){
-      const session=await globalThis.LanguageModel.create();
-      try{
-        const raw=await session.prompt('Create or revise a teacher game. Return a single JSON object with title, theme (one of '+Object.keys(games.styles).join(', ')+'), and questions. Each question needs prompt, standard, choices (exactly four distinct strings), answer (0-based index), and explanation. Follow the requested standards and subject. '+JSON.stringify({instruction:ai.value,standards:standards.value,previous}));
-        data={game:JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,''))};
-        if(!data.game?.title||!Array.isArray(data.game.questions)||!data.game.questions.length||
-          data.game.questions.some(q=>!q.prompt||q.choices?.length!==4||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))
-          throw Error('The AI draft was incomplete. Try a more specific request.');
-      }finally{session.destroy();}
-    }else if(canRunLocal)data=await localDraft(previous);
-    else return;
-    use(data.game);
-    status.textContent='Draft is ready. Check the questions and correct answers before publishing.';
+  const generate=button('Send',()=>void act(async()=>{
+    const instruction=ai.value.trim();
+    if(!instruction){status.textContent='Describe the game or change you want.';ai.focus();return;}
+    const previous=input.value.trim()||title.value.trim()?game():null;
+    const context=instructions.length?'\nEarlier directions, unless the newest request changes them: '+instructions.slice(-3).join(' / ').slice(-1300):'';
+    addTurn('You',instruction);
+    ai.value='';
+    ai.disabled=generate.disabled=library.disabled=save.disabled=true;
+    try{
+      let data;
+      if(connected)data=await request('generate',{instruction:instruction+context,standards:standards.value,previous});
+      else if(browserAI){
+        const session=await globalThis.LanguageModel.create();
+        try{
+          const raw=await session.prompt('Create or revise a teacher game. Return a single JSON object with title, theme (one of '+Object.keys(games.styles).join(', ')+'), and questions. Each question needs prompt, standard, choices (exactly four distinct strings), answer (0-based index), and explanation. Follow the requested standards and subject. '+JSON.stringify({instruction:instruction+context,standards:standards.value,previous}));
+          data={game:JSON.parse(raw.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,''))};
+          if(!data.game?.title||!Array.isArray(data.game.questions)||!data.game.questions.length||
+            data.game.questions.some(q=>!q.prompt||q.choices?.length!==4||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))
+            throw Error('The AI draft was incomplete. Try a more specific request.');
+        }finally{session.destroy();}
+      }else if(canRunLocal)data=await localDraft(previous,instruction);
+      else return;
+      if(!data?.game||!Array.isArray(data.game.questions)||!data.game.questions.length)throw Error('I could not finish that draft. Try adding a topic or a question to start with.');
+      if(!games.styles[data.game.theme])data.game.theme=previous?.theme||'sprint';
+      use(data.game);
+      preview.hidden=true;
+      instructions.push(instruction);
+      updateDraft(data.game,previous);
+      ai.placeholder='Describe the changes you want.';
+      status.textContent='Draft ready. Review the questions and answers before publishing.';
+    }catch(error){
+      ai.value=instruction;
+      addTurn('Game Builder',error.message);
+      throw error;
+    }finally{
+      ai.disabled=generate.disabled=library.disabled=save.disabled=false;
+      ai.focus();
+    }
   },'Drafting your game…'));
   generate.disabled=true;
+  ai.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){
+      event.preventDefault();
+      generate.click();
+    }
+  });
   const standardsUpload=Object.assign(make('input'),{type:'file',accept:'.txt,.csv,.tsv,.json'});
   standardsUpload.addEventListener('change',async()=>{
     const file=standardsUpload.files[0];
@@ -334,12 +394,26 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   classField.hidden=Boolean(demoRequest);
   const controls=make('div');
   controls.className='teacher-builder';
-  controls.append(field('Saved games',library),
-    field('Describe the game or what you want changed',ai),field('Standards or learning targets',standards),field('Upload standards',standardsUpload),generate,cancel,aiStatus,
-    field('Game title',title),field('Game style',themes),styleHint,classField,
+  const editor=make('details');
+  editor.className='builder-editor';
+  editor.append(make('summary','Edit details or upload questions'),field('Saved games',library),
+    field('Game title',title),field('Game style',themes),styleHint,
+    field('Standards or learning targets',standards),field('Upload standards',standardsUpload),
     field('Upload questions and standards',upload),
     make('p','CSV columns go in this order. Question, four choices, correct answer letter, standard, and optional explanation.'),
-    field('Edit questions',input),previewButton,save,status,preview);
+    field('Edit questions',input));
+  const composer=make('div');
+  composer.className='builder-composer';
+  const sendActions=make('div');
+  sendActions.className='builder-actions';
+  sendActions.append(generate,cancel);
+  composer.append(field('Describe your game',ai),sendActions,aiStatus);
+  const draftActions=make('div');
+  draftActions.className='builder-actions';
+  draftActions.append(previewButton,classField,save);
+  controls.classList.add('builder-studio');
+  controls.append(chat,composer,status,editor,draftActions,preview);
+  beginConversation();
   panel.append(make('summary','Game Builder'),controls);
   document.getElementById('app').append(panel,settings,archive);
   archive.id='teacher-class-archive';

@@ -6,8 +6,8 @@ env.backends.onnx.wasm.numThreads=1;
 const model='onnx-community/Qwen2.5-0.5B-Instruct';
 const revision='22942cb7d7ba4cc81bb4673549ca4d4614469b5e';
 const styles={
-  sprint:/quiz sprint/, treasure:/treasure/, checkpoint:/checkpoint/, tower:/tower/,
-  reactor:/reactor/, hoops:/hoops|basketball/, escape:/escape room/, memory:/memory match|matching game/
+  sprint:/quiz sprint/, treasure:/treasure/, checkpoint:/checkpoint/, tower:/tower|stack (?:blocks|floors)/,
+  reactor:/reactor/, hoops:/hoops|basketball/, escape:/escape room|unlock (?:a|the|each) (?:door|lock)/, memory:/memory match|matching game|matching pairs|match (?:the |a )?pairs|flip cards/
 };
 let generator;
 let lastProgress=-1;
@@ -40,7 +40,7 @@ function parseObject(output){
 function questionCount(instruction){
   const names=['one','two','three','four','five','six','seven','eight'];
   const number=(instruction.match(/\b(?:create|make|write|generate|draft|add|give me)\s+(\d{1,3}|one|two|three|four|five|six|seven|eight)\b[^.!?\n]{0,70}\bquestions?\b/i)||
-    instruction.match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight)\s*[- ]question(?:s|\b)/i))?.[1]?.toLowerCase();
+    instruction.match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight)\s*(?:[- ]question(?:s|\b)| more\b)/i))?.[1]?.toLowerCase();
   return Math.min(8,Math.max(1,Number(number)||names.indexOf(number)+1||4));
 }
 
@@ -50,35 +50,44 @@ async function draftGame(settings){
   const standard=clean(settings.standards,65);
   const count=questionCount(instruction);
   const selectedStyle=Object.keys(styles).find(style=>settings.themes.includes(style)&&styles[style].test(instruction.toLowerCase()));
-  const quotedTitle=instruction.match(/\b(?:name|title|call)\b[^"\n]{0,25}"([^"\n]+)"/i)?.[1];
-  const inferredSkill=mathSkill(instruction)||mathSkill(settings.standards);
-  const asksForMore=/\b(?:append|add|more)\b[^.!?\n]{0,70}\bquestions?\b|\bmore questions?\b/i.test(instruction);
-  const shouldGenerate=!previous?.questions.length||asksForMore||/\b(?:replace|new|write|generate)\b[^.!?\n]{0,70}\bquestions?\b/i.test(instruction);
+  const requestedTitle=instruction.match(/\b(?:rename(?: (?:it|the game))? to|call (?:it|the game))\s+([^.!?\n]+)/i)?.[1];
+  const quotedTitle=instruction.match(/\b(?:name|title|call|rename)\b[^"“\n]{0,25}["“]([^"”\n]+)["”]/i)?.[1];
+  const priorNotes=(settings.context||[]).join(' / ').slice(-850);
+  const sample=previous?.questions?.slice(0,2).map(question=>question.prompt).join(' | ')||'';
+  const inferredSkill=mathSkill(instruction)||mathSkill(settings.standards)||mathSkill(priorNotes)||mathSkill(sample)||
+    (/^Solve\s+[-−\d(][^|]*x[^|]*=/i.test(sample)?'equation':'');
+  const asksForMore=/\b(?:append|add)\b[^.!?\n]{0,70}\b(?:questions?|more)\b|\bmore questions?\b/i.test(instruction);
+  const changesDifficulty=/\b(?:harder|easier|more challenging|less challenging|simplify)\b/i.test(instruction);
+  const preserve=/\b(?:keep|leave|retain|same|don['’]t change|do not change)\b[^.!?\n]{0,45}\bquestions?\b/i.test(instruction)&&!asksForMore;
+  const shouldGenerate=!previous?.questions.length||(!preserve&&(asksForMore||changesDifficulty||
+    /\b(?:replace|new|write|generate|change|switch)\b[^.!?\n]{0,70}\b(?:questions?|practice)\b/i.test(instruction)));
   const append=previous?.questions.length&&asksForMore;
-  const context='Directions: '+instruction+'\nStandards: '+settings.standards.slice(0,500)+
-    (previous?'\nCurrent title: '+previous.title:'');
+  const context='Latest request: '+instruction+'\nStandards: '+settings.standards.slice(0,500)+
+    (previous?'\nCurrent title: '+previous.title+'\nCurrent questions: '+sample:'')+
+    (priorNotes?'\nEarlier directions for context only: '+priorNotes:'');
+  const requestedStyle=/\b(?:style|gameplay|format|turn it into|instead)\b/i.test(instruction);
   const plan=parseObject(await generate(
     'Design a short classroom game. Reply with one JSON object with string fields title, theme, skill. Choose theme from '+settings.themes.join(', ')+
     '. For skill use one of '+Object.keys(skillNames).join(', ')+' for Algebra 1, or other. No questions or explanations.',
     context,85));
-  const theme=selectedStyle||(settings.themes.includes(plan.theme)?plan.theme:settings.theme);
+  const theme=selectedStyle||((!previous||requestedStyle)&&settings.themes.includes(plan.theme)?plan.theme:settings.theme);
   const looksLikeAlgebra=/\balgebra\b|\bA1[.-]/i.test(instruction+' '+settings.standards);
   const skill=inferredSkill||(looksLikeAlgebra&&Object.hasOwn(skillNames,plan.skill)?plan.skill:'');
-  const title=clean(quotedTitle||plan.title,85)||previous?.title||skillNames[skill]||'New practice game';
+  const title=clean(quotedTitle||requestedTitle||previous?.title||plan.title,85)||skillNames[skill]||'New practice game';
   if(!shouldGenerate)return {title,theme,questions:previous.questions};
 
   const questions=append?[...previous.questions]:[];
   const known=new Set(questions.map(question=>question.prompt));
-  const target=Math.min(60,questions.length+count);
+  const target=Math.min(60,questions.length+(changesDifficulty&&previous?.questions.length?previous.questions.length:count));
   if(skill){
-    const hard=/challeng|advanced|multi.step|\bhard\b|dok\s*[23]/i.test(instruction);
+    const hard=!/easier|less challenging|simplify/i.test(instruction)&&/challeng|advanced|multi.step|\bhard(?:er)?\b|dok\s*[23]/i.test(instruction);
     let seed=crypto.getRandomValues(new Uint16Array(1))[0];
     for(let attempt=0;attempt<400&&questions.length<target;attempt++){
       const question=bankQuestion(skill,seed++,hard,standard);
       if(!known.has(question.prompt)){known.add(question.prompt);questions.push(question);}
     }
   }else{
-    for(let attempt=0;attempt<count+2&&questions.length<target;attempt++){
+    for(let attempt=0;attempt<Math.min(10,target+2)&&questions.length<target;attempt++){
       const raw=parseObject(await generate(
         'Write one multiple choice question using four different choices and the correct answer letter. Output a single compact JSON object only, like {"q":"How many days are in a week?","a":["5","6","7","8"],"c":"C"}.',
         context+'\nUse a new question. Avoid these: '+[...known].slice(-5).join(' | '),135));
