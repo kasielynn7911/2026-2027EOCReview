@@ -254,26 +254,36 @@
         {type:'password',minLength:10,maxLength:128,placeholder:'At least 10 characters',autocomplete:change?'new-password':'current-password'});
       const submit=button(change?'Save new password':'Sign in','submit');
       form.append(submit);
+      let modes=[];
       if(!change){
-        const toggle=button('');
+        const choices=el('div');
+        choices.className='student-account-choices';
+        choices.setAttribute('role','group');
+        choices.setAttribute('aria-label','Account options');
+        const createChoice=button('Create account'), signInChoice=button('Sign in');
+        modes=[createChoice,signInChoice];
+        choices.append(...modes);
+        summary.after(choices);
         function renderChoice(){
           if(needsSignIn)summary.textContent=creating?'Create your student account':'Student sign-in';
           instructions.textContent=creating?
             'Enter your first name as you did when you played. Choose a username and a password with at least 10 characters.':
             'Use your existing username and password for this class.';
-          toggle.textContent=creating?'Already have an account? Sign in':'Create an account';
-          submit.textContent=creating?'Create account':'Sign in';
+          createChoice.setAttribute('aria-pressed',String(creating));
+          signInChoice.setAttribute('aria-pressed',String(!creating));
+          submit.textContent=creating?'Create my account':'Sign in to class';
           name.hidden=!creating;
           name.firstElementChild.required=creating;
           password.firstElementChild.autocomplete=creating?'new-password':'current-password';
         }
-        toggle.addEventListener('click',()=>{creating=!creating;renderChoice();});
+        createChoice.addEventListener('click',()=>{creating=true;renderChoice();});
+        signInChoice.addEventListener('click',()=>{creating=false;renderChoice();});
         renderChoice();
-        form.append(toggle);
       }
       form.addEventListener('submit',async event=>{
         event.preventDefault();
         submit.disabled=true;
+        for(const control of modes)control.disabled=true;
         try{
           const data=await call(change?'change_password':creating?'register':'login',Object.fromEntries(new FormData(form)));
           resetSession(data);
@@ -299,7 +309,7 @@
           }
           render();
         }catch(error){notice(error.message);}
-        finally{submit.disabled=false;}
+        finally{submit.disabled=false;for(const control of modes)control.disabled=false;}
       });
     };
     render();

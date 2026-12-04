@@ -11,3 +11,7 @@ html[data-student-access="required"] #pause {display:none!important}
 .student-sign-in-gate .student-account-form {display:grid;align-items:start;justify-items:start}
 .student-sign-in-gate .student-account-form label {max-width:100%}
 .student-sign-in-gate .student-account-form [hidden] {display:none!important}
+.student-account-top:not(:empty) {margin-block:.7rem}
+.student-account-choices {display:flex;flex-wrap:wrap;gap:.55rem;margin:.6rem 0}
+.student-account-choices button {padding:.5em .85em;border:1px solid #806f88;border-radius:.55rem;background:#f7f2fa;color:#231a30;font:inherit;cursor:pointer}
+.student-account-choices button[aria-pressed="true"] {background:#4b2864;color:white;border-color:#4b2864}

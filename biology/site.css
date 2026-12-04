@@ -31,3 +31,6 @@ dialog{max-width:min(30rem,95vw);padding:1rem;border:1px solid #89aa98;border-ra
 dialog::backdrop{background:#172e28ab}
 .bio-answers{display:grid;gap:.45rem;justify-items:start}
 .bio-thumbnail{width:6rem;aspect-ratio:16/9;object-fit:cover;border-radius:.4rem}
+.student-auth-choices {margin:0 0 .7rem}
+.student-auth-choices button[aria-pressed="false"] {background:white;color:#175a47}
+#catalog details {margin:0 0 .8rem}

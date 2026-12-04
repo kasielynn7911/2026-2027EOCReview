@@ -46,11 +46,12 @@
     if(error.status===401&&authorization.get())setAccount('','','Sign in again to continue.');
     else notice.textContent=error.message;
   }
-  function mode(){
-    creating=!creating;
-    $('account-title').textContent=creating?'Create your student account':'Student account';
-    $('submit').textContent=creating?'Create account':'Sign in';
-    $('toggle').textContent=creating?'Already have an account? Sign in':'Create an account';
+  function mode(create){
+    creating=create;
+    $('account-title').textContent=creating?'Create your student account':'Student sign-in';
+    $('submit').textContent=creating?'Create my account':'Sign in to class';
+    $('create-choice').setAttribute('aria-pressed',String(creating));
+    $('signin-choice').setAttribute('aria-pressed',String(!creating));
     $('auth').elements.password.autocomplete=creating?'new-password':'current-password';
     $('create-help').hidden=!creating;
   }
@@ -130,20 +131,21 @@
     }));
     void policy();setInterval(policy,2400);
     setAccount(authorization.get(),identity.get());
-    if(!authorization.get())mode();
+    if(!authorization.get())mode(true);
   }catch(failure){error(failure);return;}
-  $('toggle').addEventListener('click',mode);
+  $('create-choice').addEventListener('click',()=>mode(true));
+  $('signin-choice').addEventListener('click',()=>mode(false));
   $('auth').addEventListener('submit',async event=>{
     event.preventDefault();
     const form=event.currentTarget;
-    $('submit').disabled=$('toggle').disabled=true;
+    $('submit').disabled=$('create-choice').disabled=$('signin-choice').disabled=true;
     try{
       const data=await classRequest(creating?'register':'login',Object.fromEntries(new FormData(form)));
       setAccount(data.token,data.username);
       form.reset();
-      if(creating)mode();
+      if(creating)mode(false);
     }catch(failure){error(failure);}
-    finally{$('submit').disabled=$('toggle').disabled=false;}
+    finally{$('submit').disabled=$('create-choice').disabled=$('signin-choice').disabled=false;}
   });
   $('change').addEventListener('submit',async event=>{
     event.preventDefault();
