@@ -314,7 +314,8 @@
     };
     render();
   }
-  window.tomcatStudent={ready,account,get,set,saveNow,signInRequired};
+  window.tomcatStudent={ready,account,get,set,saveNow,signInRequired,sessionHeaders:()=>account()&&session?.token ?
+    {Authorization:'Bearer '+session.token} : {}};
   addEventListener('online',()=>void flush());
   addEventListener('pagehide',()=>{if(Object.keys(pending).length)void flush();});
   setInterval(()=>{if(Object.keys(pending).length)void flush();},5000);

@@ -49,6 +49,9 @@
       workspaceRequest:request});
     window.ClassroomGames.teacher({headers:()=>({Authorization:'Bearer '+authorization.get()}),signedIn:()=>Boolean(authorization.get()),
       classes:controlClass,scopeFor:value=>'b:'+value,anchor:$('biology-class-links')});
+    window.initClassLockInTeacher({headers:()=>({Authorization:'Bearer '+authorization.get()}),
+      signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,
+      anchor:$('biology-class-links')});
     app.hidden=false;
     $('teacher-game-builder').open=true;
     status.textContent='';

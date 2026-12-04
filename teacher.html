@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="./classroom/activity-grid.css?v=7">
 <link rel="stylesheet" href="./classroom/class-help.css">
 <link rel="stylesheet" href="./classroom/review-dashboard.css?v=6">
+<link rel="stylesheet" href="./classroom/class-lock-in.css?v=1">
 <link rel="stylesheet" href="./classroom/tests/assessment.css">
 <style>
 :root{font-family:system-ui,-apple-system,sans-serif;color:#23152d;background:#f6f4fa}
@@ -28,7 +29,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 a{color:#09646c}#access{max-width:700px}
 dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
 <body><header><div class="dashboard-heading"><div><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Ms. Young's Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div></div>
-<img id="dashboard-banner" alt="" hidden></div><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="teacher-builder-toggle" type="button" aria-controls="teacher-game-builder">Game Builder</button> <button id="standards-summary-shortcut" type="button" data-open-standards aria-controls="standards-summary">Standards summary</button></header>
+<img id="dashboard-banner" alt="" hidden></div><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="teacher-builder-toggle" type="button" aria-controls="teacher-game-builder">Game Builder</button> <button id="standards-summary-shortcut" type="button" data-open-standards aria-controls="standards-summary">Standards summary</button> <button type="button" data-open-teacher-lesson aria-controls="teacher-lesson">Teacher Lesson</button></header>
 <main>
 <details id="dashboard-appearance" class="panel">
   <summary>Customize appearance</summary>
@@ -120,14 +121,17 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <script src="./classroom/custom-game-styles.js?v=1"></script>
 <link rel="stylesheet" href="./classroom/game-control.css?v=2">
 <script src="./classroom/game-control.js?v=2"></script>
-<script src="./classroom/teacher-builder.js?v=6"></script>
+<script src="./classroom/question-import.js?v=1"></script>
+<script src="./classroom/class-lock-in.js?v=1"></script>
+<script src="./classroom/class-lock-in-teacher.js?v=1"></script>
+<script src="./classroom/teacher-builder.js?v=7"></script>
 <script src="./classroom/teacher-settings.js?v=1"></script>
 <script src="./classroom/teacher-focus.js?v=1"></script>
 <script src="./classroom/teacher-student-accounts.js?v=3"></script>
 <script src="./classroom/game-cards.js?v=8"></script>
 <script src="./classroom/teacher-makeup.js"></script>
 <script src="./classroom/class-help.js"></script>
-<script src="./classroom/review-dashboard.js?v=7"></script>
+<script src="./classroom/review-dashboard.js?v=8"></script>
 <script src="./classroom/tests/teacher.js?v=3"></script>
 <script src="./classroom/obby/teacher-focus.js?v=1"></script>
 <script src="./classroom/activity-tiles.js?v=8"></script>
@@ -436,6 +440,19 @@ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{t
 const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})??(()=>{});
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
+window.initClassLockInTeacher({headers:teacherHeaders,signedIn:()=>Boolean(credential()),
+  classes:activityShelf?.block||document.getElementById('block'),scopeFor:value=>'a:'+value,
+  anchor:document.querySelector('#app .panel'),
+  async generate(text){
+    const response=await fetch('https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-teacher-builder',{
+      method:'POST',cache:'no-store',signal:AbortSignal.timeout(36000),headers:teacherHeaders(),
+      body:JSON.stringify({action:'generate',count:8,instruction:'Draft these classroom checkpoint questions from the following lesson. Tag a standard only if supported by the lesson.\n'+text.slice(0,3100)})
+    });
+    const draft=await response.json();
+    if(!response.ok)throw Error(draft.error||'Question drafting is unavailable. You can import or enter the questions.');
+    return draft;
+  }
+});
 window.ClassroomGames.teacher({headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:activityShelf?.block,
  scopeFor:value=>'a:'+value,anchor:activityShelf?.block?.closest('section'),onOnly:activityShelf?.enableOnly,gameCards:activityShelf?.gameCards});
 window.initClassroomFocus?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});

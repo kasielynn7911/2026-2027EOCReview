@@ -291,7 +291,7 @@
       if(manual||!evidence.length)status.textContent='Loading games, tests, and worksheets…';
       const request=async(api,action)=>{
         const response=await fetch(endpoint+api,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(12000),headers:headers(),
-          body:JSON.stringify({block:selected,action})});
+          body:JSON.stringify({block:selected,scope:'a:'+selected,action})});
         if(!response.ok)throw Error('Could not load '+api);
         return response.json();
       };
@@ -299,16 +299,19 @@
         const replies=await Promise.allSettled([
           request('tomcat-review-api','teacher_evidence'),
           request('tomcat-assessment-api','teacher_evidence'),
-          request('tomcat-eoc-api','teacher_worksheet_evidence')]);
+          request('tomcat-eoc-api','teacher_worksheet_evidence'),
+          request('class-lock-in','evidence')]);
         if(generation!==revision||!signedIn())return;
         const available=replies.flatMap((reply,i)=>reply.status==='fulfilled'?[sources[i]]:[]);
         const failed=sources.filter(source=>!available.includes(source));
-        const [games,tests,worksheets]=replies.map(reply=>reply.status==='fulfilled'?reply.value:{});
-        ambiguous=new Set(games.ambiguousNames||[]);
+        if(replies[3].status==='rejected'&&!failed.includes('Games'))failed.push('Class Lock-In games');
+        const [games,tests,worksheets,lockIn]=replies.map(reply=>reply.status==='fulfilled'?reply.value:{});
+        ambiguous=new Set([...(games.ambiguousNames||[]),...(lockIn.ambiguousNames||[])]);
         evidence=[
           ...(games.evidence||[]).filter(row=>
             !/^EOC Review · Day |^(?:Anchor chart packet|Deliberate practice packet)$/i.test(row.activity)&&
             !(row.activity==='Formula Forge'&&!standardCode(row.standard))).map(row=>({...row,source:'Games'})),
+          ...(lockIn.evidence||[]).map(row=>({...row,source:'Games'})),
           ...(tests.evidence||[]).map(row=>({...row,source:'Tests'})),
           ...worksheetQuestions(selected,worksheets.worksheets||[]).map(row=>({...row,source:'Worksheets'}))
         ];

@@ -135,6 +135,8 @@
       row.append(image,button(game.title,()=>void openGame(game.id)));
       return row;
     }));
+    window.initClassLockInStudent({scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),
+      anchor:$('games'),eligible:()=>Boolean(authorization.get())});
     void policy();setInterval(policy,2400);
     setAccount(authorization.get(),identity.get());
     if(!authorization.get())mode(true);
