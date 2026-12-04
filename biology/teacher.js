@@ -1,0 +1,128 @@
+'use strict';
+(async()=>{
+  const {el,button,slot,call}=window.Biology;
+  const $=id=>document.getElementById(id);
+  const app=$('app'), status=$('page-status');
+  const authorization=slot('biology-warren-teacher-v1');
+  const request=(action,data)=>call(action,data,authorization.get());
+  const classSelect=$('class-results');
+  function showError(error){status.textContent=error.message;}
+  function studentLink(id){
+    const url=new URL('./index.html',location.href);
+    url.searchParams.set('class',id);
+    return url.href;
+  }
+  function renderClasses(classes){
+    const previous=classSelect.value;
+    classSelect.replaceChildren(...classes.map(item=>new Option(item.name,item.id)));
+    if(classes.some(item=>item.id===previous))classSelect.value=previous;
+    $('class-links').replaceChildren(...classes.map(item=>{
+      const line=el('li');
+      line.className='bio-actions';
+      const student=el('a','Open '+item.name+' student page');
+      student.href=studentLink(item.id);
+      const copy=button('Copy student link',async()=>{
+        try{await navigator.clipboard.writeText(student.href);status.textContent='Student link copied.';}
+        catch{status.textContent='Open the student page and copy its address.';}
+      });
+      line.append(student,copy);
+      return line;
+    }));
+  }
+  let builder;
+  try{
+    const setup=location.hash.slice(1);
+    if(setup){
+      const data=await call('activate',{setup});
+      authorization.set(data.token);
+      history.replaceState(null,'',location.pathname+location.search);
+    }
+    if(!authorization.get()){
+      status.textContent='Open your private teacher setup link to activate this browser.';
+      return;
+    }
+    const library=await request('library');
+    renderClasses(library.classes);
+    builder=window.initTeacherBuilder({subject:'Biology',saveStandards:true,signedIn:()=>Boolean(authorization.get()),
+      workspaceRequest:request});
+    app.hidden=false;
+    $('teacher-game-builder').open=true;
+    status.textContent='';
+  }catch(error){showError(error);return;}
+
+  $('class-form').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    const submit=form.querySelector('button');
+    submit.disabled=true;
+    try{
+      await request('create_class',{name:new FormData(form).get('name')});
+      renderClasses((await request('library')).classes);
+      await builder.refresh();
+      form.reset();
+      status.textContent='Class created. Its student link is ready to copy.';
+    }catch(error){showError(error);}
+    finally{submit.disabled=false;}
+  });
+  let reading=0;
+  async function results(){
+    const revision=++reading;
+    const classId=classSelect.value;
+    $('results').textContent='Loading results…';
+    $('students').replaceChildren();
+    try{
+      const data=await request('results',{classId});
+      if(revision!==reading)return;
+      if(!data.results.length)$('results').textContent='No scores yet.';
+      else{
+        const table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
+        for(const label of ['Username','Game','Answered','Correct']){
+          const cell=el('th',label);cell.scope='col';row.append(cell);
+        }
+        head.append(row);table.append(head,body);
+        for(const item of data.results){
+          const entry=el('tr');
+          for(const value of [item.username,item.game,item.answered+' / '+item.total,item.correct])entry.append(el('td',value));
+          body.append(entry);
+        }
+        $('results').replaceChildren(table);
+      }
+      $('students').replaceChildren(...data.students.map(student=>{
+        const row=el('li');
+        row.className='bio-actions';
+        row.append(el('span',student.username),button('Reset password',async event=>{
+          const control=event.currentTarget;
+          if(!confirm('Reset the password for '+student.username+' and sign out their old sessions?'))return;
+          control.disabled=true;
+          try{
+            const {password}=await request('reset_password',{classId,id:student.id});
+            $('password-text').textContent=student.username+' · '+password;
+            $('password-result').showModal();
+          }catch(error){showError(error);}
+          finally{control.disabled=false;}
+        }));
+        return row;
+      }));
+    }catch(error){if(revision===reading)$('results').textContent=error.message;}
+  }
+  $('password-result').addEventListener('close',()=>{$('password-text').textContent='';});
+  $('student-results').addEventListener('toggle',()=>{if($('student-results').open)void results();});
+  $('refresh-results').addEventListener('click',results);
+  classSelect.addEventListener('change',results);
+  $('setup').addEventListener('click',async()=>{
+    try{
+      const {setup}=await request('new_setup');
+      const url=new URL(location.origin+location.pathname);
+      url.hash=setup;
+      const link=el('a','Open one-time setup link');
+      link.href=url.href;
+      const copy=button('Copy private setup link',()=>navigator.clipboard.writeText(url.href).catch(showError));
+      $('setup-link').replaceChildren(link,' ',copy);
+    }catch(error){showError(error);}
+  });
+  $('sign-out').addEventListener('click',async()=>{
+    try{
+      await request('teacher_logout');authorization.set('');location.reload();
+    }catch(error){showError(error);}
+  });
+})();

@@ -54,7 +54,7 @@ async function draftGame(settings){
   const quotedTitle=instruction.match(/\b(?:name|title|call|rename)\b[^"“\n]{0,25}["“]([^"”\n]+)["”]/i)?.[1];
   const priorNotes=(settings.context||[]).join(' / ').slice(-850);
   const sample=previous?.questions?.slice(0,2).map(question=>question.prompt).join(' | ')||'';
-  const inferredSkill=mathSkill(instruction)||mathSkill(settings.standards)||mathSkill(priorNotes)||mathSkill(sample)||
+  const inferredSkill=settings.subject==='Biology'?'':mathSkill(instruction)||mathSkill(settings.standards)||mathSkill(priorNotes)||mathSkill(sample)||
     (/^Solve\s+[-−\d(][^|]*x[^|]*=/i.test(sample)?'equation':'');
   const asksForMore=/\b(?:append|add)\b[^.!?\n]{0,70}\b(?:questions?|more)\b|\bmore questions?\b/i.test(instruction);
   const changesDifficulty=/\b(?:harder|easier|more challenging|less challenging|simplify)\b/i.test(instruction);
@@ -62,7 +62,7 @@ async function draftGame(settings){
   const shouldGenerate=!previous?.questions.length||(!preserve&&(asksForMore||changesDifficulty||
     /\b(?:replace|new|write|generate|change|switch)\b[^.!?\n]{0,70}\b(?:questions?|practice)\b/i.test(instruction)));
   const append=previous?.questions.length&&asksForMore;
-  const context='Latest request: '+instruction+'\nStandards: '+settings.standards.slice(0,500)+
+  const context=(settings.subject?'Subject: '+settings.subject+'\n':'')+'Latest request: '+instruction+'\nStandards: '+settings.standards.slice(0,500)+
     (previous?'\nCurrent title: '+previous.title+'\nCurrent questions: '+sample:'')+
     (priorNotes?'\nEarlier directions for context only: '+priorNotes:'');
   const requestedStyle=/\b(?:style|gameplay|format|turn it into|instead)\b/i.test(instruction);
@@ -71,7 +71,7 @@ async function draftGame(settings){
     '. For skill use one of '+Object.keys(skillNames).join(', ')+' for Algebra 1, or other. No questions or explanations.',
     context,85));
   const theme=selectedStyle||((!previous||requestedStyle)&&settings.themes.includes(plan.theme)?plan.theme:settings.theme);
-  const looksLikeAlgebra=/\balgebra\b|\bA1[.-]/i.test(instruction+' '+settings.standards);
+  const looksLikeAlgebra=settings.subject!=='Biology'&&/\balgebra\b|\bA1[.-]/i.test(instruction+' '+settings.standards);
   const skill=inferredSkill||(looksLikeAlgebra&&Object.hasOwn(skillNames,plan.skill)?plan.skill:'');
   const title=clean(quotedTitle||requestedTitle||previous?.title||plan.title,85)||skillNames[skill]||'New practice game';
   if(!shouldGenerate)return {title,theme,questions:previous.questions};

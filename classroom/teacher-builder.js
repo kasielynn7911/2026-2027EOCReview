@@ -1,5 +1,5 @@
 'use strict';
-window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
+window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subject,saveStandards})=>{
   const api='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-teacher-builder';
   const make=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
   const button=(title,fn)=>Object.assign(make('button',title),{type:'button',onclick:fn});
@@ -91,7 +91,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
       if(!accepted)throw Error('AI download canceled.');
       try{localStorage.setItem(localApprovalKey,'yes');}catch{}
     }
-    localWorker??=new Worker(new URL('classroom/local-game-ai-worker.mjs?v=2',location.href),{type:'module'});
+    localWorker??=new Worker(new URL((workspaceRequest?'../':'')+'classroom/local-game-ai-worker.mjs?v=3',location.href),{type:'module'});
     cancel.hidden=false;
     return new Promise((resolve,reject)=>{
       const finish=(callback,value)=>{
@@ -111,10 +111,11 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
         if(data.status==='ready'||data.status==='writing')status.textContent='Writing your game draft in this browser…';
       };
       status.textContent='Loading the browser AI model…';
-      localWorker.postMessage({instruction,context:instructions.slice(-3),standards:standards.value,theme:themes.value,themes:Object.keys(games.styles),previous});
+      localWorker.postMessage({instruction,context:instructions.slice(-3),subject,standards:standards.value,theme:themes.value,themes:Object.keys(games.styles),previous});
     });
   }
   async function request(action,fields={}){
+    if(workspaceRequest)return workspaceRequest(action,fields);
     if(demoRequest)return demoRequest(action,fields);
     const response=await fetch(api,{method:'POST',cache:'no-store',headers:headers(),signal:AbortSignal.timeout(action==='generate'?40000:8000),
       body:JSON.stringify({action,...fields})});
@@ -182,14 +183,24 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     current=library.value;
     const item=saved.find(game=>game.id===current);
     block.value=String(item?.block||'');
-    standards.value=item?.standards||'';
+    standards.value=item?.standards||workspaceStandards;
     use(item);
     preview.hidden=true;
     beginConversation(item);
   }
+  let workspaceStandards='';
   async function refresh(){
     if(!signedIn())return;
     const data=await request('library');
+    if(Array.isArray(data.classes)){
+      const currentClass=block.value;
+      block.replaceChildren(new Option('Draft only',''),...data.classes.map(item=>new Option(item.name,item.id)));
+      block.value=data.classes.some(item=>item.id===currentClass)?currentClass:'';
+    }
+    if(saveStandards){
+      workspaceStandards=data.standards||'';
+      if(!loaded)standards.value=workspaceStandards;
+    }
     loaded=true;
     connected=data.ai;
     archive.hidden=!data.archive;
@@ -260,7 +271,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
       const contents=await file.text();
       if(standardsUpload.files[0]!==file)return;
       standards.value=contents;
-      status.textContent='Standards loaded.';
+      status.textContent=saveStandards?'Standards loaded. Choose Save standards to reuse them in new games.':'Standards loaded.';
     }catch(error){status.textContent=error.message;}
   });
   upload.addEventListener('change',async()=>{
@@ -277,10 +288,10 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   });
   library.addEventListener('change',choose);
   const save=button('Save game',()=>void act(async()=>{
-    const data=await request('save',{id:current||null,block:block.value?Number(block.value):null,standards:standards.value,game:game()});
+    const data=await request('save',{id:current||null,block:block.value?(workspaceRequest?block.value:Number(block.value)):null,standards:standards.value,game:game()});
     current=data.id;
     await refresh();
-    status.textContent=block.value?'Game published in the selected class’s existing Games section.':'Draft saved in your game library.';
+    status.textContent=block.value?'Game published on the selected class page.':'Draft saved in your game library.';
   },'Saving your game…'));
   const profile=button('Save display name',()=>void act(async()=>{
     const data=await request('profile',{name:display.value});
@@ -390,6 +401,12 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
       preview.scrollIntoView({block:'nearest'});
     }catch(error){status.textContent=error.message;}
   });
+  const standardsSave=button('Save standards',()=>void act(async()=>{
+    const saved=await request('standards',{standards:standards.value});
+    workspaceStandards=saved.standards;
+    status.textContent='Standards saved for new games.';
+  },'Saving standards…'));
+  standardsSave.hidden=!saveStandards;
   const classField=field('Class',block);
   classField.hidden=Boolean(demoRequest);
   const controls=make('div');
@@ -398,7 +415,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
   editor.className='builder-editor';
   editor.append(make('summary','Edit details or upload questions'),field('Saved games',library),
     field('Game title',title),field('Game style',themes),styleHint,
-    field('Standards or learning targets',standards),field('Upload standards',standardsUpload),
+    field('Standards or learning targets',standards),field('Upload standards',standardsUpload),standardsSave,
     field('Upload questions and standards',upload),
     make('p','CSV columns go in this order. Question, four choices, correct answer letter, standard, and optional explanation.'),
     field('Edit questions',input));
@@ -427,4 +444,5 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest})=>{
     }
   });
   onReady.observe(app,{attributes:true,attributeFilter:['hidden']});
+  return {refresh};
 };

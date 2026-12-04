@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Ms. Warren’s Biology Dashboard</title>
+<link rel="stylesheet" href="./site.css?v=1">
+<link rel="stylesheet" href="../classroom/teacher-builder.css?v=3">
+<link rel="stylesheet" href="../classroom/custom-game-styles.css?v=1">
+<script defer src="./client.js?v=1"></script>
+<script defer src="../classroom/custom-game-styles.js?v=1"></script>
+<script defer src="../classroom/teacher-builder.js?v=5"></script>
+<script defer src="./teacher.js?v=1"></script>
+</head><body>
+<header class="bio-head"><div class="bio-head-inner"><p>BIOLOGY CLASSROOM</p><h1>Ms. Warren’s Biology Dashboard</h1></div></header>
+<main>
+  <p role="status" id="page-status">Opening teacher dashboard…</p>
+  <section id="app" hidden>
+    <section class="panel">
+      <h2>Classes and student links</h2>
+      <form class="bio-actions" id="class-form">
+        <label>New class name <input name="name" maxlength="60" required placeholder="Biology · 1st period"></label>
+        <button>Add class</button>
+      </form>
+      <ul id="class-links" class="bio-list"></ul>
+    </section>
+    <details class="panel" id="student-results">
+      <summary>Student accounts and results</summary>
+      <p class="bio-actions"><label>Class <select id="class-results"></select></label><button type="button" id="refresh-results">Refresh results</button></p>
+      <div class="bio-results" id="results"></div>
+      <h3>Student usernames</h3><ul id="students" class="bio-list"></ul>
+    </details>
+    <details class="panel">
+      <summary>Teacher access</summary>
+      <p>Use a one-time setup link to authorize another browser or device. Keep it private.</p>
+      <div class="bio-actions"><button type="button" id="setup">Create a setup link</button><button type="button" id="sign-out" class="secondary">Sign out</button></div>
+      <p id="setup-link"></p>
+    </details>
+  </section>
+  <dialog id="password-result" aria-labelledby="password-heading">
+    <h2 id="password-heading">Temporary password</h2><p id="password-text"></p>
+    <p>Give the student this password privately. They can sign in and choose a new password.</p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+</main>
+</body></html>
