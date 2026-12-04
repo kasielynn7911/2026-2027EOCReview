@@ -16,6 +16,7 @@
   let saving, timer, alertText = '';
   const el = (tag,text) => Object.assign(document.createElement(tag),{textContent:text||''});
   const hub = document.currentScript.hasAttribute('data-account-hub');
+  const inline = document.currentScript.hasAttribute('data-account-inline');
   const hubURL = new URL('./?block='+block,document.currentScript.src);
   let status;
 
@@ -107,6 +108,13 @@
     try{return await saving;}
     finally{saving=null;}
   }
+  async function saveNow(slot) {
+    if(!account())return false;
+    while(Object.hasOwn(pending,slot)){
+      if(!await flush())return false;
+    }
+    return true;
+  }
   function field(form,label,name,options) {
     const wrapper=el('label',label+' ');
     const input=document.createElement('input');
@@ -121,7 +129,7 @@
   function install() {
     const host=document.getElementById('student-account')||document.querySelector('main');
     if(!host)return;
-    if(!hub){
+    if(!hub&&!inline){
       if(!session)return;
       status=el('p',alertText);
       status.setAttribute('role','status');
@@ -132,6 +140,7 @@
     const panel=el('details');
     panel.className='panel';
     panel.open=Boolean(session?.account?.needsPassword);
+    if(inline)panel.id='skyline-account-panel';
     status=el('p',alertText);
     status.setAttribute('role','status');
     host.append(panel);
@@ -194,13 +203,15 @@
           form.reset();
           if(!session?.account?.needsPassword){
             notice('Signed in. Your saved progress is ready.');
-            if(creating){
+            if(creating||inline){
               const guest=localStorage.getItem('skyline-obby:'+block+':'+data.account.firstName.toLowerCase());
-              if(guest&&window.confirm('Bring over Skyline Obby progress saved under your first name on this device?')){
+              const hasSkyline=Object.hasOwn(pending,'skyline')||Boolean(items.get('skyline')?.value);
+              if(guest&&(inline?!hasSkyline:window.confirm('Bring over Skyline Obby progress saved under your first name on this device?'))){
                 set('skyline',localStorage,'',guest);
-                await flush();
+                await saveNow('skyline');
               }
             }
+            if(inline)document.dispatchEvent(new CustomEvent('skyline-account-ready'));
           }
           render();
         }catch(error){notice(error.message);}
@@ -209,7 +220,7 @@
     };
     render();
   }
-  window.tomcatStudent={ready,account,get,set};
+  window.tomcatStudent={ready,account,get,set,saveNow};
   addEventListener('online',()=>void flush());
   addEventListener('pagehide',()=>{if(Object.keys(pending).length)void flush();});
   setInterval(()=>{if(Object.keys(pending).length)void flush();},5000);

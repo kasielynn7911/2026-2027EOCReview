@@ -9,11 +9,11 @@
 
   <link rel="stylesheet" href="../class-help.css">
   <link rel="stylesheet" href="../remote-room.css">
-  <link rel="stylesheet" href="skyline.css?v=2">
-  <link rel="stylesheet" href="../class-lock.css?v=3"><script defer src="../student-focus.js?v=3" data-focus-activity="Skyline Obby" data-confirm-focus-loss></script><link rel="stylesheet" href="../student-account.css?v=1"><script src="../student-account.js?v=1"></script><script defer src="../review-session.js?v=10" data-review="class"></script>
+  <link rel="stylesheet" href="skyline.css?v=3">
+  <link rel="stylesheet" href="../class-lock.css?v=3"><script defer src="../student-focus.js?v=3" data-focus-activity="Skyline Obby" data-confirm-focus-loss></script><link rel="stylesheet" href="../student-account.css?v=1"><script src="../student-account.js?v=2" data-account-inline></script><script defer src="../review-session.js?v=10" data-review="class"></script>
   <script defer src="../game-control.js?v=1"></script><script defer src="../class-lock.js?v=3" data-guard="game"></script>
   <script defer src="../class-help.js" data-student-help="class"></script>
-  <script type="module" src="game.mjs?v=14"></script>
+  <script type="module" src="game.mjs?v=15"></script>
 </head>
 <body>
   <header class="top"><a id="class-link" href="../">← Class activities</a></header>
@@ -23,6 +23,9 @@
       <p>Master Tennessee Algebra I standards, earn power-ups, and build bigger skyways as you advance. Sign in through Student account to save across devices.</p>
       <button id="solo" type="button">Play solo</button>
       <button id="competition" type="button">Class Competition</button>
+      <button id="save-progress" type="button" aria-controls="student-account">Save progress</button>
+      <p id="save-progress-status" role="status">Progress saves on this device. Sign in to keep it across devices.</p>
+      <section id="student-account" aria-label="Skyline student account"></section>
     </section>
     <section class="arena" id="competition-panel" hidden aria-label="Class Competition standings">
       <h2>Class Competition</h2><p id="competition-status" role="status"></p><ol id="standings"></ol>

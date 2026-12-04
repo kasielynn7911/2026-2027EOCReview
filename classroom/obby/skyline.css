@@ -42,3 +42,7 @@ fieldset input { flex:none; }
 #build-count { flex-basis: 100%; }
 #sockets { display: flex; flex-wrap: wrap; gap: .5rem; }
 #sockets button:not(:disabled) { background: var(--accent); }
+#student-account details{color:var(--ink);padding:.7rem .9rem}
+#student-account input{max-width:100%}
+#save-progress{margin-top:.4rem}
+#save-progress-status{margin:.5rem 0}

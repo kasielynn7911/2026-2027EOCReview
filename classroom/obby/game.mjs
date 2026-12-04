@@ -97,9 +97,53 @@ async function updateFocus() {
   }
 }
 
-function save() {
-  try { const value=JSON.stringify(record); if(window.tomcatStudent)window.tomcatStudent.set('skyline',localStorage,storageKey,value);else localStorage.setItem(storageKey,value); } catch {}
+const saveButton=el('save-progress'),saveStatus=el('save-progress-status');
+function describeSaving() {
+  saveStatus.textContent=window.tomcatStudent?.account()?
+    'Signed in. Your progress saves to your account as you play.':
+    'Progress saves on this device. Sign in to keep it across devices.';
 }
+describeSaving();
+function save() {
+  try {
+    const value=JSON.stringify(record);
+    if(window.tomcatStudent)window.tomcatStudent.set('skyline',localStorage,storageKey,value);
+    else localStorage.setItem(storageKey,value);
+    return true;
+  } catch { return false; }
+}
+saveButton.addEventListener('click',async()=>{
+  if(!window.tomcatStudent?.account()){
+    const panel=el('skyline-account-panel');
+    if(panel){
+      panel.open=true;
+      panel.querySelector('input[name="username"]')?.focus({preventScroll:true});
+      panel.scrollIntoView({block:'nearest'});
+    }
+    saveStatus.textContent='Sign in or create an account below to save across devices.';
+    return;
+  }
+  if(!record){saveStatus.textContent='Start the game to save a checkpoint.';return;}
+  saveButton.disabled=true;
+  saveStatus.textContent='Syncing your checkpoint…';
+  try{
+    saveStatus.textContent=save()&&await window.tomcatStudent.saveNow('skyline')?
+      'Checkpoint saved to your account.':'Checkpoint has not synced. Try Save progress again.';
+  }finally{saveButton.disabled=false;}
+});
+document.addEventListener('skyline-account-ready',()=>{
+  describeSaving();
+  if(!record)return;
+  opening++;
+  world?.destroy();world=null;
+  stage.replaceChildren(cover);
+  record=null;mode='';phase='idle';identity=null;
+  el('solo').disabled=el('competition').disabled=false;
+  el('solo').textContent='Play solo';
+  el('competition-panel').hidden=el('power-ups').hidden=el('open-question').hidden=el('build').hidden=el('touch').hidden=el('projects').hidden=true;
+  el('respawn').disabled=true;
+  announce('Choose a play mode to continue from the progress on your signed-in account.');
+});
 
 function shuffle(options) {
   const ordered = options.map((label, index) => ({ label, index }));
