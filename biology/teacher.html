@@ -2,21 +2,26 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <title>Ms. Warren’s Biology Dashboard</title>
-<link rel="stylesheet" href="./site.css?v=1">
+<link rel="stylesheet" href="./site.css?v=3">
 <link rel="stylesheet" href="../classroom/teacher-builder.css?v=3">
 <link rel="stylesheet" href="../classroom/custom-game-styles.css?v=1">
 <script defer src="./client.js?v=1"></script>
 <script defer src="../classroom/custom-game-styles.js?v=1"></script>
-<link rel="stylesheet" href="../classroom/class-lock-in.css?v=1">
+<link rel="stylesheet" href="../classroom/class-lock-in.css?v=2">
 <script defer src="../classroom/question-import.js?v=1"></script>
 <script defer src="../classroom/class-lock-in.js?v=1"></script>
 <script defer src="../classroom/class-lock-in-teacher.js?v=1"></script>
 <script defer src="../classroom/teacher-builder.js?v=7"></script>
 <link rel="stylesheet" href="../classroom/game-control.css?v=2">
 <script defer src="../classroom/game-control.js?v=2"></script>
-<script defer src="./teacher.js?v=lockin1"></script>
+<script defer src="./teacher.js?v=lockin2"></script>
 </head><body>
-<header class="bio-head"><div class="bio-head-inner"><p>BIOLOGY CLASSROOM</p><h1>Ms. Warren’s Biology Dashboard</h1></div></header>
+<header class="bio-head">
+  <div class="bio-head-inner">
+    <p>BIOLOGY CLASSROOM</p><h1>Ms. Warren’s Biology Dashboard</h1>
+    <button id="teacher-lesson-shortcut" type="button" data-open-teacher-lesson aria-controls="teacher-lesson" hidden>Teacher Lesson</button>
+  </div>
+</header>
 <main>
   <p role="status" id="page-status">Opening teacher dashboard…</p>
   <section id="app" hidden>

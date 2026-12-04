@@ -34,3 +34,4 @@ dialog::backdrop{background:#172e28ab}
 .student-auth-choices {margin:0 0 .7rem}
 .student-auth-choices button[aria-pressed="false"] {background:white;color:#175a47}
 #catalog details {margin:0 0 .8rem}
+.bio-head #teacher-lesson-shortcut { margin-block-start: .65rem; }

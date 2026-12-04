@@ -53,6 +53,7 @@
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,
       anchor:$('biology-class-links')});
     app.hidden=false;
+    $('teacher-lesson-shortcut').hidden=false;
     $('teacher-game-builder').open=true;
     status.textContent='';
   }catch(error){showError(error);return;}
