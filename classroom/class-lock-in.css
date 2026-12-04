@@ -111,3 +111,4 @@
   outline-offset: -4px;
 }
 .lock-in-notes p, .lock-in-notes ul { margin-block: .45rem; }
+.lock-in-question-text { white-space: pre-wrap; }

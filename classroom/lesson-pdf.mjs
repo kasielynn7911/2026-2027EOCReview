@@ -1,4 +1,4 @@
-import {readMultipleChoice,readAnswerKey} from './lesson-pdf-parse.mjs?v=1';
+import {readMultipleChoice,readAnswerDetails} from './lesson-pdf-parse.mjs?v=2';
 
 const pdfBase='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.624/legacy/build/';
 const ocrBase='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/';
@@ -16,15 +16,40 @@ function loadOCR(){
 }
 
 function textLines(items){
-  let text='',last=null;
+  let text='',last=null,baseline=null,height=0,shift=null;
+  const subscripts='₀₁₂₃₄₅₆₇₈₉';
+  function finishScript(){
+    if(!shift)return;
+    const value=shift.value.trimEnd();
+    if(shift.delta<0&&/^\d+$/.test(value))text+=[...value].map(n=>subscripts[Number(n)]).join('');
+    else text+=(shift.delta<0?'_(':'^(')+value+')';
+    if(shift.value.endsWith(' '))text+=' ';
+    shift=null;
+  }
   for(const item of items){
     if(!('str' in item))continue;
-    const [, , , ,x,y]=item.transform;
-    if(last&&(Math.abs(last.y-y)>2.5||last.end))text+='\n';
-    else if(last&&x-last.right>1.3&&!/\s$/.test(text)&&!/^\s/.test(item.str))text+=' ';
-    text+=item.str;
+    const [,,,,x,y]=item.transform;
+    const delta=baseline==null?0:y-baseline;
+    const adjacent=last&&x>=last.right-1.5&&x-last.right<3;
+    const script=last&&!last.end&&adjacent&&Math.abs(delta)>2.5&&Math.abs(delta)<height*.7&&
+      item.height>0&&item.height<height*.9&&(/[a-z0-9]/i.test(item.str))&&(!shift||Math.abs(shift.delta-delta)<2.5);
+    const scriptSpace=shift&&item.str===' '&&!item.hasEOL&&Math.abs(last.y-y)<2.5&&item.width<14;
+    if(script){
+      shift??={value:'',delta};
+      shift.value+=item.str;
+    }else if(scriptSpace){
+      shift.value+=item.str;
+    }else{
+      finishScript();
+      if(last&&(Math.abs(delta)>2.5||last.end))text+='\n';
+      else if(last&&x-last.right>1.3&&!/\s$/.test(text)&&!/^\s/.test(item.str))text+=x-last.right>14?'\t':' ';
+      text+=item.str===' '&&item.width>14?'\t':item.str;
+      baseline=y;
+      if(item.height>0)height=item.height;
+    }
     last={y,right:x+item.width,end:item.hasEOL};
   }
+  finishScript();
   return text.trim();
 }
 
@@ -44,7 +69,7 @@ async function extract(file,progress,isKey=false){
       progress('Reading PDF page '+i+' of '+doc.numPages+'…');
       const page=await doc.getPage(i);
       let text=textLines((await page.getTextContent()).items);
-      if(text.replace(/\s/g,'').length<35&&(!isKey||!readAnswerKey(text).size)){
+      if(text.replace(/\s/g,'').length<35&&(!isKey||!readAnswerDetails(text).size)){
         progress('Reading the scan on page '+i+' of '+doc.numPages+'…');
         if(!worker){
           const tesseract=await loadOCR();
@@ -74,5 +99,5 @@ export async function questionsFromPdf(file,progress){
 }
 
 export async function keyFromPdf(file,progress){
-  return readAnswerKey(await extract(file,progress,true));
+  return readAnswerDetails(await extract(file,progress,true));
 }

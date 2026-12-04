@@ -5,7 +5,8 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   const {parse,encode}=window.ClassroomQuestionImport;
   const readQuestions=()=>parse(questions.value,{lesson:true});
   const writeQuestions=items=>{questions.value=encode(items,{lesson:true});};
-  const pdf=()=>import('./lesson-pdf.mjs?v=1');
+  const pdf=()=>import('./lesson-pdf.mjs?v=2');
+  let questionImport;
   const actions=(...children)=>{const group=el('div');group.className='lock-in-actions';group.append(...children);return group;};
   const panel=el('details');panel.id='teacher-lesson';panel.className='panel lock-in';
   const classSelect=el('select');
@@ -34,6 +35,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   board.className='lock-in lock-in-board';board.setAttribute('aria-label','Promethean board presentation');
   const boardTitle=el('h2'),boardMode=el('p'),boardNotes=el('div'),boardQuestion=el('h3'),boardTime=el('output');
   const boardChoices=el('ol'),boardAnswer=el('p'),boardMedia=el('div');
+  boardQuestion.classList.add('lock-in-question-text');
   boardTime.className='lock-in-clock';boardChoices.className='lock-in-choices';
   boardNotes.className='lock-in-notes';
   boardMedia.className='lock-in-media';
@@ -173,14 +175,15 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     boardMedia.replaceChildren(node);
   }
   async function upload(control,apply){
+    const status=control===keyFile?keyStatus:uploadStatus;
     const file=control.files[0],selected=scope;
     if(!file)return;
     imports++;classSelect.disabled=true;paint();
     try{
       const current=()=>selected===scope&&control.files[0]===file;
       const result=await apply(file,current);
-      if(current())uploadStatus.textContent=result||'Saved '+file.name+'.';
-    }catch(error){if(selected===scope&&control.files[0]===file)uploadStatus.textContent=error.message;}
+      if(current())status.textContent=result||'Saved '+file.name+'.';
+    }catch(error){if(selected===scope&&control.files[0]===file){status.textContent=error.message;control.value='';}}
     finally{imports--;classSelect.disabled=imports>0;paint();}
   }
   lessonFile.addEventListener('change',()=>void upload(lessonFile,async(file,current)=>{
@@ -206,10 +209,10 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     changed();
     renderAnswerKey();
   }
-  const progress=current=>message=>{if(current())uploadStatus.textContent=message;};
-  questionFile.addEventListener('change',()=>void upload(questionFile,async(file,current)=>{
+  const progress=(current,status=uploadStatus)=>message=>{if(current())status.textContent=message;};
+  questionFile.addEventListener('change',()=>{questionImport=upload(questionFile,async(file,current)=>{
     if(/\.pdf$/i.test(file.name)){
-      const {questions:items,skipped}=await (await pdf()).questionsFromPdf(file,progress(current));
+      const {questions:items,skipped,tagged}=await (await pdf()).questionsFromPdf(file,progress(current));
       if(!items.length)throw Error('No complete A–D questions were found. Check that the PDF has numbered questions and labeled choices.');
       if(items.length>100)throw Error('This PDF has more than 100 questions. Split it into smaller lessons.');
       if(current()){
@@ -220,30 +223,34 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
         if(current())await persistFile(file,'questions',current);
       }
       const missing=items.filter(item=>item.answer==null).length;
-      return 'Imported '+items.length+' questions.'+(missing?' '+missing+' need an answer key.':' Review the answer key.')+
-        (skipped.length?' Review incomplete PDF questions: '+skipped.join(', ')+'.':'');
+      return 'Imported '+items.length+(tagged?' of '+(items.length+skipped.length):'')+' questions.'+
+        (missing?' '+missing+' need an answer key.':' Review the answer key.')+
+        (skipped.length?' Review questions left in the original PDF: '+skipped.join(', ')+'.':'');
     }
     if(file.size>850000)throw Error('Choose a question file under 850 KB.');
     const draft=parse(await file.text(),{lesson:true});
     if(!draft.length)throw Error('The file has no questions.');
     if(current()){writeDraft(draft);await drafts.flush(scope);if(current())await persistFile(file,'questions',current);}
-  }));
+  });});
   keyFile.addEventListener('change',()=>void upload(keyFile,async(file,current)=>{
+    await questionImport;
+    if(!current())return;
+    const items=readQuestions();
+    if(!items.length)throw Error('The question import has no usable questions yet. Check the message below the question PDF.');
     const key=await (async()=>{
-      if(/\.pdf$/i.test(file.name))return (await pdf()).keyFromPdf(file,progress(current));
+      if(/\.pdf$/i.test(file.name))return (await pdf()).keyFromPdf(file,progress(current,keyStatus));
       if(file.size>24000)throw Error('Choose a text key under 24 KB.');
-      const {readAnswerKey}=await import('./lesson-pdf-parse.mjs?v=1');
-      return readAnswerKey(await file.text());
+      const {readAnswerDetails}=await import('./lesson-pdf-parse.mjs?v=2');
+      return readAnswerDetails(await file.text());
     })();
     if(!key.size)throw Error('No numbered answer letters were found in that key.');
     if(!current())return;
-    const items=readQuestions();
     let matched=0;
     const updated=items.map((item,index)=>{
-      const answer=key.get(item.number??index+1);
-      if(!Number.isInteger(answer))return item;
+      const entry=key.get(item.number??index+1);
+      if(!Number.isInteger(entry?.answer))return item;
       matched++;
-      return {...item,answer};
+      return {...item,answer:entry.answer,explanation:entry.explanation||item.explanation};
     });
     if(!matched)throw Error('The answer numbers do not match your imported questions.');
     writeDraft(updated);
