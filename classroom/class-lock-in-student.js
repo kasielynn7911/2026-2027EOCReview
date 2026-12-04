@@ -2,7 +2,7 @@
 const lockInThumbnail=new URL('thumbnails/class-lock-in.webp',document.currentScript.src).href;
 window.initClassLockInStudent=({scope,headers,anchor,eligible})=>{
   if(!scope||!anchor)return;
-  const {call,el,button,letter,clock}=window.ClassLockIn;
+  const {call,el,button,letter,clock,gradeText}=window.ClassLockIn;
   const panel=el('details');panel.className='panel lock-in lock-in-student';panel.id='class-lock-in';
   const summary=el('summary');
   const thumbnail=Object.assign(el('img'),{
@@ -76,7 +76,10 @@ window.initClassLockInStudent=({scope,headers,anchor,eligible})=>{
     if(reveal&&question)feedback.textContent=response==null?
       'Correct answer: '+question.choices[question.answer]+'.':
       'You chose '+response+'.'+(response===question.choices[question.answer]?' Correct.':''); 
-    else feedback.textContent='';
+    else if(phase==='finished'&&state.grade?.possible>0){
+      const {correct,answered,possible}=state.grade;
+      feedback.textContent='Final grade: '+gradeText(correct,possible)+' · '+(possible-answered)+' unanswered';
+    }else feedback.textContent='';
   }
   function update(result){
     const next=result.round||'';

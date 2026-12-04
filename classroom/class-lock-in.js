@@ -9,6 +9,7 @@
   };
   const field=(label,control)=>{const node=el('label',label);node.append(control);return node;};
   const letter=index=>'ABCD'[index];
+  const gradeText=(correct,possible)=>possible>0?correct+'/'+possible+' ('+Math.round(100*correct/possible)+'%)':'—';
 
   async function call(scope,action,data,headers,keepalive=false){
     const result=await fetch(endpoint,{
@@ -45,5 +46,5 @@
     };
   }
 
-  window.ClassLockIn={call,el,button,field,letter,clock};
+  window.ClassLockIn={call,el,button,field,letter,clock,gradeText};
 })();

@@ -1,7 +1,7 @@
 'use strict';
 window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generate})=>{
   if(!anchor||!classes)return;
-  const {call,el,button,field,letter,clock}=window.ClassLockIn;
+  const {call,el,button,field,letter,clock,gradeText}=window.ClassLockIn;
   const {parse,encode}=window.ClassroomQuestionImport;
   const readQuestions=()=>parse(questions.value,{lesson:true});
   const writeQuestions=items=>{questions.value=encode(items,{lesson:true});};
@@ -292,7 +292,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   const only=button('Open only this game',()=>void send('rule',{control:'only',value:!state.only}));
   const report=el('div');report.className='lock-in-report';
   const reportPanel=el('details');reportPanel.open=true;
-  reportPanel.append(el('summary','Live answers and scoring summaries'),report);
+  reportPanel.append(el('summary','Live answers and automatic grades'),report);
   const privateMode=el('p');privateMode.setAttribute('role','status');
   const boardBar=actions(open,pause,resume,reveal,next,closeBoard);
   const remoteButtons=[open,pause,resume,reveal,next].map(control=>button(control.textContent,()=>control.click()));
@@ -318,7 +318,9 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
 
   function renderReport(){
     const rows=state.attempts||[],people=state.roster||[];
-    const key=JSON.stringify([state.round,people,rows,state.phase==='finished']);
+    const finished=state.phase==='finished';
+    const possible=state.openedQuestions;
+    const key=JSON.stringify([state.round,people,rows,finished,possible]);
     if(key===lastReport)return;
     lastReport=key;
     const groups=new Map();
@@ -327,11 +329,16 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
       groups.get(row.player).push(row);
     }
     const count=rows.filter(row=>row.attempt===state.round).length;
+    const headline=finished?
+      (possible>0?'Final grades · '+possible+' '+(possible===1?'question':'questions')+' opened':'Lesson complete. No final percentage is available.'):
+      count+' / '+people.length+' students locked in for this question';
     if(!people.length){report.replaceChildren(el('p','Students will appear here after opening Class Lock-In.'));return;}
     const expanded=new Set([...report.querySelectorAll('details[open]')].map(item=>item.dataset.student));
     const roster=el('ul');roster.className='lock-in-roster';
     for(const person of people){
-      const attempts=groups.get(person.player)||[],correct=attempts.filter(row=>row.correct).length;
+      const attempts=groups.get(person.player)||[];
+      const correct=person.correct??attempts.filter(row=>row.correct).length;
+      const answered=person.answered??attempts.length;
       const current=attempts.find(row=>row.attempt===state.round);
       const line=el('li'),student=el('details'),results=el('ol');
       student.dataset.student=person.player;
@@ -348,7 +355,13 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
       }
       const ordered=[...fields].sort((a,b)=>b[1].right/b[1].total-a[1].right/a[1].total||b[1].total-a[1].total);
       const format=([code,score])=>code+' ('+score.right+'/'+score.total+')';
-      line.append(el('strong',person.name+' · '+correct+'/'+attempts.length+' correct'),
+      line.append(el('strong',person.name));
+      if(finished&&possible>0){
+        line.append(el('p','Final grade: '+gradeText(correct,possible)+' · '+(possible-answered)+' unanswered'));
+      }else{
+        line.append(el('p',answered?'Grade on submitted answers: '+gradeText(correct,answered):'No graded answers yet.'));
+      }
+      if(!finished)line.append(
         el('p',current?'Locked in: '+current.response+(current.correct?' ✓':' · Missed'):'No answer locked for this question.'),
         button(person.frozen?'Unfreeze student':'Freeze student',()=>void send('freeze',{player:person.player,value:!person.frozen})));
       student.append(el('summary','View responses'),
@@ -356,7 +369,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
         results);
       line.append(student);roster.append(line);
     }
-    report.replaceChildren(el('p',count+' / '+people.length+' students locked in for this question'),roster);
+    report.replaceChildren(el('p',headline),roster);
   }
   function paint(){
     const phase=state.phase||'setup',hasLesson=Boolean(state.questions?.length);
