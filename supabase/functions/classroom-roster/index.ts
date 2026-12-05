@@ -25,6 +25,10 @@ function take(result:any){
   if(result.error)throw result.error;
   return result.data;
 }
+async function springIsActive(){
+  return Boolean(take(await db.from("classroom_spring_cutover").select("term_start")
+    .eq("term_start","2027-01-04").maybeSingle()));
+}
 async function teacherFor(scope:string,hash:string){
   if(isBio(scope)){
     const session=take(await db.from("biology_teacher_sessions").select("expires_at").eq("token_hash",hash)
@@ -103,7 +107,7 @@ async function teacherList(scope:string,showSpring:boolean){
   });
   const linked=new Set(names.flatMap((row:any)=>row.student?[row.student]:[]));
   const labels=new Map(accounts.map((account:any)=>[account.id,account.label]));
-  const spring=showSpring?await db.from("classroom_spring_roster").select("name")
+  const spring=showSpring&&!await springIsActive()?await db.from("classroom_spring_roster").select("name")
     .eq("scope",scope).eq("start_on","2027-01-04").order("position").then(take):undefined;
   return reply({roster:names.map((row:any)=>({...publicRoster(row),label:labels.get(row.student)||row.name})),
     accounts:accounts.filter((account:any)=>!linked.has(account.id)),assignments:files,spring});
@@ -198,6 +202,7 @@ Deno.serve(async req=>{
       try{body=JSON.parse(raw);}catch{return fail("Invalid request.");}
     }
     const {scope,action,id}=body||{};
+    if(action==="spring_status")return reply({active:await springIsActive()});
     if(!validScope(scope))return fail("Choose a class.");
     const teacher=["teacher","add","rename","connect","upload"].includes(action);
     if(!teacher&&!["student","download"].includes(action))return fail("Choose a roster or make-up work action.");

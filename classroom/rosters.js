@@ -41,7 +41,7 @@
     const spring=details('Spring 2027 roster','teacher-spring-roster');
     const springNames=el('ul');
     spring.hidden=true;
-    spring.append(el('p','Staged for January 4, 2027.'),springNames);
+    spring.append(el('p','Switches automatically on January 3, 2027, Central Time.'),springNames);
     const grades=el('div');grades.id='roster-grades';
     body.append(field('Roster class',rosterClass),add,
       el('p','Use a first name or nickname. Add a last initial if two students use the same name.'),rosterStatus,names,spring,grades);
