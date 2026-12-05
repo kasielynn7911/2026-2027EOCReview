@@ -462,7 +462,7 @@ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{t
 const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})??(()=>{});
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
-void import('./classroom/teacher-grades.mjs?v=2').then(({initTeacherGrades})=>initTeacherGrades({
+void import('./classroom/teacher-grades.mjs?v=3').then(({initTeacherGrades})=>initTeacherGrades({
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:activityShelf?.block||document.getElementById('block'),
   scopeFor:value=>'a:'+value,anchor:document.querySelector('#app .panel')
 }));

@@ -3,7 +3,9 @@ const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',yea
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const normalize=name=>String(name||'').normalize('NFC').trim().toLowerCase();
-const blank=()=>({earned:0,possible:0,games:new Set()});
+const weights={assessment:45,classwork:30,participation:15,bellwork:5,homework:5};
+const categories={assessment:'Assessments',classwork:'Classwork',participation:'Participation',bellwork:'Bellwork',homework:'Homework'};
+const blank=()=>({scores:new Map(),games:new Set()});
 const dateOnly=value=>value.toISOString().slice(0,10);
 
 export function summarize(roster,records) {
@@ -12,10 +14,12 @@ export function summarize(roster,records) {
     const key=normalize(person.name);
     if(!names.has(key))names.set(key,[]);
     names.get(key).push(person.id);
-    students.set(person.id,{name:person.name,username:person.username,days:new Map()});
+    students.set(person.id,{id:person.id,name:person.name,username:person.username,days:new Map()});
   }
   let ambiguous=0;
+  const participationDays=new Set();
   for(const row of records){
+    if(row.category==='participation')participationDays.add(row.day);
     let id=students.has(row.student)?row.student:null;
     const key=normalize(row.name);
     if(!key)continue;
@@ -28,27 +32,58 @@ export function summarize(roster,records) {
     const day=person.days.get(row.day);
     if(row.category==='participation')day.games.add(row.activity);
     else if(Number(row.possible)>0){
-      day.earned+=Number(row.earned);
-      day.possible+=Number(row.possible);
+      const category=row.activity?.startsWith('test:')?'assessment':row.category;
+      if(!Object.hasOwn(weights,category))continue;
+      const points=day.scores.get(category)??{earned:0,possible:0};
+      points.earned+=Number(row.earned);
+      points.possible+=Number(row.possible);
+      day.scores.set(category,points);
     }
   }
   for(const person of students.values()){
     if((names.get(normalize(person.name))||[]).length>1&&person.username)person.name+=' · '+person.username;
     if(person.legacy)person.name+=' · name-only record';
-    person.total=[...person.days.values()].reduce((sum,day)=>({
-      earned:sum.earned+day.earned,possible:sum.possible+day.possible,participation:sum.participation+day.games.size
-    }),{earned:0,possible:0,participation:0});
   }
-  return {students:[...students.values()].sort((a,b)=>a.name.localeCompare(b.name)),ambiguous};
+  return {students:[...students.values()].sort((a,b)=>a.name.localeCompare(b.name)),ambiguous,participationDays};
+}
+export function weeklyGrade(days,participationDays) {
+  const summaries={};
+  let weighted=0,coverage=0;
+  for(const [category,weight] of Object.entries(weights)){
+    let earned=0,possible=0;
+    if(category==='participation'){
+      earned=[...participationDays].filter(date=>days.get(date)?.games.size>0).length;
+      possible=participationDays.size;
+    }else{
+      for(const day of days.values()){
+        const score=day.scores.get(category);
+        if(!score)continue;
+        if(category==='classwork'){
+          earned+=score.earned/score.possible;
+          possible++;
+        }else{
+          earned+=score.earned;
+          possible+=score.possible;
+        }
+      }
+    }
+    const fraction=possible?earned/possible:null;
+    summaries[category]={fraction,earned,possible};
+    if(fraction!==null){
+      weighted+=weight*fraction;
+      coverage+=weight;
+    }
+  }
+  return {summaries,coverage,overall:coverage?weighted/coverage:null};
 }
 function label(text,input){
   const wrapper=node('label',text);wrapper.append(input);return wrapper;
 }
 function score(summary){
-  return summary.possible?Math.round(100*summary.earned/summary.possible)+'% · '+summary.earned+'/'+summary.possible:'—';
+  return summary?.possible?percent(summary.earned/summary.possible)+' · '+summary.earned+'/'+summary.possible:'—';
 }
-function count(value){
-  return value?value+' '+(value===1?'pt':'pts'):'—';
+function percent(value){
+  return value===null?'—':Math.round(100*value)+'%';
 }
 function today(){
   const parts=dateFormat.formatToParts();
@@ -60,22 +95,40 @@ function datesFor(date,period){
   time.setUTCDate(time.getUTCDate()-(time.getUTCDay()+6)%7);
   return Array.from({length:7},(_,i)=>dateOnly(new Date(time.valueOf()+i*86400000)));
 }
-function gradeTable(students,dates){
+function gradeTable(students,dates,participationDays){
   const wrap=node('div');
   wrap.className='teacher-grades-table';
   const table=node('table'),head=node('thead'),row=node('tr'),body=node('tbody');
   const weekly=dates.length>1;
-  const captions=['Student',weekly?'Weekly classwork':'Daily classwork',weekly?'Weekly participation':'Daily participation'];
+  const captions=['Student'];
+  if(weekly)captions.push('Weekly grade');
+  captions.push(...Object.entries(categories).map(([key,label])=>weekly?label+' · '+weights[key]+'%':label));
   if(weekly)captions.push(...dates.map(day=>dateLabel.format(new Date(day+'T12:00:00Z'))));
   for(const caption of captions)row.append(Object.assign(node('th',caption),{scope:'col'}));
   head.append(row);
   for(const person of students){
     const entry=node('tr');
-    entry.append(Object.assign(node('th',person.name),{scope:'row'}),node('td',score(person.total)),node('td',count(person.total.participation)));
-    if(weekly)for(const day of dates){
-      const cell=node('td'),data=person.days.get(day);
-      if(data)cell.append(node('div','Classwork '+score(data)),node('div','Participation '+count(data.games.size)));
-      else cell.textContent='—';
+    entry.append(Object.assign(node('th',person.name),{scope:'row'}));
+    if(weekly){
+      const {overall,coverage,summaries}=weeklyGrade(person.days,participationDays);
+      const total=percent(overall)+(coverage&&coverage<100?' provisional · '+coverage+'% of weights':'');
+      entry.append(node('td',total));
+      for(const [key,{fraction,earned,possible}] of Object.entries(summaries)){
+        const activity=key==='participation'&&possible?' · '+earned+'/'+possible+' days':'';
+        entry.append(node('td',percent(fraction)+activity));
+      }
+    }else{
+      const day=person.days.get(dates[0]);
+      for(const key of Object.keys(categories)){
+        entry.append(node('td',key==='participation'
+          ?(participationDays.has(dates[0])?(day?.games.size?'1/1':'0/1'):'—'):score(day?.scores.get(key))));
+      }
+    }
+    if(weekly)for(const date of dates){
+      const cell=node('td'),data=person.days.get(date);
+      for(const [key,points] of data?.scores??[])cell.append(node('div',categories[key]+' '+score(points)));
+      if(participationDays.has(date))cell.append(node('div','Participation '+(data?.games.size?'1/1':'0/1')));
+      if(!cell.children.length)cell.textContent='—';
       entry.append(cell);
     }
     body.append(entry);
@@ -92,10 +145,21 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   const classList=node('select'),refresh=Object.assign(node('button','Refresh grades'),{type:'button'});
   const filters=node('div');filters.className='teacher-grades-filters';
   filters.append(label('Class',classList),label('Date',date),label('View',period),refresh);
-  const info=node('p','Classwork uses scored worksheets, submitted tests, timed races, Fact Relay answers, and teacher-led Class Lock-In answers. Participation earns one point per game with submitted work on each day. A blank means no graded work was recorded.');
+  const info=node('p');
   const status=node('p');status.setAttribute('role','status');
   const result=node('div');
-  panel.append(node('summary','Daily and weekly grades'),filters,info,status,result);
+  const editor=node('details');
+  editor.hidden=true;
+  const form=node('form');form.className='teacher-grades-filters';
+  const student=node('select'),category=node('select');
+  category.append(new Option('Bellwork','bellwork'),new Option('Homework','homework'));
+  const points=Object.assign(node('input'),{type:'number',min:'0',max:'100',step:'.01',required:true});
+  const save=Object.assign(node('button','Save score'),{type:'submit'});
+  const remove=Object.assign(node('button','Clear score'),{type:'submit',formNoValidate:true});
+  const editorNotice=node('p');editorNotice.setAttribute('role','status');
+  form.append(label('Student',student),label('Category',category),label('Score (%)',points),save,remove);
+  editor.append(node('summary','Enter Bellwork or Homework'),node('p','Scores are saved for the class and date selected above.'),form,editorNotice);
+  panel.append(node('summary','Daily and weekly grades'),filters,info,editor,status,result);
   anchor.after(panel);
   function fillClasses(){
     const selected=classList.value;
@@ -104,30 +168,75 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
     if(options.some(option=>option.value===selected))classList.value=selected;
     else if(options.some(option=>option.value===classes.value))classList.value=classes.value;
   }
-  let pending;
+  let pending,roster=[],saving=false;
+  function savedScore(){
+    return roster.find(person=>person.id===student.value)?.days.get(date.value)?.scores.get(category.value);
+  }
+  function updateEditor(){
+    const score=savedScore();
+    points.value=score?String(score.earned):'';
+    remove.disabled=!score;
+  }
+  student.addEventListener('change',updateEditor);
+  category.addEventListener('change',updateEditor);
+  async function requestGrades(body,signal){
+    const response=await fetch(endpoint,{method:'POST',cache:'no-store',signal,
+      headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify(body)});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Grades could not load.');
+    return data;
+  }
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(saving||!signedIn()||editor.hidden||!student.value||!date.value)return;
+    const selectedClass=classList.value, selectedDay=date.value;
+    const clear=event.submitter===remove;
+    saving=true;
+    for(const element of form.elements)element.disabled=true;
+    editorNotice.textContent='Saving…';
+    try{
+      await requestGrades({action:'save_daily_grade',scope:scopeFor(selectedClass),student:student.value,
+        day:selectedDay,category:category.value,percent:clear?null:points.valueAsNumber},AbortSignal.timeout(12000));
+      if(classList.value===selectedClass&&date.value===selectedDay){
+        editorNotice.textContent=clear?'Score cleared.':'Score saved.';
+        await load();
+      }
+    }catch(error){editorNotice.textContent=error.message;}
+    finally{
+      saving=false;
+      for(const element of form.elements)element.disabled=false;
+      remove.disabled=!savedScore();
+    }
+  });
   async function load(){
     pending?.abort();
     result.replaceChildren();
+    editor.hidden=true;
+    info.textContent=period.value==='weekly'
+      ? 'Each scored classwork day counts equally. Participation earns one credit on days a student submits an answer or work in a participation activity. Days with no participation submissions for the class are omitted. While categories have no scores, the provisional weekly grade uses the relative weights of the categories with grades.'
+      : 'Participation requires a submitted answer or work in a participation activity. A dash means no grade was recorded.';
     if(!panel.open||!signedIn())return;
     if(!classList.value||!date.value){status.textContent='Choose a class and date.';return;}
     const dates=datesFor(date.value,period.value);
     const request=new AbortController();pending=request;
     status.textContent='Loading grades…';
     try{
-      const response=await fetch(endpoint,{method:'POST',cache:'no-store',
-        signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)]),
-        headers:{'Content-Type':'application/json',...headers()},
-        body:JSON.stringify({scope:scopeFor(classList.value),from:dates[0],to:dates.at(-1)})});
-      const data=await response.json();
+      const data=await requestGrades({scope:scopeFor(classList.value),from:dates[0],to:dates.at(-1)},
+        AbortSignal.any([request.signal,AbortSignal.timeout(30000)]));
       if(request.signal.aborted)return;
-      if(!response.ok)throw Error(data.error||'Grades could not load.');
-      const {students,ambiguous}=summarize(data.roster,data.records);
+      const {students,ambiguous,participationDays}=summarize(data.roster,data.records);
+      const selectedStudent=student.value;
+      roster=students.filter(person=>person.id);
+      student.replaceChildren(...roster.map(person=>new Option(person.name,person.id)));
+      if(roster.some(person=>person.id===selectedStudent))student.value=selectedStudent;
+      editor.hidden=!roster.length;
+      updateEditor();
       if(!students.length)status.textContent='No students or grades found for this class and date range.';
       else{
         status.textContent=[dates.length===1?'Daily grades for '+dates[0]+'.':'Week of '+dates[0]+'.',
           ambiguous?ambiguous+' '+(ambiguous===1?'record with a shared first name needs':'records with shared first names need')+' a student match.':'',
-          data.testsIncomplete?'Some test scores are temporarily unavailable. Classwork shown may be incomplete.':''].filter(Boolean).join(' ');
-        result.append(gradeTable(students,dates));
+          data.testsIncomplete?'Some test scores are temporarily unavailable. Weekly grades may be incomplete.':''].filter(Boolean).join(' ');
+        result.append(gradeTable(students,dates,participationDays));
       }
     }catch(error){if(!request.signal.aborted)status.textContent=error.message;}
   }

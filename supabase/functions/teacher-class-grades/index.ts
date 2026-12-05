@@ -50,7 +50,7 @@ async function testResults(ids:string[],block:number,credential:string,from:stri
         if(!item.submitted_at||!Number.isInteger(item.score?.right)||!Number.isInteger(item.score?.total)||item.score.total<1)return [];
         const submitted=day(item.submitted_at);
         if(submitted<from||submitted>to)return [];
-        return [{name:item.name,day:submitted,category:"classwork",activity:"test:"+item.id,
+        return [{name:item.name,day:submitted,category:"assessment",activity:"test:"+item.id,
           earned:item.score.right,possible:item.score.total}];
       });
     }));
@@ -70,15 +70,39 @@ Deno.serve(async request=>{
     const raw=await request.text();
     if(raw.length>1000)return error(413,"Choose one class and a date range.");
     let body;try{body=JSON.parse(raw);}catch{return error(400,"Invalid request.");}
-    const {scope,from,to}=body||{};
+    const {scope,from,to,action}=body||{};
     if(typeof scope!=="string"||!(/^a:[1345]$/.test(scope)||(scope.startsWith("b:")&&uuid.test(scope.slice(2)))))
       return error(400,"Choose a class.");
     if(!await teacher(request,scope))return error(401,"Sign in to the teacher dashboard to view grades.");
+    if(action==="save_daily_grade"){
+      const {student,day,category,percent}=body;
+      if(!uuid.test(student)||!validDate(day)||!["bellwork","homework"].includes(category)||
+        (percent!==null&&(typeof percent!=="number"||!Number.isFinite(percent)||percent<0||percent>100)))
+        return error(400,"Choose a student, day, category, and a percentage from 0 to 100.");
+      const isBiology=scope.startsWith("b:");
+      const studentRow=read(await db.from(isBiology?"biology_students":"tomcat_student_accounts").select("id")
+        .eq("id",student).eq(isBiology?"class_id":"block",isBiology?scope.slice(2):Number(scope.slice(2))).maybeSingle());
+      if(!studentRow)return error(404,"Choose a student enrolled in this class.");
+      const table=db.from("teacher_daily_grades");
+      if(percent===null)read(await table.delete().match({scope,student,day,category}));
+      else read(await table.upsert({scope,student,day,category,percent},{onConflict:"scope,student,day,category"}));
+      return reply(200,{ok:true});
+    }
+    if(action!==undefined)return error(400,"Choose a grade action.");
     if(!validDate(from)||!validDate(to)||from>to||Date.parse(to)-Date.parse(from)>6*86400000)
       return error(400,"Choose a single day or week.");
-    const result=read(await db.rpc("teacher_class_grade_records",{p_scope:scope,p_from:from,p_to:to}));
+    const [result,daily]=await Promise.all([
+      db.rpc("teacher_class_grade_records",{p_scope:scope,p_from:from,p_to:to}).then(read),
+      db.from("teacher_daily_grades").select("student,day,category,percent")
+        .eq("scope",scope).gte("day",from).lte("day",to).then(read)
+    ]);
+    const names=new Map(result.roster.map((person:any)=>[person.id,person.name]));
+    const entered=daily.filter((row:any)=>names.has(row.student)).map((row:any)=>({
+      student:row.student,name:names.get(row.student),day:row.day,category:row.category,
+      activity:row.category,earned:Number(row.percent),possible:100
+    }));
     const tests=await testResults(result.tests,Number(scope.slice(2)),request.headers.get("x-teacher-browser")||"",from,to);
-    return reply(200,{roster:result.roster,records:[...result.records,...tests.grades],testsIncomplete:tests.incomplete});
+    return reply(200,{roster:result.roster,records:[...result.records,...tests.grades,...entered],testsIncomplete:tests.incomplete});
   }catch(error){
     console.error("Teacher grades request failed",error instanceof Error?error.message:"Database error");
     return reply(503,{error:"Grades could not connect. Try again."});
