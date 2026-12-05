@@ -1,6 +1,6 @@
 import {homeworkPlayback} from './homework-playback.mjs?v=1';
 import {homeworkReview} from './homework-review.mjs?v=1';
-import {algebraWorkReview} from './algebra-work-review.mjs?v=1';
+import {algebraWorkReview} from './algebra-work-review.mjs?v=2';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/teacher-class-grades';
 const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});

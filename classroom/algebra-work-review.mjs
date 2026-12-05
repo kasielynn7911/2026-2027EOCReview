@@ -77,10 +77,25 @@ function readEquation(text,variable){
   return variable+' = '+format(divide(constant,coefficient));
 }
 
-export function reviewEquations(original,work){
+function equationVariable(original){
   const variables=new Set(original.toLowerCase().match(/[a-z]/g)??[]);
   if(variables.size!==1)throw Error('Enter a starting linear equation with one variable.');
-  const variable=[...variables][0];
+  return [...variables][0];
+}
+
+export function followUpEquation(original,offset){
+  if(!Number.isInteger(offset)||offset===0||Math.abs(offset)>12)throw Error('Choose a nonzero offset from −12 to 12.');
+  const variable=equationVariable(original);
+  const originalSolution=readEquation(original,variable);
+  if(!originalSolution.includes('='))throw Error('Use a starting equation with one solution.');
+  const expression='('+variable+(offset<0?' − ':' + ')+Math.abs(offset)+')';
+  const equation=original.trim().replace(new RegExp(variable,'gi'),expression);
+  const solution=readEquation(equation,variable);
+  return {equation,solution,prompt:'Solve '+equation+'. Show your work and explain why one operation you used keeps both sides equal.'};
+}
+
+export function reviewEquations(original,work){
+  const variable=equationVariable(original);
   const solution=readEquation(original,variable);
   let previous=solution;
   const lines=work.split(/\r?\n/).flatMap((raw,index)=>{
@@ -119,13 +134,45 @@ export function algebraWorkReview({signedIn}){
   const results=node('ol');
   const review=Object.assign(node('button','Check algebra steps'),{type:'submit'});
   const clear=Object.assign(node('button','Clear work'),{type:'reset'});
-  form.append(label('Starting equation',original),label('Student work, one equation per line',work),review,clear);
+  const generate=Object.assign(node('button','Generate follow-up problem'),{type:'button'});
+  const followUp=node('section');
+  followUp.hidden=true;
+  const prompt=node('p');
+  const answer=node('p');
+  const copy=Object.assign(node('button','Copy student prompt'),{type:'button'});
+  const copyStatus=node('p');copyStatus.setAttribute('role','status');
+  followUp.append(node('h3','Follow-up problem'),prompt,answer,copy,copyStatus);
+  form.append(label('Starting equation',original),label('Student work, one equation per line',work),review,generate,clear);
   panel.append(node('summary','Algebra I work review'),
     node('p','Review one-variable linear equations. This checks whether each line preserves the solution set. It cannot identify AI use. The work stays in this browser.'),
-    form,status,results);
+    form,status,results,followUp);
   function reset(){status.textContent='';results.replaceChildren();}
-  form.addEventListener('reset',reset);
+  function clearFollowUp(){
+    followUp.hidden=true;prompt.textContent=answer.textContent=copyStatus.textContent='';
+  }
+  form.addEventListener('reset',()=>{reset();clearFollowUp();});
   form.addEventListener('input',reset);
+  original.addEventListener('input',clearFollowUp);
+  let lastOffset;
+  generate.addEventListener('click',()=>{
+    if(!signedIn()||!panel.open)return;
+    clearFollowUp();
+    if(!original.reportValidity())return;
+    const offsets=[-9,-8,-7,-6,-5,-4,-3,-2,2,3,4,5,6,7,8,9].filter(value=>value!==lastOffset);
+    try{
+      const offset=offsets[Math.floor(Math.random()*offsets.length)];
+      const item=followUpEquation(original.value,offset);
+      lastOffset=offset;
+      prompt.textContent=item.prompt;
+      answer.textContent='Teacher answer: '+item.solution;
+      followUp.hidden=false;
+    }catch(error){status.textContent='Could not make a follow-up problem. '+error.message;}
+  });
+  copy.addEventListener('click',async()=>{
+    if(!signedIn()||!panel.open||followUp.hidden)return;
+    try{await navigator.clipboard.writeText(prompt.textContent);copyStatus.textContent='Student prompt copied.';}
+    catch{copyStatus.textContent='Copy the student prompt directly from the page.';}
+  });
   panel.addEventListener('toggle',()=>{if(!panel.open)form.reset();});
   form.addEventListener('submit',event=>{
     event.preventDefault();
