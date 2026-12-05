@@ -1,0 +1,9 @@
+.tn-standards-library{margin:1rem 0;background:#fff;color:#242235;border:1px solid #b8c9cc}
+.tn-standards-library summary{font-weight:800;cursor:pointer;padding:.55rem 0}
+.tn-standards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.7rem;margin-bottom:1rem}
+.tn-standards-library input,.tn-standards-library select{display:block;width:100%;max-width:34rem;min-width:0}
+.tn-standards-library [hidden]{display:none!important}
+.tn-standards-library li{padding:.26rem 0;overflow-wrap:anywhere}
+.tn-standards-plan{background:#edf8f3;border:1px solid #8ab6a8;border-radius:.7rem;margin-top:1rem;padding:1rem}
+.tn-standards-plan label{margin-bottom:.6rem}
+.dashboard-neon .dashboard-destination[data-tone=teal]{background:#75f5e0}

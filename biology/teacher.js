@@ -69,6 +69,8 @@
     for(const tool of tools.querySelectorAll('details'))tool.addEventListener('toggle',()=>{
       if(tool.open)for(const other of tools.querySelectorAll(':scope > details[open]'))if(other!==tool)other.open=false;
     });
+    const library=window.mountTennesseeStandards(app);
+    makeup.after(library);
     app.hidden=false;
     $('teacher-lesson-shortcut').hidden=false;
     status.textContent='';

@@ -6,6 +6,7 @@
     games:{title:'Games',caption:'Class links, game controls, and student progress',tone:'blue',cover:'midnight-coaster/coaster-photo.webp'},
     results:{title:'Live Results & Session Summaries',caption:'Scores, strengths, and standards to practice',tone:'mint'},
     makeup:{title:'Make-up work',caption:'Upload files and assign them from your class rosters',tone:'peach'},
+    standards:{title:'TN Standards & DOK',caption:'Find grades 9–12 standards and plan tasks by DOK',tone:'teal'},
     tests:{title:'Tests',caption:'Open tests and follow student answers',tone:'orange'},
     activity:{title:'Student Activity',caption:'See active work and open student responses',tone:'lavender'}
   };
@@ -81,6 +82,7 @@
       games:[gameShelf,document.getElementById('game-controls-live'),activityShelf?.controls],
       results:[activityShelf?.block?.closest('label'),document.querySelector('.review-dashboard')],
       makeup:[activityShelf?.makeup],
+      standards:[document.getElementById('tn-standards-library')],
       tests:[document.getElementById('assessment-controls')],
       activity:[document.getElementById('dashboard-assignment-filter'),document.getElementById('live-activity')]
     };
