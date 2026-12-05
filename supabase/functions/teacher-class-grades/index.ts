@@ -1,4 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.1";
+import {resolveAliases} from "./aliases.mjs";
 
 const db=createClient(Deno.env.get("SUPABASE_URL")||"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"");
 const origin="https://kasielynn7911.github.io";
@@ -91,10 +92,11 @@ Deno.serve(async request=>{
     if(action!==undefined)return error(400,"Choose a grade action.");
     if(!validDate(from)||!validDate(to)||from>to||Date.parse(to)-Date.parse(from)>6*86400000)
       return error(400,"Choose a single day or week.");
-    const [result,daily]=await Promise.all([
+    const [result,daily,aliases]=await Promise.all([
       db.rpc("teacher_class_grade_records",{p_scope:scope,p_from:from,p_to:to}).then(read),
       db.from("teacher_daily_grades").select("student,day,category,percent")
-        .eq("scope",scope).gte("day",from).lte("day",to).then(read)
+        .eq("scope",scope).gte("day",from).lte("day",to).then(read),
+      scope.startsWith("a:") ? db.from("teacher_grade_aliases").select("alias,student").eq("block",Number(scope.slice(2))).then(read) : []
     ]);
     const names=new Map(result.roster.map((person:any)=>[person.id,person.name]));
     const entered=daily.filter((row:any)=>names.has(row.student)).map((row:any)=>({
@@ -102,7 +104,8 @@ Deno.serve(async request=>{
       activity:row.category,earned:Number(row.percent),possible:100
     }));
     const tests=await testResults(result.tests,Number(scope.slice(2)),request.headers.get("x-teacher-browser")||"",from,to);
-    return reply(200,{roster:result.roster,records:[...result.records,...tests.grades,...entered],testsIncomplete:tests.incomplete});
+    const grades=resolveAliases(result.roster,[...result.records,...tests.grades,...entered],aliases);
+    return reply(200,{...grades,testsIncomplete:tests.incomplete});
   }catch(error){
     console.error("Teacher grades request failed",error instanceof Error?error.message:"Database error");
     return reply(503,{error:"Grades could not connect. Try again."});
