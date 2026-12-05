@@ -284,7 +284,7 @@
     updateCountdown();
     message('race-message',phase==='lobby'?'Waiting for Ms. Young to start.':
       phase==='finished'?'Race complete. Check the final standings.':
-      phase==='paused'?'Tomcat Focus is holding the race clock.':phase==='reveal'?'Time is up! Get ready for the next round.':
+      phase==='paused'?'Lockstep is holding the race clock.':phase==='reveal'?'Time is up! Get ready for the next round.':
       'Pauses: '+pausedCount+(state.question?' · Lock in before time runs out.':' · Answer locked in.'));
     if(busy)return;
     if(!focusBlocked&&phase==='answer'&&state.question&&state.question.turn!==lockedTurn){
@@ -320,7 +320,7 @@
       .then(async response=>{
         const data=await response.json();
         if(!response.ok&&data.replacement)openReplacement(data);
-        if(!response.ok||!Number.isInteger(data.pauses))throw Error('Tomcat Focus is reconnecting…');
+        if(!response.ok||!Number.isInteger(data.pauses))throw Error('Lockstep is reconnecting…');
         pausedCount=data.pauses;
         if(pendingDeparture===count)pendingDeparture=0;
         savePause();

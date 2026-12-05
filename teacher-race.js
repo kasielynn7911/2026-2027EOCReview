@@ -65,7 +65,7 @@ window.initTomcatRace = ({headers, signedIn}) => {
     const target = roomData.timed ? 30 : currentBlock() ? 25 : 50;
     const winnerId = timing?.winnerId ?? roomData.winner_id;
     const winner = players.find(p => p.id === winnerId);
-    const status=archived?'Archived race · Scores and answers saved':racePaused?'Tomcat Focus · Race paused':winner ? names.get(winner.id) + ' won.' + (roomData.timed
+    const status=archived?'Archived race · Scores and answers saved':racePaused?'Lockstep · Race paused':winner ? names.get(winner.id) + ' won.' + (roomData.timed
        ? timing.prize ? ' Prize choice: '+timing.prize+'.' : ' Prize requires zero pauses.' : '')
       : timing?.phase==='finished' ? 'Race finished.' : roomData.started_at
       ? players.length+' students · '+(timing?'Round '+Math.min(timing.round+1,30)+' of 30':'Race in progress')

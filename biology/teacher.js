@@ -56,9 +56,18 @@
       headers:()=>({Authorization:'Bearer '+authorization.get()}),signedIn:()=>Boolean(authorization.get()),
       classes:controlClass,scopeFor:value=>'b:'+value,anchor:$('biology-class-links')
     }));
+    const tools=$('dashboard-tools');
+    window.mountTeacherHallPass({headers:()=>({Authorization:'Bearer '+authorization.get()}),
+      signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,mount:tools});
+    for(const id of ['teacher-lesson','teacher-game-builder','teacher-hall-pass']){
+      const panel=$(id);
+      if(panel){panel.open=false;tools.append(panel);}
+    }
+    for(const tool of tools.querySelectorAll('details'))tool.addEventListener('toggle',()=>{
+      if(tool.open)for(const other of tools.querySelectorAll(':scope > details[open]'))if(other!==tool)other.open=false;
+    });
     app.hidden=false;
     $('teacher-lesson-shortcut').hidden=false;
-    $('teacher-game-builder').open=true;
     status.textContent='';
   }catch(error){showError(error);return;}
 

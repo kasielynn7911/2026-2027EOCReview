@@ -5,7 +5,7 @@ window.initClassroomFocus = ({headers, signedIn}) => {
   panel.id = 'classroom-focus';
   panel.className = 'panel dashboard-dropdown';
   const summary = document.createElement('summary');
-  summary.textContent = 'Tomcat Focus · Pause or resume students';
+  summary.textContent = 'Lockstep · Pause or resume students';
   const copy = document.createElement('p');
   copy.textContent = 'Students appear after checking in to a game, test, or worksheet. A screen departure is shown as Page lost focus.';
   const classLabel = document.createElement('label');

@@ -215,7 +215,7 @@ function drawRound() {
   const isBasketball = state.game === "basketball";
   const item = (isBasketball ? basketball : relay)[state.index];
   const standard = 'A1.' + (/^(SSE|APR|REI)/.test(item[0]) ? 'A.' : '') + item[0];
-  get("round").innerHTML = '<div class="freeze-banner" id="freeze" hidden><strong>Tomcat Focus froze this game.</strong> Ask your teacher to unfreeze it.</div>' +
+  get("round").innerHTML = '<div class="freeze-banner" id="freeze" hidden><strong>Lockstep froze this game.</strong> Ask your teacher to unfreeze it.</div>' +
     '<div class="game-grid"><div id="question-area"><p class="overline">' + (isBasketball ? 'POSSESSION ' : 'TURN ') + (state.index + 1) +
     ' OF 10 · DOK ' + item[1] + '</p><form id="answer-form"><fieldset id="answer-fields" class="answer-fields">' +
     '<p class="question" id="prompt">' + safe(item[2]) + '</p>' + (state.index === 3 ? questionGraph(isBasketball) : '') +

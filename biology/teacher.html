@@ -15,7 +15,8 @@
 <script defer src="../classroom/teacher-builder.js?v=7"></script>
 <link rel="stylesheet" href="../classroom/game-control.css?v=2">
 <script defer src="../classroom/game-control.js?v=2"></script>
-<script defer src="./teacher.js?v=grades5"></script>
+<link rel="stylesheet" href="../classroom/dashboard-hub.css?v=1"><script defer src="../classroom/hall-pass.js?v=1"></script><script defer src="../classroom/dashboard-hub.js?v=1"></script>
+<script defer src="./teacher.js?v=hallpass1"></script>
 <link rel="stylesheet" href="../classroom/teacher-grades.css?v=3">
 </head><body>
 <header class="bio-head">
@@ -27,7 +28,7 @@
 </header>
 <main>
   <p role="status" id="page-status">Opening teacher dashboard…</p>
-  <section id="app" hidden>
+  <section id="app" hidden><div id="dashboard-tools" class="dashboard-tools"></div>
     <section class="panel" id="biology-class-links">
       <h2>Classes and student links</h2>
       <form class="bio-actions" id="class-form">

@@ -34,7 +34,7 @@
       dialog.close();
       return;
     }
-    heading.textContent = session.connecting && !session.pending ? 'Connecting to Tomcat Focus' : 'Your work is paused';
+    heading.textContent = session.connecting && !session.pending ? 'Connecting to Lockstep' : 'Your work is paused';
     message.textContent = session.connecting && !session.pending ? 'The activity will open when it connects to your class.' :
       session.pending ? 'This page lost focus. Reconnecting to your teacher’s dashboard…' :
       session.reason === 'away' ? 'This page lost focus. Ask your teacher to resume your work.' :
