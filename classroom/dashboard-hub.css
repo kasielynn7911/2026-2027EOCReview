@@ -42,3 +42,5 @@
   .dashboard-tools>details:is(#teacher-lesson,#teacher-game-builder,#teacher-hall-pass),
   .dashboard-tools>details:is(#teacher-lesson,#teacher-game-builder,#teacher-hall-pass)[open]{grid-row:auto;grid-column:1}
 }
+.dashboard-destinations{align-items:stretch}
+.dashboard-tools>details#teacher-lesson{padding:0;margin:0}

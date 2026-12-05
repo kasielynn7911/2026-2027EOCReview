@@ -15,6 +15,7 @@
     for(const id of ['teacher-lesson','teacher-game-builder','teacher-hall-pass']){
       const panel=document.getElementById(id);
       if(!panel)continue;
+      if(id==='teacher-lesson')panel.firstElementChild.textContent='Teacher Lesson';
       const body=el('div');
       body.className='dashboard-tool-content';
       body.append(...[...panel.children].slice(1));
