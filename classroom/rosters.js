@@ -38,9 +38,13 @@
     const add=el('form');
     add.append(field('First name or classroom nickname',name),submit('Add student'));
     const rosterStatus=status(),makeStatus=status(),names=el('ul');
+    const spring=details('Spring 2027 roster','teacher-spring-roster');
+    const springNames=el('ul');
+    spring.hidden=true;
+    spring.append(el('p','Staged for January 4, 2027.'),springNames);
     const grades=el('div');grades.id='roster-grades';
     body.append(field('Roster class',rosterClass),add,
-      el('p','Use a first name or nickname. Add a last initial if two students use the same name.'),rosterStatus,names,grades);
+      el('p','Use a first name or nickname. Add a last initial if two students use the same name.'),rosterStatus,names,spring,grades);
     roster.append(body);rosterMount.append(roster);
 
     const upload=el('form');
@@ -85,12 +89,17 @@
     function choose(value){
       selectedClass=value;version++;rosterClass.value=makeupClass.value=value;
       attempt=null;accounts=[];names.replaceChildren();posts.replaceChildren();
+      spring.hidden=true;springNames.replaceChildren();
       recipients.replaceChildren();rosterStatus.textContent=makeStatus.textContent='';refreshAbility();
       rosterClass.dispatchEvent(new Event('roster-class-changed'));
       if(roster.open||make.open)void load();
     }
     function render(data){
       const pupils=data.roster;
+      const springRoster=data.spring||[];
+      spring.hidden=!springRoster.length;
+      spring.querySelector('summary').textContent='Spring 2027 roster · '+springRoster.length+' students';
+      springNames.replaceChildren(...springRoster.map(person=>el('li',person.name)));
       accounts=data.accounts||[];
       const keep=new Set(marks().filter(mark=>mark.checked).map(mark=>mark.value));
       names.replaceChildren(...pupils.map(person=>{
@@ -198,7 +207,10 @@
     new MutationObserver(fillMenus).observe(classes,{childList:true,subtree:true});
     for(const node of [roster,make])node.addEventListener('toggle',()=>{if(node.open)void load();});
     const app=rosterMount.closest('#app');
-    if(app)new MutationObserver(()=>{if(!app.hidden&&(roster.open||make.open))void load();}).observe(app,{attributes:true,attributeFilter:['hidden']});
+    if(app)new MutationObserver(()=>{
+      if(app.hidden){readVersion++;spring.hidden=true;springNames.replaceChildren();}
+      else if(roster.open||make.open)void load();
+    }).observe(app,{attributes:true,attributeFilter:['hidden']});
     fillMenus();
     return {panel:roster,makeup:make,classes:rosterClass,grades};
   };

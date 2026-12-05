@@ -87,7 +87,7 @@ async function connect(scope:string,id:unknown,account:unknown){
   if(result.error?.code==="23505")return fail("This account is already on the roster.",409);
   return take(result)?reply({linked:true}):fail("This entry has already been linked or archived.",409);
 }
-async function teacherList(scope:string){
+async function teacherList(scope:string,showSpring:boolean){
   const [names,recent,accounts]=await Promise.all([
     db.from(roster).select("id,name,student").eq("scope",scope).is("archived_at",null).order("name").then(take),
     db.from(assignments).select(assignmentFields+",classroom_makeup_recipients(roster)")
@@ -103,8 +103,10 @@ async function teacherList(scope:string){
   });
   const linked=new Set(names.flatMap((row:any)=>row.student?[row.student]:[]));
   const labels=new Map(accounts.map((account:any)=>[account.id,account.label]));
+  const spring=showSpring?await db.from("classroom_spring_roster").select("name")
+    .eq("scope",scope).eq("start_on","2027-01-04").order("position").then(take):undefined;
   return reply({roster:names.map((row:any)=>({...publicRoster(row),label:labels.get(row.student)||row.name})),
-    accounts:accounts.filter((account:any)=>!linked.has(account.id)),assignments:files});
+    accounts:accounts.filter((account:any)=>!linked.has(account.id)),assignments:files,spring});
 }
 async function writeName(scope:string,input:unknown,id?:unknown){
   const name=rosterName(input);
@@ -203,9 +205,10 @@ Deno.serve(async req=>{
     if(!tokenPattern.test(token))return fail("Sign in to continue.",401);
     const hash=await digest(token);
     if(teacher){
-      if(!await teacherFor(scope,hash))return fail("Sign in to your teacher dashboard.",401);
+      const session=await teacherFor(scope,hash);
+      if(!session)return fail("Sign in to your teacher dashboard.",401);
       if(isBio(scope)&&!take(await db.from("biology_classes").select("id").eq("id",scope.slice(2)).maybeSingle()))return fail("Choose an existing Biology class.",404);
-      if(action==="teacher")return await teacherList(scope);
+      if(action==="teacher")return await teacherList(scope,session.owner&&!isBio(scope));
       if(action==="add")return await writeName(scope,body.name);
       if(action==="rename"&&typeof id==="string"&&uuid.test(id))return await writeName(scope,body.name,id);
       if(action==="rename")return fail("Choose a roster name to rename.");
