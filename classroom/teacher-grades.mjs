@@ -141,7 +141,7 @@ function gradeTable(students,dates,participationDays){
   table.append(head,body);wrap.append(table);return wrap;
 }
 
-export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
+export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn,showAlgebraReview=false}){
   if(!anchor||!classes)return;
   const panel=node('details');panel.className='panel teacher-grades';panel.id='teacher-grades';
   const date=Object.assign(node('input'),{type:'date',value:today(),required:true});
@@ -168,10 +168,10 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   const editorNotice=node('p');editorNotice.setAttribute('role','status');
   form.append(label('Student',student),label('Category',category),label('Score (%)',points),save,remove);
   editor.append(node('summary','Enter Bellwork or Homework'),assignment,form,editorNotice);
-  const writingReview=homeworkReview({signedIn});
-  const algebraReview=algebraWorkReview({signedIn});
-  for(const review of [writingReview,algebraReview])review.hidden=!signedIn();
-  panel.append(node('summary','Daily and weekly grades'),filters,info,names,editor,writingReview,algebraReview,status,result);
+  const reviews=[homeworkReview({signedIn})];
+  if(showAlgebraReview)reviews.push(algebraWorkReview({signedIn}));
+  for(const review of reviews)review.hidden=!signedIn();
+  panel.append(node('summary','Daily and weekly grades'),filters,info,names,editor,...reviews,status,result);
   anchor.after(panel);
   function fillClasses(){
     const selected=classList.value;
@@ -226,7 +226,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
     result.replaceChildren();
     namesList.replaceChildren();
     editor.hidden=true;
-    for(const review of [writingReview,algebraReview])review.hidden=!signedIn();
+    for(const review of reviews)review.hidden=!signedIn();
     info.textContent=period.value==='weekly'
       ? 'Weekly grades cover Monday through Friday. Each scored classwork day counts equally. Participation earns one credit on days a student submits an answer or work in a participation activity. Days with no participation submissions for the class are omitted. While categories have no scores, the provisional weekly grade uses the relative weights of the categories with grades.'
       : 'Participation requires a submitted answer or work in a participation activity. A dash means no grade was recorded.';
@@ -260,7 +260,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   new MutationObserver(()=>{fillClasses();if(panel.open)void load();}).observe(classes,{childList:true,subtree:true});
   for(const control of [classList,period,date])control.addEventListener('change',()=>void load());
   refresh.addEventListener('click',()=>void load());
-  panel.addEventListener('toggle',()=>{if(panel.open){fillClasses();void load();}else{pending?.abort();writingReview.open=false;algebraReview.open=false;}});
+  panel.addEventListener('toggle',()=>{if(panel.open){fillClasses();void load();}else{pending?.abort();for(const review of reviews)review.open=false;}});
   const button=document.querySelector('[data-open-teacher-grades]');
   button?.addEventListener('click',()=>{
     if(!signedIn())return;
