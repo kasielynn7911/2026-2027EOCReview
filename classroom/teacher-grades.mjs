@@ -1,4 +1,5 @@
 import {homeworkReview} from './homework-review.mjs?v=1';
+import {algebraWorkReview} from './algebra-work-review.mjs?v=1';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/teacher-class-grades';
 const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
@@ -168,8 +169,9 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   form.append(label('Student',student),label('Category',category),label('Score (%)',points),save,remove);
   editor.append(node('summary','Enter Bellwork or Homework'),assignment,form,editorNotice);
   const writingReview=homeworkReview({signedIn});
-  writingReview.hidden=!signedIn();
-  panel.append(node('summary','Daily and weekly grades'),filters,info,names,editor,writingReview,status,result);
+  const algebraReview=algebraWorkReview({signedIn});
+  for(const review of [writingReview,algebraReview])review.hidden=!signedIn();
+  panel.append(node('summary','Daily and weekly grades'),filters,info,names,editor,writingReview,algebraReview,status,result);
   anchor.after(panel);
   function fillClasses(){
     const selected=classList.value;
@@ -224,7 +226,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
     result.replaceChildren();
     namesList.replaceChildren();
     editor.hidden=true;
-    writingReview.hidden=!signedIn();
+    for(const review of [writingReview,algebraReview])review.hidden=!signedIn();
     info.textContent=period.value==='weekly'
       ? 'Weekly grades cover Monday through Friday. Each scored classwork day counts equally. Participation earns one credit on days a student submits an answer or work in a participation activity. Days with no participation submissions for the class are omitted. While categories have no scores, the provisional weekly grade uses the relative weights of the categories with grades.'
       : 'Participation requires a submitted answer or work in a participation activity. A dash means no grade was recorded.';
@@ -258,7 +260,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   new MutationObserver(()=>{fillClasses();if(panel.open)void load();}).observe(classes,{childList:true,subtree:true});
   for(const control of [classList,period,date])control.addEventListener('change',()=>void load());
   refresh.addEventListener('click',()=>void load());
-  panel.addEventListener('toggle',()=>{if(panel.open){fillClasses();void load();}else{pending?.abort();writingReview.open=false;}});
+  panel.addEventListener('toggle',()=>{if(panel.open){fillClasses();void load();}else{pending?.abort();writingReview.open=false;algebraReview.open=false;}});
   const button=document.querySelector('[data-open-teacher-grades]');
   button?.addEventListener('click',()=>{
     if(!signedIn())return;
