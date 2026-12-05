@@ -4,8 +4,8 @@ export function resolveAliases(roster, records, aliases) {
   if (!aliases.length) return {roster, records};
   const rosterById = new Map(roster.map(person=>[person.id, person]));
   const aliasTargets = new Map();
-  for (const {alias, student} of aliases) {
-    const target = rosterById.get(student);
+  for (const {alias, student, display_name:displayName} of aliases) {
+    const target = student ? rosterById.get(student) : resolveDisplayName(roster, displayName);
     if (target) aliasTargets.set(normalize(alias), target);
   }
   const aliasAccounts = new Map();
@@ -21,4 +21,11 @@ export function resolveAliases(roster, records, aliases) {
       return target ? {...record, student:target.id, name:target.name} : record;
     })
   };
+}
+
+function resolveDisplayName(roster, name) {
+  if (!name) return;
+  const accounts = roster.filter(person=>normalize(person.name)===normalize(name));
+  if (accounts.length===1) return accounts[0];
+  if (!accounts.length) return {id:null, name};
 }

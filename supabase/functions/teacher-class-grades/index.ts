@@ -96,7 +96,7 @@ Deno.serve(async request=>{
       db.rpc("teacher_class_grade_records",{p_scope:scope,p_from:from,p_to:to}).then(read),
       db.from("teacher_daily_grades").select("student,day,category,percent")
         .eq("scope",scope).gte("day",from).lte("day",to).then(read),
-      scope.startsWith("a:") ? db.from("teacher_grade_aliases").select("alias,student").eq("block",Number(scope.slice(2))).then(read) : []
+      scope.startsWith("a:") ? db.from("teacher_grade_aliases").select("alias,student,display_name").eq("block",Number(scope.slice(2))).then(read) : []
     ]);
     const names=new Map(result.roster.map((person:any)=>[person.id,person.name]));
     const entered=daily.filter((row:any)=>names.has(row.student)).map((row:any)=>({
