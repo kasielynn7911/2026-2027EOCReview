@@ -56,7 +56,7 @@
     const makeup=el('section');makeup.className='panel';makeup.append(el('h2','Make-up work'));tools.after(makeup);
     const rosters=window.mountClassroomRoster({headers:()=>({Authorization:'Bearer '+authorization.get()}),
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,rosterMount:tools,makeupMount:makeup});
-    void import('../classroom/teacher-grades.mjs?v=9').then(({initTeacherGrades})=>initTeacherGrades({
+    void import('../classroom/teacher-grades.mjs?v=10').then(({initTeacherGrades})=>initTeacherGrades({
       headers:()=>({Authorization:'Bearer '+authorization.get()}),signedIn:()=>Boolean(authorization.get()),
       classes:rosters.classes,container:rosters.grades,scopeFor:value=>'b:'+value,anchor:$('biology-class-links')
     }));

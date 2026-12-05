@@ -37,8 +37,9 @@ export function summarize(roster,records) {
     else if(Number(row.possible)>0){
       const category=row.activity?.startsWith('test:')?'assessment':row.category;
       if(!Object.hasOwn(weights,category))continue;
-      const points=day.scores.get(category)??{earned:0,possible:0};
+      const points=day.scores.get(category)??{earned:0,possible:0,baseEarned:0};
       points.earned+=Number(row.earned);
+      points.baseEarned+=Number(row.baseEarned??row.earned);
       points.possible+=Number(row.possible);
       day.scores.set(category,points);
     }
@@ -142,6 +143,64 @@ function gradeTable(students,dates,participationDays){
   table.append(head,body);wrap.append(table);return wrap;
 }
 
+function tctReportView(data,onMatch) {
+  const root=node('section');
+  const display=value=>value===null?'—':(value*100).toFixed(1)+'% · '+value.toFixed(3);
+  const range=data.from+' to '+data.to;
+  root.append(node('h3','TCT two-week report'),node('p',range+' · '+(data.closed?'Completed period':'In progress')),
+    node('p','TCT earns up to 10 percentage points on the lowest scored regular-class assignment in this period. Credit is applied after the reporting period closes, up to 100%.'));
+  if(data.testsIncomplete)root.append(node('p','Some test scores are temporarily unavailable. Credit waits for complete records.'));
+  const summary=rows=>rows.map(row=>row.standard+' ('+display(row.earned/row.possible)+')').join(', ')||'—';
+  for(const person of data.students) {
+    const item=node('details');
+    item.append(node('summary',person.name+(person.username?' · '+person.username:'')+' · '+display(person.fraction)));
+    item.append(node('p',person.total+' recorded work items · '+person.submissions+' submitted assignments · '+person.earned+'/'+person.possible+' scored points'));
+    if(person.work.length){
+      const list=node('ul');
+      for(const [name,count] of person.work)list.append(node('li',name+' · '+count));
+      item.append(list);
+    }
+    item.append(node('p','Standards practiced · '+summary(person.standards)),
+      node('p','Highest · '+summary(person.best)),node('p','Lowest · '+summary(person.lowest)),
+      node('p','TCT extra credit · '+(person.points===null?'—':person.points+' percentage points')),
+      node('p',person.target?'Regular class · Block '+person.target.scope.slice(2)+' · '+person.target.name:
+        person.ambiguous?'More than one TCT student has this name. This work needs an identity match.':'No regular-class match.'));
+    if(person.id){
+      const choose=node('select');
+      choose.append(new Option('Choose the regular class and student',''),...data.targets.map(target=>
+        new Option('Block '+target.scope.slice(2)+' · '+target.name+(target.username?' · '+target.username:''),target.scope+'|'+target.id)));
+      if(person.target)choose.value=person.target.scope+'|'+person.target.id;
+      const save=Object.assign(node('button','Save match'),{type:'button'});
+      const status=node('p');status.setAttribute('role','status');
+      save.addEventListener('click',async()=>{
+        if(!choose.value){status.textContent='Choose a regular-class student.';return;}
+        const [regularScope,regularStudent]=choose.value.split('|');
+        save.disabled=true;
+        try{await onMatch({tctStudent:person.id,regularScope,regularStudent});}
+        catch(error){status.textContent=error.message;}
+        finally{save.disabled=false;}
+      });
+      item.append(label('Regular class and student',choose),save,status);
+    }
+    root.append(item);
+  }
+  const exportButton=Object.assign(node('button','Download TCT report (CSV)'),{type:'button'});
+  exportButton.onclick=()=>{
+    const cell=value=>{
+      const raw=String(value??'');
+      return '"'+(/^[=+@-]/.test(raw)?"'":"")+raw.replaceAll('"','""')+'"';
+    };
+    const table=[['Period','Student','Activities and counts','Work items','Submissions','Standards practiced','Highest standard','Lowest standard','Percentage','Decimal','Extra credit points','Regular class']];
+    for(const person of data.students)table.push([range,person.name,person.work.map(([name,count])=>name+' ('+count+')').join(' | '),
+      person.total,person.submissions,summary(person.standards),summary(person.best),summary(person.lowest),
+      person.fraction===null?'':(person.fraction*100).toFixed(1)+'%',person.fraction?.toFixed(3),person.points,person.target?.scope]);
+    const url=URL.createObjectURL(new Blob([table.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    const link=node('a');link.href=url;link.download='TCT-'+data.from+'-through-'+data.to+'.csv';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  root.prepend(exportButton);
+  return root;
+}
 export function initTeacherGrades({anchor,container,classes,scopeFor,headers,signedIn,showAlgebraReview=false}){
   if(!anchor||!classes)return;
   const panel=node('details');panel.className='panel teacher-grades';panel.id='teacher-grades';
@@ -189,7 +248,7 @@ export function initTeacherGrades({anchor,container,classes,scopeFor,headers,sig
   function updateEditor(){
     const score=savedScore();
     assignment.textContent=date.value?'Assignment: '+assignmentName(date.value,category.value)+'.':'Choose a date to name this assignment.';
-    points.value=score?String(score.earned):'';
+    points.value=score?String(score.baseEarned??score.earned):'';
     remove.disabled=!score;
   }
   student.addEventListener('change',updateEditor);
@@ -234,6 +293,28 @@ export function initTeacherGrades({anchor,container,classes,scopeFor,headers,sig
       : 'Participation requires a submitted answer or work in a participation activity. A dash means no grade was recorded.';
     if(!panel.open||!signedIn())return;
     if(!classList.value||!date.value){status.textContent='Choose a class and date.';return;}
+    const scope=scopeFor(classList.value);
+    const tct=scope==='a:5';
+    period.disabled=tct;
+    names.hidden=tct;
+    if(tct){
+      info.textContent='Choose a date to open its two-week TCT reporting period.';
+      for(const review of reviews)review.hidden=true;
+      if(!showAlgebraReview){status.textContent='TCT is extra credit. Open the owner dashboard for TCT reports.';return;}
+      const request=new AbortController();pending=request;
+      status.textContent='Loading TCT report…';
+      try{
+        const data=await requestGrades({scope,action:'tct_report',day:date.value},
+          AbortSignal.any([request.signal,AbortSignal.timeout(30000)]));
+        if(request.signal.aborted)return;
+        status.textContent='';
+        result.append(tctReportView(data,async match=>{
+          await requestGrades({scope,action:'tct_match',...match},AbortSignal.timeout(12000));
+          if(scopeFor(classList.value)===scope)await load();
+        }));
+      }catch(error){if(!request.signal.aborted)status.textContent=error.message;}
+      return;
+    }
     const dates=datesFor(date.value,period.value);
     for(const day of dates)namesList.append(node('li',assignmentName(day,'bellwork')+' · '+assignmentName(day,'homework')));
     const request=new AbortController();pending=request;
@@ -253,8 +334,16 @@ export function initTeacherGrades({anchor,container,classes,scopeFor,headers,sig
       else{
         status.textContent=[dates.length===1?'Daily grades for '+dates[0]+'.':'Weekly grades for '+dates[0]+' through '+dates.at(-1)+'.',
           ambiguous?ambiguous+' '+(ambiguous===1?'record with a shared first name needs':'records with shared first names need')+' a student match.':'',
-          data.testsIncomplete?'Some test scores are temporarily unavailable. Weekly grades may be incomplete.':''].filter(Boolean).join(' ');
+          data.testsIncomplete?'Some test scores are temporarily unavailable. Weekly grades may be incomplete.':'',
+          data.tctPending?'TCT extra credit is waiting for available scores.':''].filter(Boolean).join(' ');
         result.append(gradeTable(students,dates,participationDays));
+        if(data.tctCredits?.length){
+          const creditList=node('details');creditList.append(node('summary','TCT extra credit applied'));
+          const list=node('ul');
+          for(const credit of data.tctCredits)list.append(node('li',credit.student+' · '+credit.day+' · '+credit.activity+
+            ' · '+(credit.before*100).toFixed(1)+'% → '+(credit.after*100).toFixed(1)+'%'));
+          creditList.append(list);result.append(creditList);
+        }
       }
     }catch(error){if(!request.signal.aborted)status.textContent=error.message;}
   }

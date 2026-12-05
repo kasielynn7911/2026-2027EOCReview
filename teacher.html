@@ -453,7 +453,7 @@ window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credentia
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
 const rosterTools=window.mountClassroomRoster({classes:activityShelf.block,scopeFor:value=>'a:'+value,
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),rosterMount:$('#dashboard-tools'),makeupMount:activityShelf.makeup});
-void import('./classroom/teacher-grades.mjs?v=9').then(({initTeacherGrades})=>initTeacherGrades({
+void import('./classroom/teacher-grades.mjs?v=10').then(({initTeacherGrades})=>initTeacherGrades({
   showAlgebraReview:true,
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:rosterTools.classes,container:rosterTools.grades,
   scopeFor:value=>'a:'+value,anchor:$('#dashboard-extra-anchor')
