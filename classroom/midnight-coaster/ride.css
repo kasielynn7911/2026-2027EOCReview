@@ -1,0 +1,38 @@
+:root{color-scheme:light;--ink:#183035;--muted:#466269;--line:#d8e5e3;--paper:#fff;--teal:#116360;--amber:#ffe1a2;--mint:#c9efeb;--bg:#eff6f5}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.55 "Inter",system-ui,sans-serif}
+header{background:#103f42;color:white;padding:1.25rem max(1rem,calc((100% - 71rem)/2));border-bottom:4px solid #40a9a2}
+header p{margin:.25rem 0 .8rem;color:#d4edeb} h1,h2,h3,p{margin-top:0}h1{font-size:clamp(1.6rem,4vw,2.45rem);letter-spacing:-.045em;margin-bottom:0}
+main{max-width:71rem;margin:auto;padding:1.15rem 1rem 4rem}
+label{display:grid;gap:.22rem;font-weight:650}.row label{flex:1 1 10rem;min-width:0}.row select,.row input{min-width:0;width:100%}
+input,select,button,textarea{border-radius:.5rem;max-width:100%;font:inherit}
+input,select,textarea{border:1px solid #86a4a6;background:white;color:var(--ink);padding:.48rem .62rem;min-height:2.65rem}
+textarea{width:100%;resize:vertical}
+button{padding:.48rem .78rem;min-height:2.65rem;border:1px solid var(--teal);background:var(--teal);color:white;cursor:pointer;font-weight:650}
+button.secondary{background:white;color:#165353}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #16857c;outline-offset:3px}
+summary{cursor:pointer;font-weight:750}details{margin-block:.85rem}
+.muted,small{color:var(--muted)}.note{background:#eef8f7;border-left:4px solid #3e9c96;padding:.65rem .85rem;border-radius:.35rem}
+.notice{min-height:1.5em;color:#155451}.warning{background:#fff0cc;color:#5c3200;padding:.65rem .75rem;border-radius:.5rem}
+.list{list-style:none;padding:0;margin:.45rem 0}.list li{display:flex;align-items:baseline;justify-content:space-between;gap:.55rem;flex-wrap:wrap;padding:.45rem 0;border-bottom:1px solid var(--line)}
+p,p+div{margin-bottom:.8rem}.question{font-size:1.12rem}.reference{margin:.55rem 0;max-height:12rem;overflow:auto}
+.metrics{display:flex;gap:.65rem;flex-wrap:wrap;margin:.75rem 0}
+.metrics span{background:#edf5f5;border-radius:.45rem;padding:.28rem .55rem}
+fieldset{border:1px solid var(--line);border-radius:.65rem;margin:.7rem 0;padding:.5rem .7rem}
+fieldset label{display:inline-flex;align-items:center;margin-right:.7rem}
+fieldset input[type=checkbox]{min-height:auto}
+.coaster{background:#1c272d;color:#f3efe7;border:1px solid #2e5468;border-radius:1rem;overflow:hidden;margin-top:1rem}
+.coaster-inner{padding:clamp(.85rem,3vw,1.55rem)}.coaster-title{margin-bottom:.25rem;font-size:clamp(1.5rem,4vw,2.35rem)}
+.coaster-sub,.coaster small{color:#c5cdd1}.coaster-status{color:#aaf3e6;min-height:1.55rem;margin:.5rem 0 0}
+.coaster canvas{width:100%;height:auto;display:block;background:#081b2b;border-block:1px solid #2e5468}
+.coaster .actions{margin:.7rem 0}.coaster button{background:#2a373c;border-color:#74818a;color:#f4f6f4}
+.coaster button.primary{background:#f2cd98;color:#31220e;border-color:#f2cd98}
+.coaster .choice-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.65rem}
+.coaster .choice-list button{text-align:left}.coaster h4{margin:.6rem 0 .35rem}
+.coaster .detail{margin:.5rem 0;color:#d3e8ef;white-space:pre-line}
+.coaster-header img{float:right;margin:0 0 .4rem .75rem;border-radius:.35rem;max-width:33%;height:auto}
+.coaster progress{width:100%;height:.65rem;accent-color:#74efda}
+.coaster .apply-it{margin-top:1.35rem;padding:1rem;border:1px solid #93917c;border-radius:.65rem;background:#313a36}.coaster .apply-it h4{font-size:1.28rem;margin-top:0}.coaster .apply-it label{margin:1rem 0}.coaster :focus-visible{outline-color:#ffdb86}
+
+header a{color:#eefbff} .start{margin:1rem 0}.start label{max-width:22rem}.start button{margin-top:.6rem}

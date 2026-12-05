@@ -19,7 +19,7 @@
     if(path.endsWith('/missions/'))return ['flag','escape','rally','case','battleship','vault','patient'].includes(key)?key:'flag';
     if(path.endsWith('/custom/'))return key?'custom:'+key:'';
     if(path.endsWith('/tct-formula-game.html'))return 'races';
-    return ['/chess/','/obby/','/coaster/','/formulas/','/facts/'].find(fragment=>path.endsWith(fragment))?.slice(1,-1)||'';
+    return ['/chess/','/obby/','/coaster/','/midnight-coaster/','/formulas/','/facts/'].find(fragment=>path.endsWith(fragment))?.slice(1,-1)||'';
   }
   function access(policy,game){
     if(!policy)return 'checking';
@@ -27,6 +27,7 @@
     return policy.games[game]?.paused?'paused':'open';
   }
   const game=keyFor(location.href), identities=new Map();
+  const accountGame=game==='facts'||game==='midnight-coaster';
   let names=[],activeGuard;
   function student(block,name){
     const key='game-control-player:'+block+':'+name.toLowerCase();
@@ -52,7 +53,7 @@
         }
         const states=await Promise.all(names.map(async name=>{
           const announce=Date.now()-(announced.get(name)||0)>12000;
-          const credentials=game==='facts'?window.tomcatStudent?.sessionHeaders():undefined;
+          const credentials=accountGame?window.tomcatStudent?.sessionHeaders():undefined;
           const state=await call(announce?'presence':'state',{scope,game,...student(block,name)},credentials);
           if(announce&&target===version)announced.set(name,Date.now());
           return state;
@@ -75,7 +76,8 @@
   function record(block,name,event){
     if(!game||game==='formulas'||game==='facts')return;
     void call('record',{scope:'a:'+block,game,...student(block,name),attempt:event.id,prompt:event.prompt,
-      response:event.response,expected:event.expected,standard:event.standard,correct:event.correct}).catch(()=>{});
+      response:event.response,expected:event.expected,standard:event.standard,correct:event.correct},
+      accountGame?window.tomcatStudent?.sessionHeaders():undefined).catch(()=>{});
   }
   function teacher({classes,scopeFor,headers,signedIn,anchor,request,onOnly,gameCards}){
     if(!classes||!anchor)return;

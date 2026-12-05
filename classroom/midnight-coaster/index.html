@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Midnight Coaster Works</title>
+  <link rel="stylesheet" href="ride.css">
+  <link rel="stylesheet" href="../review-dashboard.css?v=4">
+  <link rel="stylesheet" href="../class-lock.css?v=3">
+  <link rel="stylesheet" href="../class-help.css">
+  <link rel="stylesheet" href="../student-account.css?v=3">
+  <script src="../student-account.js?v=6" data-account-required></script>
+  <script defer src="../student-focus.js?v=4" data-focus-activity="Midnight Coaster Works"></script>
+  <script defer src="../review-session.js?v=13" data-review="class"></script>
+  <script defer src="../game-control.js?v=4"></script>
+  <script defer src="../class-lock.js?v=4" data-guard="game"></script>
+  <script defer src="../class-help.js" data-student-help="class"></script>
+  <script type="module" src="ride.mjs"></script>
+</head>
+<body>
+<header><a id="back" href="../">Back to class activities</a><h1>Midnight Coaster Works</h1>
+<p>Build a steel coaster, run a clearance test, and use what you learn on a real-world design problem.</p></header>
+<main>
+<section class="start" aria-label="Ride setup">
+<label>Practice challenge<select id="coaster-depth"><option value="2">Track Builder</option><option value="3">Track Engineer</option></select></label>
+<button id="build-coaster" type="button">Enter the workshop</button>
+<p id="setup-status" role="status"></p>
+</section>
+<div id="coaster-preview" class="coaster" hidden>
+<div class="coaster-inner coaster-header">
+<img id="coaster-thumbnail" width="144" height="50" alt="Thumbnail of the finished coaster">
+<h3 class="coaster-title" id="coaster-title" tabindex="-1">Midnight Coaster Works</h3>
+<p id="coaster-sub" class="coaster-sub">Solve quadratics to build and test a steel coaster.</p>
+</div>
+<canvas id="coaster-scene" width="1050" height="440" role="img" aria-label="Side view of a coaster construction site above a mountain lake"></canvas>
+<div class="coaster-inner">
+<label>Track installed <progress id="coaster-progress" max="3" value="0"></progress></label>
+<div id="coaster-play"></div>
+<p id="coaster-status" class="coaster-status" role="status"></p>
+<div class="actions">
+<button id="coaster-test" class="primary" type="button" disabled>Test track</button>
+<button id="coaster-reset" type="button">Reset ride</button>
+<button id="coaster-resume" type="button" hidden>Resume test</button>
+</div>
+<p class="detail" id="coaster-report"></p>
+<div class="apply-it" id="coaster-apply" hidden></div>
+</div></div>
+</main>
+</body>
+</html>

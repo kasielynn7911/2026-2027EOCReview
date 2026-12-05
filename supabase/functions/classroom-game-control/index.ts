@@ -8,7 +8,7 @@ const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{s
 const error=(status:number,message:string)=>respond(status,{error:message});
 const rules="classroom_game_rules", players="classroom_game_players", answers="classroom_game_answers";
 const builtins=new Map(Object.entries({formulas:"Formula Forge",court:"Snowcourt Shootout",rescue:"Operation Whiteout",chess:"Algebra Checkmate",
-  obby:"Skyline Obby",coaster:"Roller Coaster Engineer",flag:"Capture the Flag",escape:"Escape Room",rally:"Pit Stop Rally",
+  obby:"Skyline Obby",coaster:"Roller Coaster Engineer","midnight-coaster":"Midnight Coaster Works",flag:"Capture the Flag",escape:"Escape Room",rally:"Pit Stop Rally",
   case:"Case Closed",battleship:"Battleship Review",vault:"Vault Breakers",patient:"Operation: Patient Ready",races:"Class Races",facts:"Fact Relay"}));
 const uuid=(value:unknown)=>typeof value==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
@@ -29,7 +29,7 @@ async function teacher(req:Request,scope:string){
   return Boolean(row?.focus_owner||row?.focus_delegate);
 }
 async function participant(req:Request,scope:string,body:any,game:string){
-  if(game==="facts"){
+  if(game==="facts"||game==="midnight-coaster"){
     const token=bearer(req);
     if(!validToken(token))return null;
     const session=read(await db.from("tomcat_student_sessions")
