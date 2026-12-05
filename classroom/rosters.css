@@ -1,0 +1,19 @@
+.classroom-roster,.classroom-roster details{border:1px solid #bcc5d3;border-radius:.7rem;margin:.7rem 0;background:#fff;color:#222239}
+.classroom-roster summary{padding:.7rem .85rem;font-weight:750;cursor:pointer}
+.dashboard-neon .dashboard-tools>#teacher-rosters>summary{color:#173b22;background:#a8ff9f}
+.dashboard-tools #teacher-rosters[open]{grid-column:1/-1;grid-row:2}
+.dashboard-tools #teacher-rosters:not([open]){grid-row:1}
+.classroom-roster form{display:flex;flex-wrap:wrap;align-items:end;gap:.55rem .75rem;margin:.75rem 0}
+.classroom-roster label{display:block}
+.classroom-roster input:not([type=checkbox]),.classroom-roster select,.classroom-roster textarea{display:block;width:min(100%,32rem);min-width:0}
+.classroom-roster li{padding:.35rem 0;overflow-wrap:anywhere}
+#teacher-rosters li>*{margin-inline-end:.65rem}
+#teacher-makeup-upload form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+#teacher-makeup-upload form>:is(p,fieldset){grid-column:1/-1}
+#teacher-makeup-upload fieldset{min-width:0}
+.makeup-recipients{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.55rem;margin:.55rem 0}
+.roster-link-code{border:1px solid #8dbcab;border-radius:.5rem;padding:.7rem;margin:.5rem 0}
+#student-assigned-makeup{margin-top:1rem}
+.classroom-roster [hidden]{display:none!important}
+@media(max-width:1080px){.dashboard-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-tools>details:is(#teacher-lesson,#teacher-game-builder,#teacher-hall-pass,#teacher-rosters){grid-row:auto}}
+@media(max-width:720px){.dashboard-tools{grid-template-columns:1fr}.dashboard-tools>details#teacher-rosters:is([open],:not([open])){grid-row:auto}}

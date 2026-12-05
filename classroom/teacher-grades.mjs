@@ -142,7 +142,7 @@ function gradeTable(students,dates,participationDays){
   table.append(head,body);wrap.append(table);return wrap;
 }
 
-export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn,showAlgebraReview=false}){
+export function initTeacherGrades({anchor,container,classes,scopeFor,headers,signedIn,showAlgebraReview=false}){
   if(!anchor||!classes)return;
   const panel=node('details');panel.className='panel teacher-grades';panel.id='teacher-grades';
   const date=Object.assign(node('input'),{type:'date',value:today(),required:true});
@@ -150,7 +150,8 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn,show
   period.append(new Option('Daily grades','daily'),new Option('Weekly grades (Mon–Fri)','weekly',true,true));
   const classList=node('select'),refresh=Object.assign(node('button','Refresh grades'),{type:'button'});
   const filters=node('div');filters.className='teacher-grades-filters';
-  filters.append(label('Class',classList),label('Date',date),label('View',period),refresh);
+  if(!container)filters.append(label('Class',classList));
+  filters.append(label('Date',date),label('View',period),refresh);
   const info=node('p');
   const status=node('p');status.setAttribute('role','status');
   const result=node('div');
@@ -173,7 +174,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn,show
   if(showAlgebraReview)reviews.push(algebraWorkReview({signedIn}),homeworkPlayback({signedIn}));
   for(const review of reviews)review.hidden=!signedIn();
   panel.append(node('summary','Daily and weekly grades'),filters,info,names,editor,...reviews,status,result);
-  anchor.after(panel);
+  if(container)container.append(panel);else anchor.after(panel);
   function fillClasses(){
     const selected=classList.value;
     const options=[...classes.options].filter(option=>option.value&&option.value!=='all'&&option.value!=='0');
@@ -259,6 +260,12 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn,show
   }
   fillClasses();
   new MutationObserver(()=>{fillClasses();if(panel.open)void load();}).observe(classes,{childList:true,subtree:true});
+  if(container)classes.addEventListener('roster-class-changed',()=>{
+    if(![...classList.options].some(option=>option.value===classes.value))return;
+    classList.value=classes.value;
+    if(panel.open)void load();
+  });
+  if(container&&location.hash==='#teacher-grades')panel.open=true;
   for(const control of [classList,period,date])control.addEventListener('change',()=>void load());
   refresh.addEventListener('click',()=>void load());
   panel.addEventListener('toggle',()=>{if(panel.open){fillClasses();void load();}else{pending?.abort();for(const review of reviews)review.open=false;}});

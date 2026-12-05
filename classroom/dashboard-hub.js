@@ -5,6 +5,7 @@
   const views={
     games:{title:'Games',caption:'Class links, game controls, and student progress',tone:'blue',cover:'midnight-coaster/coaster-photo.webp'},
     results:{title:'Live Results & Session Summaries',caption:'Scores, strengths, and standards to practice',tone:'mint'},
+    makeup:{title:'Make-up work',caption:'Upload files and assign them from your class rosters',tone:'peach'},
     tests:{title:'Tests',caption:'Open tests and follow student answers',tone:'orange'},
     activity:{title:'Student Activity',caption:'See active work and open student responses',tone:'lavender'}
   };
@@ -79,6 +80,7 @@
     const routes={
       games:[gameShelf,document.getElementById('game-controls-live'),activityShelf?.controls],
       results:[activityShelf?.block?.closest('label'),document.querySelector('.review-dashboard')],
+      makeup:[activityShelf?.makeup],
       tests:[document.getElementById('assessment-controls')],
       activity:[document.getElementById('dashboard-assignment-filter'),document.getElementById('live-activity')]
     };
@@ -101,6 +103,10 @@
           focus.append(node);
           moved.push({node,slot});
           if(node.tagName==='DETAILS')node.open=true;
+          if(key==='makeup'){
+            const upload=node.querySelector('#teacher-makeup-upload');
+            if(upload)upload.open=true;
+          }
         }
         if(key==='results'){
           const reportPanel=document.querySelector('.review-dashboard');
@@ -112,7 +118,11 @@
       }else if(location.hash==='#dashboard'){
         tools.scrollIntoView({block:'start'});
       }else if(location.hash.length>1&&!location.hash.startsWith('#setup=')){
-        if(location.hash==='#teacher-grades')showMore(true);
+        if(location.hash==='#teacher-grades'){
+          const roster=document.getElementById('teacher-rosters');
+          if(roster){roster.open=true;roster.scrollIntoView({block:'start'});}
+          else showMore(true);
+        }
         const target=document.getElementById(location.hash.slice(1));
         if(target&&app.contains(target)){
           if(!tools.contains(target))showMore(true);
@@ -129,8 +139,7 @@
     for(const [selector,target] of Object.entries(shortcutTargets)){
       document.querySelector(selector)?.addEventListener('click',()=>{
         if(app.hidden)return;
-        if(target==='#teacher-grades')showMore(true);
-        location.hash=target;
+        if(location.hash===target)display();else location.hash=target;
       },true);
     }
     window.addEventListener('hashchange',display);
