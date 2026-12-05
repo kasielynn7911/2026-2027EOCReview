@@ -1,0 +1,140 @@
+const attachmentTypes:Record<string,string>={
+  pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",
+  webp:"image/webp",gif:"image/gif",avif:"image/avif",bmp:"image/bmp",
+  tiff:"image/tiff",tif:"image/tiff",heic:"image/heic",heif:"image/heif"
+};
+const videoTypes:Record<string,string>={mp4:"video/mp4",webm:"video/webm"};
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const assetName=/^[a-f0-9-]{36}\.[a-z0-9]+$/i;
+const today=()=>{
+  const date=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"});
+  const parts=Object.fromEntries(date.formatToParts(new Date()).map(part=>[part.type,part.value]));
+  return parts.year+"-"+parts.month+"-"+parts.day;
+};
+const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
+const answerIndex=(value:unknown):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
+const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media"]);
+const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video"]);
+const checks="classroom_daily_checks", responses="classroom_daily_responses";
+
+function assetInfo(value:any,scope:string,kind:string,isVideo:boolean) {
+  if(!value||typeof value.path!=="string")return null;
+  const [directory,category,file,...extra]=value.path.split("/");
+  const type=(isVideo?videoTypes:attachmentTypes)[file?.split(".").at(-1)||""];
+  if(directory!==scope.replace(":","-")||category!==kind||!assetName.test(file||"")||extra.length||!type)return null;
+  return {path:value.path,type,name:text(value.name,160)};
+}
+function choices(value:unknown){
+  if(!Array.isArray(value)||value.length!==4)return null;
+  const options=value.map(option=>text(option,500));
+  return options.every(Boolean)&&new Set(options).size===4?options:null;
+}
+async function storedAsset(bucket:any,path:string){
+  const parts=path.split("/");
+  const filename=parts.pop();
+  const {data,error}=await bucket.list(parts.join("/"),{search:filename,limit:10});
+  return !error&&data.some((entry:any)=>entry.name===filename);
+}
+async function dailyPlan(db:any,scope:string,kind:string,body:any){
+  const title=text(body.title,120),standard=text(body.standard,120),prompt=text(body.prompt,2500);
+  if(!title||!standard||typeof body.focus!=="boolean")return null;
+  if(kind==="video"){
+    const checkpointList=body.checkpoints;
+    if(!Array.isArray(checkpointList)||checkpointList.length<1||checkpointList.length>20)return null;
+    const checkpoints=checkpointList.map(q=>({
+      time:q?.time,prompt:text(q?.prompt,1000),choices:choices(q?.choices),answer:q?.answer
+    }));
+    if(checkpoints.some((q,i)=>!Number.isInteger(q.time)||q.time<1||q.time>21600||
+      (i>0&&q.time<=checkpoints[i-1].time)||!q.prompt||!q.choices||!answerIndex(q.answer)))return null;
+    const youtube=text(body.video?.youtube,30);
+    if(youtube&& !/^[A-Za-z0-9_-]{11}$/.test(youtube))return null;
+    const file=youtube?null:assetInfo(body.video?.file,scope,kind,true);
+    if(!youtube&&(!file||!await storedAsset(db.storage.from("classroom-lesson-videos"),file.path)))return null;
+    return {title,standard,prompt,focus:body.focus,choices:[],answer:null,asset:null,video:youtube?{youtube}:{file},checkpoints};
+  }
+  const options=choices(body.choices);
+  const asset=assetInfo(body.asset,scope,kind,false);
+  if(body.asset&&(!asset||!await storedAsset(db.storage.from("daily-check-files"),asset.path)))return null;
+  if(!options||!answerIndex(body.answer)||(!prompt&&!asset))return null;
+  return {title,standard,prompt,choices:options,answer:body.answer,asset,focus:body.focus};
+}
+
+export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,person}:any){
+  const fail=(status:number,message:string)=>reply(status,{error:message});
+  if(!(forTeacher?teacherActions:studentActions).has(action))return fail(400,"Choose an activity action.");
+  const {kind,day}=body;
+  if(!["bellwork","exit-ticket","video"].includes(kind)||typeof day!=="string"||
+    !/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||
+    new Date(day+"T00:00:00Z").toISOString().slice(0,10)!==day)return fail(400,"Choose an activity and date.");
+  if(!forTeacher&&day>today())return reply(200,{activity:null,response:null});
+
+  const isVideo=kind==="video";
+  const storage=db.storage.from(isVideo?"classroom-lesson-videos":"daily-check-files");
+  if(action==="daily_upload"){
+    const name=text(body.name,160),extension=name.split(".").at(-1)?.toLowerCase()||"";
+    const type=(isVideo?videoTypes:attachmentTypes)[extension];
+    if(!type)return fail(400,isVideo?"Choose an MP4 or WebM video.":"Choose a PDF or a supported image file.");
+    const size=Number(body.size);
+    if(!Number.isInteger(size)||size<1||size>(isVideo?50:15)*1024*1024)
+      return fail(400,isVideo?"Choose a video up to 50 MB.":"Choose a file up to 15 MB.");
+    const path=scope.replace(":","-")+"/"+kind+"/"+crypto.randomUUID()+"."+extension;
+    const signed=read(await storage.createSignedUploadUrl(path));
+    return reply(200,{url:signed.signedUrl,asset:{path,name,type}});
+  }
+  if(action==="daily_publish"){
+    const plan=await dailyPlan(db,scope,kind,body);
+    if(!plan)return fail(400,isVideo?"Add a valid YouTube link or upload a video and complete the checkpoint questions.":"Enter a standard, question or uploaded file, four different choices, and the correct answer.");
+    const id=read(await db.rpc("classroom_daily_publish",{p_scope:scope,p_kind:kind,p_day:day,p_content:plan}));
+    return id?reply(200,{id}):fail(409,"Students have already started this activity. Choose another date to post a new one.");
+  }
+  const activity=read(await db.from(checks).select("*").eq("scope",scope).eq("kind",kind).eq("day",day).maybeSingle());
+  if(!activity||(!forTeacher&&activity.archived_at)){
+    return action==="daily_status"?reply(200,{activity:null,response:null}):fail(409,"Open an available activity first.");
+  }
+  const status=async()=>{
+    if(forTeacher){
+      const classResponses=read(await db.from(responses).select("student,name,frozen,choice,explanation,checkpoint_answers,submitted_at")
+        .eq("activity",activity.id).order("name").limit(300));
+      return reply(200,{activity,responses:classResponses});
+    }
+    const response=read(await db.from(responses).select("frozen,revision,submitted_at,checkpoint_answers")
+      .eq("activity",activity.id).eq("student",person.id).maybeSingle());
+    const current=response&&!response.frozen&&!response.submitted_at&&!activity.paused;
+    const next=response?.checkpoint_answers?.length||0;
+    return reply(200,{
+      activity:{id:activity.id,title:activity.title,standard:activity.standard,focus:activity.focus,paused:activity.paused,
+        hasMedia:Boolean(activity.video||activity.asset),mediaKind:activity.video?.youtube?"youtube":activity.video?.file?"video":activity.asset?.type,
+        checkpoints:current&&isVideo?activity.checkpoints.map(({time,prompt,choices}:any)=>({time,prompt,choices})):[],
+        prompt:current?activity.prompt:"",choices:current?activity.choices:[]},
+      response:response?{frozen:response.frozen,revision:response.revision,submitted_at:response.submitted_at,next}:null
+    });
+  };
+  if(action==="daily_status")return await status();
+  if(body.id!==activity.id)return fail(409,"This activity changed. Reopen it before continuing.");
+  if(action==="daily_media"){
+    if(!forTeacher){
+      const response=read(await db.from(responses).select("frozen,submitted_at").eq("activity",activity.id).eq("student",person.id).maybeSingle());
+      if(!response||response.frozen||response.submitted_at||activity.paused)return fail(403,"Your teacher must release this activity first.");
+    }
+    if(activity.video?.youtube)return reply(200,{youtube:activity.video.youtube});
+    const file=activity.video?.file||activity.asset;
+    if(!file)return fail(404,"This activity does not have an attachment.");
+    const download=["image/tiff","image/heic","image/heif"].includes(file.type);
+    const result=read(await storage.createSignedUrl(file.path,isVideo?14400:3600,download?{download:file.name}:undefined));
+    return reply(200,{url:result.signedUrl,type:file.type,name:file.name,download});
+  }
+  const command=action.slice(6);
+  if(["focus","pause","freeze"].includes(command)&&typeof body.value!=="boolean")return fail(400,"Choose a Lockstep control.");
+  if(command==="freeze"&&!uuid.test(body.player||""))return fail(400,"Choose a student to freeze.");
+  if(command==="away"&&(!Number.isInteger(body.revision)||body.revision<0))return fail(400,"Refresh the activity.");
+  const explanation=text(body.explanation,4000);
+  if(command==="submit"&&(!answerIndex(body.choice)||!explanation))return fail(400,"Choose an answer and explain your reasoning.");
+  if(command==="checkpoint"&&(!answerIndex(body.choice)||!Number.isInteger(body.index)||body.index<0))
+    return fail(400,"Choose an answer for this checkpoint.");
+  const ok=read(await db.rpc("classroom_daily_event",{
+    p_scope:scope,p_kind:kind,p_day:day,p_activity:activity.id,p_action:command,
+    p_student:forTeacher?(body.player||null):person.id,p_name:person?.name||null,
+    p_data:{value:body.value,revision:body.revision,choice:body.choice,explanation,index:body.index}
+  }));
+  return ok?reply(200,{ok:true}):fail(409,"Your work is paused, frozen, or the activity changed. Check the status and try again.");
+}

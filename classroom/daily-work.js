@@ -1,0 +1,479 @@
+'use strict';
+(()=>{
+const base=new URL('./',document.currentScript.src);
+const definitions=[['bellwork','Bellwork'],['exit-ticket','Exit Tickets'],['video','Video Lessons']];
+const {el,button,field,call,letter}=window.ClassLockIn;
+const localDay=()=>{
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'})
+    .formatToParts(new Date()).map(part=>[part.type,part.value]));
+  return parts.year+'-'+parts.month+'-'+parts.day;
+};
+const input=(type,attributes={})=>Object.assign(el('input'),{type,...attributes});
+const msg=()=>{const node=el('p');node.setAttribute('role','status');return node;};
+const api=(scope,action,kind,day,headers,data={},keepalive=false)=>call(scope,'daily_'+action,{kind,day,...data},headers(),keepalive);
+const videoTools=()=>import(new URL('daily-video.mjs?v=1',base).href);
+let algebraOptions;
+function algebraStandards(list){
+  algebraOptions||=import(new URL('obby/algebra-bank.mjs',base).href)
+    .then(({stages})=>[...new Map(stages.map(stage=>[stage.code,stage.title]))]);
+  void algebraOptions.then(options=>list.replaceChildren(...options.map(([code,title])=>new Option(title||code,code))))
+    .catch(()=>{});
+}
+
+function shell(kind,label,teacher){
+  const panel=el('details');panel.id=(teacher?'teacher-':'student-')+kind;panel.className='panel daily-work';
+  const summary=el('summary',label);
+  if(kind==='video'){
+    const image=Object.assign(el('img'),{src:new URL('thumbnails/video-lessons.webp',base).href,alt:'',className:'daily-cover',loading:'lazy'});
+    summary.prepend(image);
+  }
+  const body=el('div');body.className=teacher?'dashboard-tool-content daily-content':'daily-content';
+  panel.append(summary,body);
+  return {panel,body};
+}
+function choiceFields(defaults=false){
+  return Array.from({length:4},(_,index)=>input('text',{
+    required:true,maxLength:500,placeholder:letter(index),value:defaults?letter(index):''
+  }));
+}
+function answerMenu(){
+  const keys=el('select');keys.required=true;
+  keys.append(new Option('Choose the correct answer',''),
+    ...Array.from({length:4},(_,i)=>new Option(letter(i),String(i))));
+  return keys;
+}
+function mediaLabel(parent,source){
+  if(!source.url)return;
+  if(source.download){
+    const link=el('a','Download '+source.name);link.href=source.url;link.rel='noreferrer';parent.replaceChildren(link);
+  }else if(source.type==='application/pdf'){
+    parent.replaceChildren(Object.assign(el('iframe'),{src:source.url,title:source.name||'Question PDF'}));
+  }else{
+    parent.replaceChildren(Object.assign(el('img'),{src:source.url,alt:source.name||'Question image'}));
+  }
+}
+function parseTime(value){
+  const t=value.trim();
+  if(/^\d+$/.test(t))return Number(t);
+  const parts=t.split(':');
+  if(parts.length===2&&/^\d{1,3}$/.test(parts[0])&&/^[0-5]\d$/.test(parts[1]))
+    return Number(parts[0])*60+Number(parts[1]);
+  return NaN;
+}
+const duration=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+
+function teacherPanel({kind,label,options}){
+  const {classes,scopeFor,headers,signedIn,mount,subject}=options;
+  const video=kind==='video', {panel,body}=shell(kind,label,true);
+  const section=el('select'),day=input('date',{required:true,value:localDay()});
+  const notice=msg(),live=el('div'),form=el('form'),grid=el('div');grid.className='daily-fields';
+  const title=input('text',{required:true,maxLength:120});
+  const standard=input('text',{required:true,maxLength:120,placeholder:'Choose or enter a standard code'});
+  const standards=el('datalist');standards.id=panel.id+'-standards';standard.setAttribute('list',standards.id);
+  if(subject!=='biology')algebraStandards(standards);
+  else for(const line of String(options.standards||'').split('\n')){
+    const code=line.trim().match(/^[\w.:-]+/)?.[0];
+    if(code)standards.append(new Option(line.trim(),code));
+  }
+  const prompt=Object.assign(el('textarea'),{maxLength:2500,rows:3});
+  const file=input('file',{accept:video?'.mp4,.webm':'.pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,.tif,.tiff,.heic,.heif'});
+  const focus=input('checkbox',{checked:true});
+  const focusLabel=field('Enable Lockstep Focus when posted',focus);
+  focusLabel.className='daily-choice';
+  const answers=choiceFields(true),key=answerMenu(),youtube=input('url',{placeholder:'https://www.youtube.com/watch?v=…'});
+  const preview=el('div');preview.className=video?'daily-preview daily-player':'daily-preview';preview.hidden=true;
+  const markers=el('div');markers.className='daily-wide';
+  const save=el('button','Post '+(video?'video lesson':kind==='bellwork'?'bellwork':'exit ticket'));save.type='submit';
+  const checkpoints=[];
+  let current=null,context='',requestId=0,working=false,polling=false,previewPlayer,previewObject,liveSignature='';
+  function selectClass(){
+    const list=[...classes.options].filter(item=>item.value&&!['0','all'].includes(item.value));
+    const desired=[section.value,classes.value].find(value=>list.some(item=>item.value===value));
+    section.replaceChildren(...list.map(item=>new Option(item.textContent,item.value)));
+    if(desired)section.value=desired;
+  }
+  function stopPreview(){
+    previewPlayer?.destroy();previewPlayer=null;
+    if(previewObject){URL.revokeObjectURL(previewObject);previewObject=null;}
+    preview.replaceChildren();preview.hidden=true;
+  }
+  function checkpoint(data={}){
+    const group=el('fieldset'),row=el('div');row.className='daily-checkpoint';
+    const time=input('text',{value:data.time?duration(data.time):'',placeholder:'1:30',required:true});
+    const question=input('text',{value:data.prompt||'',maxLength:1000,required:true});
+    const options=choiceFields(), correct=answerMenu();
+    for(const [index,choice] of options.entries())choice.value=data.choices?.[index]||'';
+    correct.value=Number.isInteger(data.answer)?String(data.answer):'';
+    const item={group,time,question,options,correct};
+    const label=el('legend','Pause and ask a question');
+    const capture=button('Use preview time',()=>{
+      if(!previewPlayer){notice.textContent='Open the video preview first.';return;}
+      time.value=duration(Math.max(1,Math.floor(previewPlayer.time())));
+    });
+    const remove=button('Remove checkpoint',()=>{
+      if(checkpoints.length===1){notice.textContent='A video needs at least one checkpoint.';return;}
+      checkpoints.splice(checkpoints.indexOf(item),1);group.remove();
+    });
+    row.append(field('Timestamp (minutes:seconds)',time),field('Question',question),
+      ...options.map((choice,index)=>field('Choice '+letter(index),choice)),field('Correct choice',correct));
+    group.append(label,row,capture,remove);markers.append(group);checkpoints.push(item);
+  }
+  const previewBtn=button(video?'Preview video':'Preview posted attachment',()=>void perform(async(scope,date)=>{
+    stopPreview();
+    let source;
+    if(file.files[0]){
+      previewObject=URL.createObjectURL(file.files[0]);
+      source={url:previewObject,type:file.files[0].type,name:file.files[0].name};
+    }else if(video&&youtube.value){
+      const {youtubeId}=await videoTools();const id=youtubeId(youtube.value);
+      if(!id)throw Error('Enter a valid YouTube video link.');
+      source={youtube:id};
+    }else if(current)source=await api(scope,'media',kind,date,headers,{teacher:true,id:current.id});
+    if(!source)throw Error(video?'Choose a video first.':'Choose an attachment first.');
+    preview.hidden=false;
+    if(video){
+      const {createLessonPlayer}=await videoTools();
+      previewPlayer=await createLessonPlayer(preview,source,{teacher:true,onError:message=>{notice.textContent=message;}});
+    }else mediaLabel(preview,source);
+  }));
+  grid.append(field('Class',section),field('Activity date',day),field('Title',title),field('Standard',standard),standards,
+    field(video?'Directions (optional)':'Question or directions',prompt),
+    ...(video?[field('YouTube link (or upload a video)',youtube)]:[]),
+    field(video?'Upload MP4 or WebM, up to 50 MB':'Upload a PDF or image, up to 15 MB',file),
+    focusLabel,previewBtn);
+  if(video){
+    checkpoint();
+    grid.append(markers,button('Add checkpoint',()=>{if(checkpoints.length<20)checkpoint();}));
+  }else{
+    grid.append(...answers.map((choice,index)=>field('Choice '+letter(index),choice)),field('Correct choice',key));
+  }
+  form.append(grid,preview,save);body.append(form,notice,live);mount.append(panel);
+  selectClass();
+  new MutationObserver(selectClass).observe(classes,{childList:true,subtree:true});
+
+  function fill(activity){
+    current=activity;title.value=activity?.title||label;
+    standard.value=activity?.standard||'';prompt.value=activity?.prompt||'';focus.checked=activity?.focus??true;
+    file.value='';stopPreview();
+    if(video){
+      youtube.value=activity?.video?.youtube?'https://www.youtube.com/watch?v='+activity.video.youtube:'';
+      checkpoints.length=0;markers.replaceChildren();
+      for(const q of activity?.checkpoints?.length?activity.checkpoints:[{}])checkpoint(q);
+    }else{
+      for(const [i,choice] of answers.entries())choice.value=activity?.choices?.[i]||letter(i);
+      key.value=Number.isInteger(activity?.answer)?String(activity.answer):'';
+    }
+  }
+  function control(text,action,data){
+    return button(text,()=>void perform(async(scope,date)=>{
+      await api(scope,action,kind,date,headers,{teacher:true,id:current.id,...data});
+      await load();
+    }));
+  }
+  function render(state){
+    const {activity,responses}=state;
+    save.disabled=working||Boolean(activity&&(responses.length||activity.archived_at));
+    const summary=JSON.stringify([activity?.id,activity?.title,activity?.focus,activity?.paused,activity?.archived_at,responses]);
+    if(summary===liveSignature)return;
+    liveSignature=summary;
+    if(!activity){live.replaceChildren(el('p','Nothing posted on this date.'));return;}
+    live.replaceChildren(el('h3',activity.title+' · Responses'));
+    if(activity.archived_at)live.append(el('p','Archived activity'));
+    else live.append(control(activity.focus?'Turn Focus off':'Turn Focus on','focus',{value:!activity.focus}),
+      control(activity.paused?'Unpause class':'Pause class','pause',{value:!activity.paused}));
+    if(!responses.length){live.append(el('p','No students have started yet.'));return;}
+    const wrapper=el('div');wrapper.className='daily-response-table';
+    const table=el('table'),head=table.createTHead().insertRow(),rows=table.createTBody();
+    head.append(...['Student','Status','Answer and explanation'].map(text=>el('th',text)));
+    for(const student of responses){
+      const row=rows.insertRow(),status=el('td',student.submitted_at?'Submitted':student.frozen?'Frozen':'Working');
+      if(!student.submitted_at&&!activity.archived_at)status.append(control(student.frozen?'Unfreeze student':'Freeze student',
+        'freeze',{value:!student.frozen,player:student.student}));
+      const evidence=el('td');
+      if(video){
+        for(const [i,q] of (student.checkpoint_answers||[]).entries()){
+          const item=activity.checkpoints[i];
+          evidence.append(el('p',duration(item.time)+' · '+letter(q.choice)+'. '+item.choices[q.choice]+
+            (q.correct?' (correct)':' (incorrect)')+(q.explanation?'\n'+q.explanation:'')));
+        }
+      }else if(student.submitted_at){
+        evidence.textContent=letter(student.choice)+'. '+activity.choices[student.choice]+
+          (student.choice===activity.answer?' (correct)':' (incorrect)')+'\n'+student.explanation;
+      }
+      row.append(el('td',student.name),status,evidence);
+    }
+    wrapper.append(table);live.append(wrapper);
+  }
+
+  async function load(reset=false){
+    if(!panel.open||!signedIn()||!section.value||!day.value||polling&&!reset)return;
+    const request=++requestId,selected=scopeFor(section.value)+'|'+day.value;
+    polling=true;
+    if(selected!==context||reset){context=selected;current=null;save.disabled=true;liveSignature='';live.replaceChildren();stopPreview();}
+    try{
+      const state=await api(scopeFor(section.value),'status',kind,day.value,headers,{teacher:true});
+      if(request!==requestId)return;
+      if(reset||state.activity?.id!==current?.id||!state.activity&&!current&&!title.value)fill(state.activity);
+      current=state.activity;
+      save.disabled=working;
+      render(state);
+    }catch(error){if(request===requestId)notice.textContent=error.message;}
+    finally{if(request===requestId)polling=false;}
+  }
+  async function perform(task){
+    if(working||!signedIn()||!section.value||!day.value)return;
+    const scope=scopeFor(section.value),date=day.value;
+    working=true;section.disabled=day.disabled=save.disabled=true;notice.textContent='';
+    try{await task(scope,date);}
+    catch(error){notice.textContent=error.message;}
+    finally{working=false;section.disabled=day.disabled=false;void load();}
+  }
+  async function upload(scope,date){
+    const attachment=file.files[0];
+    if(!attachment)return null;
+    const {asset,url}=await api(scope,'upload',kind,date,headers,{teacher:true,name:attachment.name,size:attachment.size});
+    const data=attachment.type===asset.type?attachment:attachment.slice(0,attachment.size,asset.type);
+    const response=await fetch(url,{method:'PUT',body:data,signal:AbortSignal.timeout(120000)});
+    if(!response.ok)throw Error('The upload did not finish. Choose the file and try again.');
+    return asset;
+  }
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    void perform(async(scope,date)=>{
+      const payload={title:title.value,standard:standard.value,prompt:prompt.value,focus:focus.checked,teacher:true};
+      if(video){
+        const {youtubeId}=await videoTools();
+        const id=youtube.value?youtubeId(youtube.value):null;
+        if(youtube.value&&!id)throw Error('Enter a valid link for one YouTube video.');
+        if(id&&file.files[0])throw Error('Choose one video source.');
+        const markerList=checkpoints.map(marker=>({
+          time:parseTime(marker.time.value),prompt:marker.question.value,
+          choices:marker.options.map(option=>option.value),answer:Number(marker.correct.value)
+        })).sort((a,b)=>a.time-b.time);
+        if(markerList.some((item,i)=>!Number.isInteger(item.time)||item.time<1||item.time>21600||
+          (i>0&&item.time===markerList[i-1].time)))throw Error('Use a different timestamp after the beginning for each question.');
+        const asset=id?null:await upload(scope,date)||current?.video?.file||null;
+        if(!id&&!asset)throw Error('Paste a YouTube link or upload a video.');
+        payload.video=id?{youtube:id}:{file:asset};payload.checkpoints=markerList;
+      }else{
+        payload.choices=answers.map(option=>option.value);payload.answer=Number(key.value);
+        payload.asset=await upload(scope,date)||current?.asset||null;
+      }
+      await api(scope,'publish',kind,date,headers,payload);
+      notice.textContent='Posted to the selected class for '+date+'.';
+      await load(true);
+    });
+  });
+  for(const menu of [section,day])menu.addEventListener('change',()=>void load(true));
+  panel.addEventListener('toggle',()=>{if(panel.open)void load(true);else stopPreview();});
+  setInterval(()=>{if(!document.hidden)void load();},5000);
+  fill(null);
+}
+
+window.initTeacherDailyWork=options=>{
+  if(!options.classes||!options.mount)return;
+  for(const [kind,label] of definitions)teacherPanel({kind,label,options});
+};
+
+function studentPanel({kind,label,scope,headers,anchor,eligible}){
+  const video=kind==='video',{panel,body}=shell(kind,label,false);
+  const day=input('date',{value:localDay(),max:localDay()});
+  const title=el('h3'),standard=el('p'),notice=msg(),start=button('Start activity',()=>void change('start'));
+  const content=el('div'),prompt=el('p'),media=el('div'),form=el('form');
+  media.className=video?'daily-player':'daily-preview';
+  const questions=el('fieldset'),question=el('legend','Choose an answer'),answers=el('div');
+  answers.className='daily-answers';
+  const explanation=Object.assign(el('textarea'),{name:'explanation',rows:4,maxLength:4000,required:!video});
+  const submit=el('button',video?'Submit and continue':'Submit answer and explanation');submit.type='submit';
+  const play=button('Start video',()=>{wanted=true;needsTap=false;play.hidden=true;resume();});
+  const videoStatus=msg();
+  questions.append(question,answers,field(video?'Explain your answer (optional)':'Explain your answer',explanation),submit);
+  form.append(questions);content.append(prompt,media,play,videoStatus,form);
+  body.append(field('Activity date',day),title,standard,notice,start,content);anchor.before(panel);
+  panel.hidden=true;
+  let state,request=0,busy=false,polling=false,departing=false,left=false,mediaFor='',signature='',
+    player=null,loadingMedia=false,mediaFailed=false,wanted=false,gate=null,appliedStart=false,pausedByPolicy=false,finished=false,needsTap=false,reachable=false;
+  const frozen=()=>Boolean(state?.response?.frozen||state?.activity?.paused||left);
+  const active=()=>Boolean(reachable&&state?.response&&!state.response.submitted_at&&!frozen());
+  const canPlay=()=>active()&&video&&wanted&&gate===null&&panel.open&&!document.hidden&&!finished;
+  function resume(){if(player&&canPlay())void player.play();}
+  function resetMedia(){
+    player?.destroy();player=null;media.replaceChildren();mediaFor='';mediaFailed=false;
+    wanted=false;needsTap=false;gate=null;appliedStart=false;finished=false;pausedByPolicy=false;
+    play.textContent='Start video';play.hidden=true;videoStatus.textContent='';
+  }
+  const run=(action,data={},keepalive=false)=>api(scope,action,kind,day.value,headers,data,keepalive);
+  function setFields(choices,text){
+    const next=JSON.stringify([state?.activity?.id,gate,choices,text]);
+    if(next===signature)return;
+    signature=next;form.reset();question.textContent=text;
+    answers.replaceChildren(...choices.map((answer,index)=>{
+      const option=input('radio',{name:'choice',value:index,required:true});
+      const label=el('label',letter(index)+'. '+answer);
+      label.className='daily-choice';label.prepend(option);
+      return label;
+    }));
+  }
+  function showCheckpoint(index){
+    const item=state.activity.checkpoints[index];
+    if(!item)return;
+    gate=index;
+    player.pause();
+    if(Math.abs(player.time()-item.time)>.22)player.seek(item.time);
+    setFields(item.choices,item.prompt);
+    videoStatus.textContent='Paused at '+duration(item.time)+'. Answer to continue.';
+    paint();
+  }
+  function checkTime(){
+    if(!canPlay()||!player)return;
+    const next=state.response.next;
+    const item=state.activity.checkpoints[next];
+    if(item&&player.time()>=item.time)showCheckpoint(next);
+  }
+  async function ended(){
+    if(!active()||finished||!panel.open||document.hidden)return;
+    if(state.activity.checkpoints[state.response.next]){
+      showCheckpoint(state.response.next);
+      return;
+    }
+    finished=true;
+    await change('finish_video');
+    if(!state?.response?.submitted_at)finished=false;
+  }
+  async function ensureMedia(){
+    const activity=state?.activity;
+    if(!active()||!activity?.hasMedia||mediaFor===activity.id||loadingMedia||mediaFailed)return;
+    const id=activity.id;
+    loadingMedia=true;
+    try{
+      const source=await run('media',{id});
+      if(id!==state?.activity?.id||!active())return;
+      if(video){
+        const {createLessonPlayer}=await videoTools();
+        const made=await createLessonPlayer(media,source,{
+          onEnded:()=>void ended(),
+          onPlay:()=>{if(!canPlay())player?.pause();else {needsTap=false;play.hidden=true;checkTime();}},
+          onPause:()=>{if(canPlay())setTimeout(resume,150);},
+          onBlocked:()=>{needsTap=true;play.textContent='Resume video';play.hidden=false;},
+          onError:message=>{mediaFailed=true;notice.textContent=message;}
+        });
+        if(id!==state?.activity?.id){made.destroy();return;}
+        player=made;
+        if(state.response.next>0&&!appliedStart){
+          player.seek(state.activity.checkpoints[state.response.next-1].time);
+        }
+        appliedStart=true;
+        play.hidden=false;
+      }else mediaLabel(media,source);
+      mediaFor=id;
+    }catch(error){if(id===state?.activity?.id){mediaFailed=true;notice.textContent=error.message;}}
+    finally{loadingMedia=false;}
+  }
+  function paint(){
+    const {activity,response}=state||{};
+    title.textContent=activity?.title||label;
+    standard.textContent=activity?.standard?'Standard '+activity.standard:'';
+    const blocked=frozen(), done=Boolean(response?.submitted_at);
+    start.hidden=!activity||Boolean(response)||blocked;start.disabled=busy;
+    content.hidden=!activity||!response||done||blocked;
+    const policyMessage=!activity?'Nothing posted for this date.':done?'Submitted. Your teacher can review your work.':
+      left?'Checking your Lockstep status…':response?.frozen?'Your work is frozen. Ask your teacher to unfreeze it.':
+      activity.paused?'Your teacher paused this activity.':'';
+    if(policyMessage||!mediaFailed)notice.textContent=policyMessage;
+    if(content.hidden){
+      if(player){if(wanted)pausedByPolicy=true;player.pause();}
+      return;
+    }
+    prompt.textContent=activity.prompt||'';
+    media.hidden=!activity.hasMedia;
+    questions.disabled=busy;
+    play.hidden=!video||!player||gate!==null||wanted&&!needsTap;
+    if(video){
+      form.hidden=gate===null;
+      if(pausedByPolicy){pausedByPolicy=false;resume();}
+    }else{
+      form.hidden=false;play.hidden=true;
+      setFields(activity.choices,'Choose an answer');
+    }
+    void ensureMedia();
+  }
+  async function load(force=false){
+    panel.hidden=!eligible();
+    if(panel.hidden){
+      if(state){state=null;resetMedia();}
+      return;
+    }
+    if(!panel.open||polling&&!force)return;
+    const version=++request;
+    polling=true;
+    try{
+      const data=await run('status');
+      if(version!==request)return;
+      if(state?.activity?.id!==data.activity?.id){resetMedia();signature='';}
+      else if(video&&gate!==null&&data.response?.next>gate){gate=null;videoStatus.textContent='';}
+      state=data;reachable=true;
+      paint();
+    }catch(error){
+      if(version===request){
+        reachable=false;pausedByPolicy=wanted;player?.pause();content.hidden=true;
+        notice.textContent=error.message;
+      }
+    }finally{if(version===request)polling=false;}
+  }
+  async function change(action,data={}){
+    if(!state?.activity||busy||!eligible())return false;
+    const id=state.activity.id;
+    busy=true;request++;polling=false;paint();
+    try{
+      await run(action,{id,...data});
+      await load(true);
+      return true;
+    }catch(error){await load(true);notice.textContent=error.message;return false;}
+    finally{busy=false;questions.disabled=!active();start.disabled=false;}
+  }
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!active()||busy||video&&gate===null)return;
+    const data=new FormData(form),choice=data.get('choice');
+    if(choice===null)return;
+    if(!video&&!data.get('explanation').trim()){notice.textContent='Explain your answer before submitting.';return;}
+    const answer={choice:Number(choice),explanation:data.get('explanation')};
+    void change(video?'checkpoint':'submit',video?{...answer,index:gate}:answer).then(saved=>{
+      if(saved&&video){
+        gate=null;videoStatus.textContent='';paint();resume();
+      }
+    });
+  });
+  async function departure(){
+    const activity=state?.activity,response=state?.response;
+    if(!panel.open||!activity?.focus||!response||response.submitted_at||response.frozen||departing)return;
+    departing=true;left=true;player?.pause();paint();
+    try{await run('away',{id:activity.id,revision:response.revision},true);}
+    catch(error){notice.textContent=error.message;}
+    finally{departing=false;left=false;void load(true);}
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){player?.pause();void departure();}
+    else void load(true).then(resume);
+  });
+  day.addEventListener('change',()=>{request++;polling=false;state=null;resetMedia();void load(true);});
+  panel.addEventListener('toggle',()=>{if(panel.open)void load(true).then(resume);else player?.pause();});
+  setInterval(()=>{if(!document.hidden)void load();},3000);
+  if(video)setInterval(checkTime,180);
+  void load();
+}
+window.initStudentDailyWork=options=>{
+  if(!options.anchor||!options.scope)return;
+  for(const [kind,label] of definitions)studentPanel({kind,label,...options});
+};
+
+const algebraAnchor=document.getElementById('student-tests');
+if(algebraAnchor&&window.tomcatStudent){
+  const account=window.tomcatStudent;
+  const block=new URLSearchParams(location.search).get('block');
+  if(['1','3','4','5'].includes(block))void account.ready.then(()=>{
+    window.initStudentDailyWork({scope:'a:'+block,headers:()=>account.sessionHeaders()||{},
+      eligible:()=>Boolean(account.account()),anchor:algebraAnchor});
+  });
+}
+})();

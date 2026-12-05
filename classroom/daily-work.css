@@ -1,0 +1,25 @@
+.daily-work summary{display:flex;align-items:center;gap:.65rem;font-weight:800;cursor:pointer}
+.daily-work summary::before{content:'▸'}.daily-work[open] summary::before{content:'▾'}
+.daily-cover{width:86px;height:50px;object-fit:cover;border-radius:7px}
+.daily-content{padding:.65rem 0;min-width:0}.dashboard-tool-content.daily-content{padding:.85rem}
+.daily-fields,.daily-checkpoint{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.7rem;margin:.65rem 0}
+.daily-work label:not(.daily-choice){display:grid;gap:.25rem;font-weight:650}
+.daily-work input:not([type=checkbox]):not([type=radio]),.daily-work select,.daily-work textarea{width:100%;min-width:0;box-sizing:border-box;padding:.45rem;border-radius:.4rem;border:1px solid #8e9ca6;background:white;color:#15242d}
+.daily-work textarea{resize:vertical}.daily-wide{grid-column:1/-1}
+.daily-work fieldset{margin:.6rem 0;border:1px solid #b4bdc8;border-radius:8px;padding:.65rem;min-width:0}
+.daily-work :is(button,a){margin:.18rem}
+.daily-answers{display:grid;gap:.6rem}
+.daily-choice{display:flex;align-items:center;gap:.4rem}
+.daily-preview{margin:.8rem 0;max-width:900px}
+.daily-preview iframe{width:100%;height:420px;border:1px solid #b4bdc8;border-radius:8px}
+.daily-preview img{display:block;max-width:100%;max-height:65vh;object-fit:contain}
+.daily-player{width:100%;max-width:900px;aspect-ratio:16/9;min-height:200px;background:#13252e;border-radius:8px;overflow:hidden;margin:.7rem 0}
+.daily-player :is(video,iframe){width:100%;height:100%;display:block;border:0}
+.daily-response-table{overflow:auto;margin:.7rem 0}
+.daily-response-table th,.daily-response-table td{padding:.45rem;text-align:left;vertical-align:top}
+.daily-response-table td:last-child{white-space:pre-wrap;overflow-wrap:anywhere}
+.daily-work[hidden],.daily-work [hidden]{display:none!important}
+.dashboard-neon .dashboard-tools>#teacher-bellwork>summary{background:#f9f87b;color:#272918}
+.dashboard-neon .dashboard-tools>#teacher-exit-ticket>summary{background:#ffb47c;color:#3a2515}
+.dashboard-neon .dashboard-tools>#teacher-video>summary{background:#99d8ff;color:#122b44}
+.dashboard-tools>.daily-work[open]{grid-column:1/-1}

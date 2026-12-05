@@ -4,7 +4,7 @@
   const storageKey = document.body.dataset.appearanceKey || 'tomcat-ms-young-appearance-v1';
   const defaults = {
     accent: '#49216d', secondary: '#087c84', background: '#f6f4fa',
-    pattern: 'none', font: 'system-ui', zoom: '100', image: '', fontFile: '',
+    pattern: 'none', headerPattern: 'none', headerDotColor: '#ffffff', font: 'system-ui', zoom: '100', image: '', fontFile: '',
   };
   const fontGroups = {
     'Easy to read': ['Atkinson Hyperlegible', 'Lexend', 'Inter', 'Nunito Sans', 'DM Sans', 'Source Sans 3', 'Lato',
@@ -18,7 +18,7 @@
   };
   const installedPresets = ['Arial', 'Verdana', 'Georgia', 'Trebuchet MS'];
   const menuFonts = Object.values(fontGroups).flat();
-  const colors = ['accent', 'secondary', 'background'];
+  const colors = ['accent', 'secondary', 'background', 'headerDotColor'];
   const form = document.querySelector('#appearance-form');
   const fields = form.elements;
   const status = document.querySelector('#appearance-status');
@@ -52,6 +52,7 @@
 
   function apply() {
     root.dataset.teacherPattern = settings.pattern;
+    root.dataset.teacherHeaderPattern = settings.headerPattern;
     for (const name of colors) {
       root.style.setProperty('--teacher-' + name, settings[name]);
       fields[name].value = settings[name];
@@ -75,7 +76,7 @@
     if (settings.image) banner.src = settings.image;
     else banner.removeAttribute('src');
     banner.hidden = !settings.image;
-    for (const name of ['pattern', 'font', 'zoom']) fields[name].value = settings[name];
+    for (const name of ['pattern', 'headerPattern', 'font', 'zoom']) fields[name].value = settings[name];
     fields.fontChoice.value = useUpload ? 'uploaded' :
       (menuFonts.includes(settings.font) || settings.font === 'system-ui' ? settings.font : 'custom');
     document.querySelector('#teacher-custom-font').hidden = fields.fontChoice.value !== 'custom';
@@ -88,7 +89,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
     for (const name of colors) if (hex.test(saved[name] || '')) settings[name] = saved[name];
-    for (const name of ['pattern', 'zoom']) {
+    for (const name of ['pattern', 'headerPattern', 'zoom']) {
       if (Array.from(fields[name].options).some(option => option.value === saved[name])) settings[name] = saved[name];
     }
     if (typeof saved.font === 'string' && saved.font.length > 0 && saved.font.length <= 80) settings.font = saved.font;
@@ -149,7 +150,7 @@
     saving = true;
     try {
       const next = { ...settings };
-      for (const name of [...colors, 'pattern', 'zoom']) next[name] = fields[name].value.trim() || defaults[name];
+      for (const name of [...colors, 'pattern', 'headerPattern', 'zoom']) next[name] = fields[name].value.trim() || defaults[name];
       const choice = fields.fontChoice.value;
       if (choice !== 'uploaded') next.font = choice === 'custom' ? fields.font.value.trim() || defaults.font : choice;
       next.uploaded = choice === 'uploaded';

@@ -30,3 +30,22 @@ header .dashboard-heading { display: flex; align-items: center; justify-content:
 [data-teacher-pattern="waves"] body { background-image: repeating-radial-gradient(ellipse at 50% 100%, transparent 0 12px, #7774 13px 14px); background-size: 48px 27px; }
 [data-teacher-pattern="topographic"] body { background-image: repeating-radial-gradient(ellipse at 25% 30%, transparent 0 11px, #7774 12px 13px); background-size: 98px 64px; }
 [data-teacher-pattern="stripes"] body { background-image: repeating-linear-gradient(90deg, transparent 0 12px, #7774 12px 14px); }
+
+:root{--header-pattern-ink:var(--teacher-headerDotColor,#fff)}
+:root[data-teacher-header-pattern="dots"] body>header{
+  background-image:radial-gradient(circle, var(--header-pattern-ink) 2px, transparent 2.5px);
+  background-size:21px 21px
+}
+:root[data-teacher-header-pattern="stripes"] body>header{
+  background-image:repeating-linear-gradient(135deg,transparent 0 13px,var(--header-pattern-ink) 14px 16px,transparent 17px 24px)
+}
+:root[data-teacher-header-pattern="grid"] body>header{
+  background-image:linear-gradient(90deg,var(--header-pattern-ink) 1px,transparent 1px),
+    linear-gradient(var(--header-pattern-ink) 1px,transparent 1px);
+  background-size:24px 24px
+}
+:root[data-teacher-header-pattern="checks"] body>header{
+  background-image:conic-gradient(color-mix(in srgb,var(--header-pattern-ink) 20%,transparent) 25%,transparent 0 50%,
+    color-mix(in srgb,var(--header-pattern-ink) 20%,transparent) 0 75%,transparent 0);
+  background-size:28px 28px
+}

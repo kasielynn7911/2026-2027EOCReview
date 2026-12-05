@@ -1,4 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.1";
+import {dailyRequest} from "./daily.ts";
 
 const db=createClient(Deno.env.get("SUPABASE_URL")||"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"");
 const origin="https://kasielynn7911.github.io";
@@ -184,6 +185,17 @@ Deno.serve(async request=>{
     if(scope==="a:all"&&(!forTeacher||![...draftActions,"save_group","draft_feedback"].includes(action)))return error(400,"Choose one class to teach.");
     if(action==="save_group"&&scope!=="a:all")return error(400,"Choose All classes (except TCT).");
     let person=null;
+    if(typeof action==="string"&&action.startsWith("daily_")){
+      if(forTeacher){
+        if(!await teacher(request,scope))return error(401,"Sign in to the teacher dashboard.");
+        if(scope.startsWith("b:")&&!read(await db.from("biology_classes").select("id").eq("id",scope.slice(2)).maybeSingle()))
+          return error(404,"Choose an existing class.");
+      }else{
+        person=await student(request,scope);
+        if(!person)return error(401,"Sign in to your class dashboard.");
+      }
+      return await dailyRequest({db,read,reply,scope,action,body,forTeacher,person});
+    }
     if(forTeacher){
       if(!await teacher(request,scope))return error(401,"Sign in to the teacher dashboard.");
       if(!["status","save","start","open","pause","resume","reveal","next","finish","focus","freeze","rule","evidence","draft_feedback","save_group",...draftActions].includes(action))

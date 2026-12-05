@@ -137,6 +137,8 @@
     }));
     window.initClassLockInStudent({scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),
       anchor:$('games'),eligible:()=>Boolean(authorization.get())});
+    window.initStudentDailyWork({scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),
+      anchor:$('games'),eligible:()=>Boolean(authorization.get())});
     window.mountStudentMakeup({mount:$('biology-makeup'),scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),
       eligible:()=>Boolean(authorization.get()),openCustomGame:openGame});
     window.mountStudentHallPass({scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),

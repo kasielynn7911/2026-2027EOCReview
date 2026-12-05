@@ -53,6 +53,9 @@
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,
       anchor:$('biology-class-links')});
     const tools=$('dashboard-tools');
+    window.initTeacherDailyWork({headers:()=>({Authorization:'Bearer '+authorization.get()}),
+      signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,
+      mount:tools,subject:'biology',standards:library.standards});
     const makeup=el('section');makeup.className='panel';makeup.append(el('h2','Make-up work'));tools.after(makeup);
     const rosters=window.mountClassroomRoster({headers:()=>({Authorization:'Bearer '+authorization.get()}),
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,rosterMount:tools,makeupMount:makeup});
@@ -69,8 +72,8 @@
     for(const tool of tools.querySelectorAll('details'))tool.addEventListener('toggle',()=>{
       if(tool.open)for(const other of tools.querySelectorAll(':scope > details[open]'))if(other!==tool)other.open=false;
     });
-    const library=window.mountTennesseeStandards(app);
-    makeup.after(library);
+    const standardsPanel=window.mountTennesseeStandards(app);
+    makeup.after(standardsPanel);
     app.hidden=false;
     $('teacher-lesson-shortcut').hidden=false;
     status.textContent='';
