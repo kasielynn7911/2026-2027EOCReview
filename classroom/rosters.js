@@ -37,11 +37,10 @@
     const name=input('text',{maxLength:40,required:true,autocomplete:'off'});
     const add=el('form');
     add.append(field('First name or classroom nickname',name),submit('Add student'));
-    const rosterStatus=status(),makeStatus=status(),codeArea=el('div'),names=el('ul');
-    codeArea.className='roster-link-code';codeArea.hidden=true;
+    const rosterStatus=status(),makeStatus=status(),names=el('ul');
     const grades=el('div');grades.id='roster-grades';
     body.append(field('Roster class',rosterClass),add,
-      el('p','Use a first name or nickname. Add a last initial if two students use the same name.'),rosterStatus,codeArea,names,grades);
+      el('p','Use a first name or nickname. Add a last initial if two students use the same name.'),rosterStatus,names,grades);
     roster.append(body);rosterMount.append(roster);
 
     const upload=el('form');
@@ -50,7 +49,7 @@
     const directions=Object.assign(el('textarea'),{name:'directions',maxLength:2000,rows:2});
     const file=input('file',{name:'file',required:true});
     const selectedStudents=el('fieldset');
-    selectedStudents.append(el('legend','Assign to students'));
+    selectedStudents.append(el('legend','Choose students in this class'));
     const recipients=el('div');recipients.className='makeup-recipients';
     const toggle=button('Select all',()=>selectAll());
     selectedStudents.append(toggle,recipients);
@@ -64,7 +63,7 @@
     make.append(makeupBody);
     const makeupHeading=makeupMount.querySelector(':scope > h2');
     if(makeupHeading)makeupHeading.after(make);else makeupMount.append(make);
-    let selectedClass='',version=0,readVersion=0,working=false,attempt=null,pupils=[];
+    let selectedClass='',version=0,readVersion=0,working=false,attempt=null,accounts=[];
     const marks=()=>[...recipients.querySelectorAll('input[type=checkbox]')];
     const scope=()=>scopeFor(selectedClass);
     const refreshAbility=()=>{assign.disabled=working||!marks().some(mark=>mark.checked);toggle.disabled=working||!marks().length;};
@@ -85,31 +84,33 @@
     }
     function choose(value){
       selectedClass=value;version++;rosterClass.value=makeupClass.value=value;
-      attempt=null;pupils=[];codeArea.hidden=true;codeArea.replaceChildren();names.replaceChildren();posts.replaceChildren();
+      attempt=null;accounts=[];names.replaceChildren();posts.replaceChildren();
       recipients.replaceChildren();rosterStatus.textContent=makeStatus.textContent='';refreshAbility();
       rosterClass.dispatchEvent(new Event('roster-class-changed'));
       if(roster.open||make.open)void load();
     }
     function render(data){
-      pupils=data.roster;
+      const pupils=data.roster;
+      accounts=data.accounts||[];
       const keep=new Set(marks().filter(mark=>mark.checked).map(mark=>mark.value));
       names.replaceChildren(...pupils.map(person=>{
         const row=el('li');
-        row.append(el('strong',person.name),el('span',person.linked?'Linked':'Not linked'));
+        row.append(el('strong',person.name),el('span',person.linked?'Class account':'Manual entry'));
         const rename=button('Rename',()=>editName(person,row));
         rename.setAttribute('aria-label','Rename '+person.name);
         row.append(rename);
-        if(!person.linked){
-          const link=button('Get link code',()=>void linkCode(person));
-          link.setAttribute('aria-label','Get link code for '+person.name);
-          row.append(link);
-        }
+        if(!person.linked&&accounts.length)row.append(button('Match existing account',()=>connectAccount(person,row)));
         return row;
       }));
-      if(!pupils.length)names.append(el('li','Add the first student for this class.'));
-      recipients.replaceChildren(...pupils.map(person=>field(person.name+(person.linked?'':' (awaiting student link)'),
-        input('checkbox',{name:'recipient',value:person.id,checked:keep.has(person.id)}))));
-      if(!pupils.length)recipients.append(el('p','Add names in Rosters before assigning a file.'));
+      for(const account of accounts){
+        const row=el('li');row.append(el('strong',account.label),el('span','Class account'));names.append(row);
+      }
+      if(!pupils.length&&!accounts.length)names.append(el('li','Add the first student for this class.'));
+      const selectable=pupils.filter(person=>person.linked).map(person=>({...person,kind:'recipient'}))
+        .concat(accounts.map(person=>({...person,kind:'account'})));
+      recipients.replaceChildren(...selectable.map(person=>field(person.label||person.name,
+        input('checkbox',{name:person.kind,value:person.id,checked:keep.has(person.id)}))));
+      if(!selectable.length)recipients.append(el('p','Once students create accounts on this class page, you can select them here.'));
       refreshAbility();
       posts.replaceChildren(...data.assignments.map(item=>{
         const post=el('li');
@@ -148,17 +149,21 @@
       };
       row.querySelector('form')?.remove();row.append(edit);nameField.focus();
     }
-    async function linkCode(person){
-      await change('Creating a link code…',rosterStatus,async(target,current)=>{
-        const {code}=await request(headers,target,'issue_link',{id:person.id});
-        if(!current())return;
-        const codeText=input('text',{value:code,readOnly:true});
-        codeArea.replaceChildren(el('strong',person.name+' · one-time link code'),field('Link code',codeText),
-          button('Copy code',async()=>{try{await navigator.clipboard.writeText(code);rosterStatus.textContent='Link code copied.';}
-            catch{codeText.select();}}),
-          el('p','Give this code privately to the student. They enter it under Make-up work in their signed-in class page. It expires after 48 hours.'));
-        codeArea.hidden=false;rosterStatus.textContent='Link code ready.';
-      });
+    function connectAccount(person,row){
+      if(working)return;
+      const form=el('form'),choose=el('select');
+      choose.required=true;
+      choose.append(new Option('Choose a student account',''),...accounts.map(account=>new Option(account.label,account.id)));
+      form.append(field('Account to connect',choose),submit('Connect account'),button('Cancel',()=>form.remove()));
+      form.onsubmit=event=>{
+        event.preventDefault();
+        void change('Connecting student…',rosterStatus,async(target,current)=>{
+          await request(headers,target,'connect',{id:person.id,account:choose.value});
+          if(current()){rosterStatus.textContent=person.name+' is connected.';await load();}
+        });
+      };
+      row.querySelector('form')?.remove();
+      row.append(form);choose.focus();
     }
     add.onsubmit=event=>{
       event.preventDefault();
@@ -176,15 +181,13 @@
       }
       const payload=new FormData(upload);
       const checked=marks().filter(mark=>mark.checked);
-      const pending=pupils.filter(person=>!person.linked&&checked.some(mark=>mark.value===person.id)).length;
       payload.set('id',attempt??=crypto.randomUUID());
       void change('Uploading and assigning…',makeStatus,async(target,current)=>{
         await request(headers,target,'upload',payload);
         if(current()){
           upload.reset();date.value=localDay();attempt=null;
           for(const mark of marks())mark.checked=false;
-          makeStatus.textContent='File assigned to '+checked.length+(checked.length===1?' student.':' students.')+
-            (pending?' '+pending+' can open it after linking their student account.':'');
+          makeStatus.textContent='File assigned to '+checked.length+(checked.length===1?' student.':' students.');
           await load();
         }
       });
@@ -203,17 +206,12 @@
   window.mountStudentMakeup=({mount,scope,headers,eligible})=>{
     const root=details('Assigned to me','student-assigned-makeup');
     const body=el('div');body.className='dashboard-tool-content';
-    const form=el('form');
-    const code=input('text',{required:true,maxLength:24,autocomplete:'off',spellcheck:false});
     const message=status(),list=el('ul');
-    form.append(field('One-time link code from your teacher',code),submit('Link my account'));
-    form.hidden=true;
-    body.append(form,message,list);root.append(body);root.hidden=true;
+    body.append(message,list);root.append(body);root.hidden=true;
     const heading=mount.querySelector(':scope > h2');
     if(heading)heading.after(root);else mount.append(root);
     let busy=false;
     function render(data){
-      form.hidden=data.linked;
       list.replaceChildren(...data.assignments.map(file=>{
         const row=el('li');
         const download=button('Download '+file.filename,async()=>{
@@ -230,7 +228,7 @@
         row.append(download);
         return row;
       }));
-      if(data.linked&&!data.assignments.length)list.append(el('li','No make-up files assigned to you yet.'));
+      if(!data.assignments.length)list.append(el('li','No make-up files assigned to you yet.'));
     }
     async function load(){
       root.hidden=!eligible();
@@ -241,16 +239,6 @@
       catch(error){message.textContent=error.message;}
       finally{busy=false;}
     }
-    form.onsubmit=async event=>{
-      event.preventDefault();
-      if(!eligible()||busy)return;
-      busy=true;
-      try{
-        await request(headers,scope,'link',{code:code.value});
-        form.reset();form.hidden=true;message.textContent='Account linked.';
-      }catch(error){message.textContent=error.message;}
-      finally{busy=false;void load();}
-    };
     root.addEventListener('toggle',()=>void load());
     setInterval(()=>{if(!document.hidden)void load();},5000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)void load();});

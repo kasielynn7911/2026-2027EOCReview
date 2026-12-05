@@ -55,11 +55,44 @@ function rosterName(input:unknown){
   return typeof input==="string"?input.trim().normalize("NFC").replace(/\s+/g," "):"";
 }
 function publicRoster(row:any){return {id:row.id,name:row.name,linked:Boolean(row.student)};}
+async function classAccounts(scope:string){
+  const bio=isBio(scope);
+  const accounts=take(await db.from(bio?"biology_students":"tomcat_student_accounts")
+    .select(bio?"id,username":"id,first_name,username").eq(bio?"class_id":"block",bio?scope.slice(2):Number(scope.slice(2))).limit(1000));
+  const counts=new Map();
+  for(const account of accounts){
+    const name=account.first_name||account.username;
+    counts.set(name.toLowerCase(),(counts.get(name.toLowerCase())||0)+1);
+  }
+  return accounts.map((account:any)=>{
+    const name=account.first_name||account.username;
+    return {id:account.id,name,label:counts.get(name.toLowerCase())>1?name+" ("+account.username+")":name};
+  }).sort((a:any,b:any)=>a.label.localeCompare(b.label));
+}
+async function rosterForAccount(scope:string,account:any){
+  const existing=await db.from(roster).select("id").eq("scope",scope).eq("student",account.id).is("archived_at",null).maybeSingle().then(take);
+  if(existing)return existing.id;
+  const insert=await db.from(roster).insert({scope,student:account.id,name:account.name,name_key:"account:"+account.id}).select("id").single();
+  if(insert.error?.code==="23505"){
+    const concurrent=take(await db.from(roster).select("id").eq("scope",scope).eq("student",account.id).is("archived_at",null).maybeSingle());
+    if(concurrent)return concurrent.id;
+  }
+  return take(insert).id;
+}
+async function connect(scope:string,id:unknown,account:unknown){
+  if(typeof id!=="string"||!uuid.test(id)||typeof account!=="string"||!uuid.test(account))return fail("Choose a roster entry and an existing class account.");
+  if(!(await classAccounts(scope)).some((person:any)=>person.id===account))return fail("Choose an account in this class.");
+  const result=await db.from(roster).update({student:account,link_digest:null,link_expires:null})
+    .eq("scope",scope).eq("id",id).is("archived_at",null).is("student",null).select("id").maybeSingle();
+  if(result.error?.code==="23505")return fail("This account is already on the roster.",409);
+  return take(result)?reply({linked:true}):fail("This entry has already been linked or archived.",409);
+}
 async function teacherList(scope:string){
-  const [names,recent]=await Promise.all([
+  const [names,recent,accounts]=await Promise.all([
     db.from(roster).select("id,name,student").eq("scope",scope).is("archived_at",null).order("name").then(take),
     db.from(assignments).select(assignmentFields+",classroom_makeup_recipients(roster)")
-      .eq("scope",scope).order("posted_at",{ascending:false}).limit(100).then(take)
+      .eq("scope",scope).order("posted_at",{ascending:false}).limit(100).then(take),
+    classAccounts(scope)
   ]);
   const current=new Map(names.map((row:any)=>[row.id,row.name]));
   const files=recent.flatMap((file:any)=>{
@@ -68,7 +101,10 @@ async function teacherList(scope:string){
     const {classroom_makeup_recipients:_,...metadata}=file;
     return [{...metadata,studentNames}];
   });
-  return reply({roster:names.map(publicRoster),assignments:files});
+  const linked=new Set(names.flatMap((row:any)=>row.student?[row.student]:[]));
+  const labels=new Map(accounts.map((account:any)=>[account.id,account.label]));
+  return reply({roster:names.map((row:any)=>({...publicRoster(row),label:labels.get(row.student)||row.name})),
+    accounts:accounts.filter((account:any)=>!linked.has(account.id)),assignments:files});
 }
 async function writeName(scope:string,input:unknown,id?:unknown){
   const name=rosterName(input);
@@ -82,21 +118,6 @@ async function writeName(scope:string,input:unknown,id?:unknown){
   if(result.error?.code==="23505")return fail("That name is already on this roster. Use a different nickname or last initial.",409);
   const row=take(result);
   return row?reply({entry:publicRoster(row)}):fail("This roster entry is no longer active.",404);
-}
-async function issueLink(scope:string,id:string){
-  const code=hex(crypto.getRandomValues(new Uint8Array(8))).toUpperCase();
-  const row=take(await db.from(roster).update({link_digest:await digest(code),link_expires:new Date(Date.now()+48*3600000).toISOString()})
-    .eq("scope",scope).eq("id",id).is("student",null).is("archived_at",null).select("id").maybeSingle());
-  return row?reply({code:code.match(/.{4}/g)!.join("-")}):fail("This entry is already linked or no longer active.",409);
-}
-async function linkStudent(scope:string,student:string,input:unknown){
-  const code=typeof input==="string"?input.toUpperCase().replace(/[\s-]/g,""):"";
-  if(!/^[A-F0-9]{16}$/.test(code))return fail("Enter the one-time code your teacher gave you.");
-  const result=await db.from(roster).update({student,link_digest:null,link_expires:null})
-    .eq("scope",scope).eq("link_digest",await digest(code)).gt("link_expires",now())
-    .is("student",null).is("archived_at",null).select("id").maybeSingle();
-  if(result.error?.code==="23505")return fail("Your account is already linked to a roster entry.",409);
-  return take(result)?reply({linked:true}):fail("This code is invalid, expired, or already used.",404);
 }
 async function studentFile(scope:string,student:string,id?:string){
   const person=take(await db.from(roster).select("id").eq("scope",scope).eq("student",student).is("archived_at",null).maybeSingle());
@@ -123,18 +144,23 @@ async function upload(scope:string,req:Request){
   const directions=String(form.get("directions")||"").trim(),date=String(form.get("date")||"");
   const day=Date.parse(date+"T00:00:00Z");
   const students=[...new Set(form.getAll("recipient"))];
+  const accounts=[...new Set(form.getAll("account"))];
   if(typeof id!=="string"||!uuid.test(id)||!title||title.length>100||directions.length>2000||
     !/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date){
     return fail("Enter a title, a date, and up to 2,000 characters of directions.");
   }
-  if(!students.length||students.length>100||students.some(student=>typeof student!=="string"||!uuid.test(student))){
+  if(!students.length&&!accounts.length||students.length+accounts.length>100||[...students,...accounts].some(student=>typeof student!=="string"||!uuid.test(student))){
     return fail("Select between 1 and 100 students from the roster.");
   }
   if(!(file instanceof File)||!file.size||file.size>maximum)return fail("Choose a nonempty file up to 15 MB.",413);
   const already=await db.from(assignments).select("id").eq("scope",scope).eq("id",id).maybeSingle().then(take);
   if(already)return reply({assigned:true});
-  const people=take(await db.from(roster).select("id").eq("scope",scope).is("archived_at",null).in("id",students));
+  const people=students.length?take(await db.from(roster).select("id").eq("scope",scope).is("archived_at",null).in("id",students)):[];
   if(people.length!==students.length)return fail("Choose active students in this class.",409);
+  const available=accounts.length?(await classAccounts(scope)).filter((person:any)=>accounts.includes(person.id)):[];
+  if(available.length!==accounts.length)return fail("Choose accounts in this class.",409);
+  const linked=await Promise.all(available.map((account:any)=>rosterForAccount(scope,account)));
+  const targets=[...new Set([...students,...linked])];
   const filename=file.name.replace(/[/\\\u0000-\u001f\u007f"<>]/g,"_").slice(0,160)||"make-up-work";
   const bytes=new Uint8Array(await file.arrayBuffer());
   const folder=scope.replace(":","_")+"/"+id;
@@ -146,7 +172,7 @@ async function upload(scope:string,req:Request){
     if(!prior.some((item:any)=>item.name===object))throw stored.error;
   }
   const result=await db.rpc("classroom_publish_makeup",{p_scope:scope,p_id:id,p_title:title,p_directions:directions,
-    p_missed_on:date,p_filename:filename,p_path:path,p_recipients:students});
+    p_missed_on:date,p_filename:filename,p_path:path,p_recipients:targets});
   if(result.error?.code==="22023"){
     // This rejection happens before either the assignment or its recipients is written.
     await bucket().remove([path]);
@@ -171,8 +197,8 @@ Deno.serve(async req=>{
     }
     const {scope,action,id}=body||{};
     if(!validScope(scope))return fail("Choose a class.");
-    const teacher=["teacher","add","rename","issue_link","upload"].includes(action);
-    if(!teacher&&!["student","link","download"].includes(action))return fail("Choose a roster or make-up work action.");
+    const teacher=["teacher","add","rename","connect","upload"].includes(action);
+    if(!teacher&&!["student","download"].includes(action))return fail("Choose a roster or make-up work action.");
     const token=teacher&&!isBio(scope)?req.headers.get("x-teacher-browser")||"":req.headers.get("authorization")?.replace(/^Bearer /i,"")||"";
     if(!tokenPattern.test(token))return fail("Sign in to continue.",401);
     const hash=await digest(token);
@@ -184,12 +210,11 @@ Deno.serve(async req=>{
       if(action==="rename"&&typeof id==="string"&&uuid.test(id))return await writeName(scope,body.name,id);
       if(action==="rename")return fail("Choose a roster name to rename.");
       if(action==="upload")return await upload(scope,req);
-      if(typeof id!=="string"||!uuid.test(id))return fail("Choose a roster student.");
-      return await issueLink(scope,id);
+      if(action==="connect")return await connect(scope,id,body.account);
+      return fail("Choose a roster or make-up work action.");
     }
     const student=await studentFor(scope,hash);
     if(!student)return fail("Sign in to your class to open make-up work.",401);
-    if(action==="link")return await linkStudent(scope,student.id,body.code);
     if(action==="download"&&(typeof id!=="string"||!uuid.test(id)))return fail("Choose an assigned file.");
     return await studentFile(scope,student.id,action==="download"?id:undefined);
   }catch(error){
