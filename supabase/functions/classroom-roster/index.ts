@@ -54,7 +54,23 @@ async function studentFor(scope:string,hash:string){
     !(student.temporary_until&&Date.parse(student.temporary_until)<=Date.now())?{id:student.id,name:student.first_name}:null;
 }
 
-const assignmentFields="id,title,directions,missed_on,filename,posted_at";
+const assignmentFields="id,title,directions,missed_on,filename,posted_at,digital_url,game_key";
+const algebraGames=new Set(["facts","formulas","court","rescue","chess","obby","midnight-coaster",
+  "coaster","flag","escape","rally","case","battleship","vault","patient"]);
+async function customGames(scope:string,id?:string){
+  const bio=isBio(scope);
+  let query=db.from(bio?"biology_games":"tomcat_teacher_games").select("id,title")
+    .eq(bio?"class_id":"block",bio?scope.slice(2):Number(scope.slice(2)));
+  if(id)query=query.eq("id",id);
+  return take(await query.order("title"));
+}
+function secureLink(input:string){
+  if(!input||input.length>2048)return null;
+  try{
+    const url=new URL(input);
+    return url.protocol==="https:"&&url.hostname&&!url.username&&!url.password?url.href:null;
+  }catch{return null;}
+}
 function rosterName(input:unknown){
   return typeof input==="string"?input.trim().normalize("NFC").replace(/\s+/g," "):"";
 }
@@ -92,11 +108,12 @@ async function connect(scope:string,id:unknown,account:unknown){
   return take(result)?reply({linked:true}):fail("This entry has already been linked or archived.",409);
 }
 async function teacherList(scope:string,showSpring:boolean){
-  const [names,recent,accounts]=await Promise.all([
+  const [names,recent,accounts,games]=await Promise.all([
     db.from(roster).select("id,name,student").eq("scope",scope).is("archived_at",null).order("name").then(take),
     db.from(assignments).select(assignmentFields+",classroom_makeup_recipients(roster)")
       .eq("scope",scope).order("posted_at",{ascending:false}).limit(100).then(take),
-    classAccounts(scope)
+    classAccounts(scope),
+    customGames(scope)
   ]);
   const current=new Map(names.map((row:any)=>[row.id,row.name]));
   const files=recent.flatMap((file:any)=>{
@@ -110,7 +127,7 @@ async function teacherList(scope:string,showSpring:boolean){
   const spring=showSpring&&!await springIsActive()?await db.from("classroom_spring_roster").select("name")
     .eq("scope",scope).eq("start_on","2027-01-04").order("position").then(take):undefined;
   return reply({roster:names.map((row:any)=>({...publicRoster(row),label:labels.get(row.student)||row.name})),
-    accounts:accounts.filter((account:any)=>!linked.has(account.id)),assignments:files,spring});
+    accounts:accounts.filter((account:any)=>!linked.has(account.id)),assignments:files,spring,games});
 }
 async function writeName(scope:string,input:unknown,id?:unknown){
   const name=rosterName(input);
@@ -136,7 +153,7 @@ async function studentFile(scope:string,student:string,id?:string){
   }
   const row=take(await db.from(recipients).select("classroom_makeup_files!inner(filename,object_path)")
     .eq("scope",scope).eq("roster",person.id).eq("assignment",id).maybeSingle())?.classroom_makeup_files;
-  if(!row)return fail("This file is unavailable.",404);
+  if(!row?.object_path||!row.filename)return fail("This file is unavailable.",404);
   const link=take(await bucket().createSignedUrl(row.object_path,60,{download:row.filename}));
   return reply({url:link.signedUrl});
 }
@@ -147,6 +164,9 @@ async function upload(scope:string,req:Request){
   let form;
   try{form=await req.formData();}catch{return fail("Choose a file and try the upload again.");}
   const file=form.get("file"),id=form.get("id"),title=String(form.get("title")||"").trim();
+  const kind=String(form.get("kind")||"file");
+  const digitalUrl=kind==="link"?secureLink(String(form.get("digital_url")||"").trim()):null;
+  let gameKey=kind==="game"?String(form.get("game_key")||""):null;
   const directions=String(form.get("directions")||"").trim(),date=String(form.get("date")||"");
   const day=Date.parse(date+"T00:00:00Z");
   const students=[...new Set(form.getAll("recipient"))];
@@ -158,30 +178,49 @@ async function upload(scope:string,req:Request){
   if(!students.length&&!accounts.length||students.length+accounts.length>100||[...students,...accounts].some(student=>typeof student!=="string"||!uuid.test(student))){
     return fail("Select between 1 and 100 students from the roster.");
   }
-  if(!(file instanceof File)||!file.size||file.size>maximum)return fail("Choose a nonempty file up to 15 MB.",413);
+  if(!["file","link","game"].includes(kind))return fail("Choose a file, a digital assignment link, or a game.");
+  if(kind==="file"&&(!(file instanceof File)||!file.size||file.size>maximum))return fail("Choose a nonempty file up to 15 MB.",413);
+  if(kind==="link"&&!digitalUrl)return fail("Enter a valid HTTPS link students can open.");
   const already=await db.from(assignments).select("id").eq("scope",scope).eq("id",id).maybeSingle().then(take);
   if(already)return reply({assigned:true});
+  if(gameKey==="races"&&!isBio(scope)){
+    const code=String(form.get("race_code")||"").trim().toUpperCase();
+    const block=Number(scope.slice(2));
+    if(!/^[A-F0-9]{8}$/.test(code)||!take(await db.from("tomcat_race_rooms").select("code")
+      .eq("block",block===5?0:block).eq("code",code).maybeSingle())){
+      return fail("Enter a race room code for this class.");
+    }
+    gameKey="races:"+code;
+  }else if(gameKey!==null){
+    const customId=gameKey.startsWith("custom:")?gameKey.slice(7):"";
+    const available=customId?uuid.test(customId)&&(await customGames(scope,customId)).length===1:
+      isBio(scope)?gameKey==="formulas":algebraGames.has(gameKey);
+    if(!available)return fail("Choose a game available in this class.");
+  }
   const people=students.length?take(await db.from(roster).select("id").eq("scope",scope).is("archived_at",null).in("id",students)):[];
   if(people.length!==students.length)return fail("Choose active students in this class.",409);
   const available=accounts.length?(await classAccounts(scope)).filter((person:any)=>accounts.includes(person.id)):[];
   if(available.length!==accounts.length)return fail("Choose accounts in this class.",409);
   const linked=await Promise.all(available.map((account:any)=>rosterForAccount(scope,account)));
   const targets=[...new Set([...students,...linked])];
-  const filename=file.name.replace(/[/\\\u0000-\u001f\u007f"<>]/g,"_").slice(0,160)||"make-up-work";
-  const bytes=new Uint8Array(await file.arrayBuffer());
-  const folder=scope.replace(":","_")+"/"+id;
-  const object=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
-  const path=folder+"/"+object;
-  const stored=await bucket().upload(path,bytes,{contentType:"application/octet-stream",upsert:false});
-  if(stored.error){
-    const prior=take(await bucket().list(folder,{search:object,limit:10}));
-    if(!prior.some((item:any)=>item.name===object))throw stored.error;
+  let filename:string|null=null,path:string|null=null;
+  if(kind==="file"&&file instanceof File){
+    filename=file.name.replace(/[/\\\u0000-\u001f\u007f"<>]/g,"_").slice(0,160)||"make-up-work";
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const folder=scope.replace(":","_")+"/"+id;
+    const object=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+    path=folder+"/"+object;
+    const stored=await bucket().upload(path,bytes,{contentType:"application/octet-stream",upsert:false});
+    if(stored.error){
+      const prior=take(await bucket().list(folder,{search:object,limit:10}));
+      if(!prior.some((item:any)=>item.name===object))throw stored.error;
+    }
   }
-  const result=await db.rpc("classroom_publish_makeup",{p_scope:scope,p_id:id,p_title:title,p_directions:directions,
-    p_missed_on:date,p_filename:filename,p_path:path,p_recipients:targets});
+  const result=await db.rpc("classroom_publish_makeup_item",{p_scope:scope,p_id:id,p_title:title,p_directions:directions,
+    p_missed_on:date,p_filename:filename,p_path:path,p_recipients:targets,p_url:digitalUrl,p_game:gameKey});
   if(result.error?.code==="22023"){
     // This rejection happens before either the assignment or its recipients is written.
-    await bucket().remove([path]);
+    if(path)await bucket().remove([path]);
     return fail(result.error.message,409);
   }
   take(result);

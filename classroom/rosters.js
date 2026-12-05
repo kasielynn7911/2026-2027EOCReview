@@ -31,7 +31,7 @@
   window.mountClassroomRoster=({classes,scopeFor,headers,signedIn,rosterMount,makeupMount})=>{
     const roster=details('Rosters','teacher-rosters');
     const body=el('div');body.className='dashboard-tool-content';
-    const make=details('Upload and assign make-up work','teacher-makeup-upload');
+    const make=details('Assign make-up work','teacher-makeup-upload');
     const makeupBody=el('div');makeupBody.className='dashboard-tool-content';
     const rosterClass=el('select'),makeupClass=el('select');
     const name=input('text',{maxLength:40,required:true,autocomplete:'off'});
@@ -52,6 +52,16 @@
     const date=input('date',{name:'date',value:localDay(),required:true});
     const directions=Object.assign(el('textarea'),{name:'directions',maxLength:2000,rows:2});
     const file=input('file',{name:'file',required:true});
+    const digital=input('url',{name:'digital_url',maxLength:2048,placeholder:'https://'});
+    const game=el('select');game.name='game_key';
+    const race=input('text',{name:'race_code',maxLength:8,pattern:'[A-Fa-f0-9]{8}',placeholder:'8-character room code'});
+    const kind=el('select');kind.name='kind';
+    kind.append(new Option('Upload a file','file'),new Option('Digital assignment link','link'),new Option('Existing game','game'));
+    const fileField=field('Assignment file (up to 15 MB)',file);
+    const digitalField=field('Student-facing link',digital);
+    const gameField=field('Class game',game);
+    const raceField=field('Race room code',race);
+    const help=el('p');
     const selectedStudents=el('fieldset');
     selectedStudents.append(el('legend','Choose students in this class'));
     const recipients=el('div');recipients.className='makeup-recipients';
@@ -59,9 +69,9 @@
     selectedStudents.append(toggle,recipients);
     const assign=submit('Assign make-up work');
     assign.disabled=true;
-    upload.append(field('Assignment title',title),field('Date of missed work',date),field('Directions (optional)',directions),
-      field('Choose a file',file),el('p','PDF, Excel, CSV, Word, images, or other files up to 15 MB.'),selectedStudents,assign,makeStatus);
-    const history=details('Assigned files','teacher-makeup-history');
+    upload.append(field('Assignment type',kind),field('Assignment title',title),field('Date of missed work',date),
+      fileField,digitalField,gameField,raceField,field('Directions (optional)',directions),help,selectedStudents,assign,makeStatus);
+    const history=details('Assigned work','teacher-makeup-history');
     const posts=el('ul');history.append(posts);
     makeupBody.append(field('Make-up work class',makeupClass),upload,history);
     make.append(makeupBody);
@@ -71,6 +81,28 @@
     const marks=()=>[...recipients.querySelectorAll('input[type=checkbox]')];
     const scope=()=>scopeFor(selectedClass);
     const refreshAbility=()=>{assign.disabled=working||!marks().some(mark=>mark.checked);toggle.disabled=working||!marks().length;};
+    function showType(){
+      for(const [control,wrapper,visible] of [
+        [file,fileField,kind.value==='file'],[digital,digitalField,kind.value==='link'],
+        [game,gameField,kind.value==='game'],[race,raceField,kind.value==='game'&&game.value==='races']
+      ]){
+        wrapper.hidden=!visible;control.disabled=!visible;control.required=visible;
+      }
+      help.textContent={
+        file:'PDF, Excel, CSV, Word, images, or other files.',
+        link:'Use the student link from Google Forms, Docs, or another assignment site. Check its sharing permissions.',
+        game:game.value==='races'?'Use a race room that is open for make-up play.':
+          'The game opens from Assigned to me. Your regular game locks still apply.'
+      }[kind.value];
+    }
+    function fillGames(custom=[]){
+      const current=game.value;
+      const cards=scope().startsWith('b:')?[['formulas',{title:'Formula Forge'}]]:Object.entries(window.tomcatGameCards?.cards||{});
+      game.replaceChildren(new Option('Choose a game',''),...cards.map(([key,card])=>new Option(card.title,key)),
+        ...custom.map(item=>new Option(item.title,'custom:'+item.id)));
+      if([...game.options].some(option=>option.value===current))game.value=current;
+      showType();
+    }
     function selectAll(){
       const checked=marks().some(mark=>!mark.checked);
       for(const mark of marks())mark.checked=checked;
@@ -89,6 +121,7 @@
     function choose(value){
       selectedClass=value;version++;rosterClass.value=makeupClass.value=value;
       attempt=null;accounts=[];names.replaceChildren();posts.replaceChildren();
+      game.value='';race.value='';fillGames();
       spring.hidden=true;springNames.replaceChildren();
       recipients.replaceChildren();rosterStatus.textContent=makeStatus.textContent='';refreshAbility();
       rosterClass.dispatchEvent(new Event('roster-class-changed'));
@@ -96,6 +129,7 @@
     }
     function render(data){
       const pupils=data.roster;
+      fillGames(data.games);
       const springRoster=data.spring||[];
       spring.hidden=!springRoster.length;
       spring.querySelector('summary').textContent='Spring 2027 roster · '+springRoster.length+' students';
@@ -123,10 +157,11 @@
       refreshAbility();
       posts.replaceChildren(...data.assignments.map(item=>{
         const post=el('li');
-        post.append(el('strong',item.title),el('p',item.missed_on+' · '+item.filename+' · '+item.studentNames.join(', ')));
+        const type=item.filename||(item.game_key?'Class game':'Digital assignment');
+        post.append(el('strong',item.title),el('p',item.missed_on+' · '+type+' · '+item.studentNames.join(', ')));
         return post;
       }));
-      if(!data.assignments.length)posts.append(el('li','No files assigned to this roster yet.'));
+      if(!data.assignments.length)posts.append(el('li','No make-up work assigned to this roster yet.'));
     }
     async function load(){
       if(!signedIn()||!selectedClass)return;
@@ -183,20 +218,26 @@
     };
     upload.addEventListener('input',()=>{attempt=null;refreshAbility();});
     upload.addEventListener('change',()=>{attempt=null;refreshAbility();});
+    kind.onchange=showType;
+    game.onchange=()=>{
+      if(!title.value.trim()&&game.value)title.value=game.selectedOptions[0].text.slice(0,100);
+      showType();
+    };
+    showType();
     upload.onsubmit=event=>{
       event.preventDefault();
-      if(!file.files[0]?.size||file.files[0].size>15*1024*1024){
+      if(kind.value==='file'&&(!file.files[0]?.size||file.files[0].size>15*1024*1024)){
         makeStatus.textContent='Choose a nonempty file up to 15 MB.';return;
       }
       const payload=new FormData(upload);
       const checked=marks().filter(mark=>mark.checked);
       payload.set('id',attempt??=crypto.randomUUID());
-      void change('Uploading and assigning…',makeStatus,async(target,current)=>{
+      void change('Assigning make-up work…',makeStatus,async(target,current)=>{
         await request(headers,target,'upload',payload);
         if(current()){
-          upload.reset();date.value=localDay();attempt=null;
+          upload.reset();date.value=localDay();attempt=null;showType();
           for(const mark of marks())mark.checked=false;
-          makeStatus.textContent='File assigned to '+checked.length+(checked.length===1?' student.':' students.');
+          makeStatus.textContent='Make-up work assigned to '+checked.length+(checked.length===1?' student.':' students.');
           await load();
         }
       });
@@ -215,40 +256,77 @@
     return {panel:roster,makeup:make,classes:rosterClass,grades};
   };
 
-  window.mountStudentMakeup=({mount,scope,headers,eligible})=>{
+  window.mountStudentMakeup=({mount,scope,headers,eligible,openCustomGame})=>{
     const root=details('Assigned to me','student-assigned-makeup');
     const body=el('div');body.className='dashboard-tool-content';
     const message=status(),list=el('ul');
     body.append(message,list);root.append(body);root.hidden=true;
     const heading=mount.querySelector(':scope > h2');
     if(heading)heading.after(root);else mount.append(root);
-    let busy=false;
+    let busy=false,session='',shown='';
+    const auth=()=>JSON.stringify(headers());
+    function openLink(label,href){
+      return Object.assign(el('a',label),{href,target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'});
+    }
+    function gameAction(key){
+      const id=scope.slice(2);
+      if(scope.startsWith('b:')){
+        if(key.startsWith('custom:')&&openCustomGame)return button('Open game',()=>openCustomGame(key.slice(7)));
+        if(key==='formulas')return openLink('Open game','../classroom/formulas/?class='+encodeURIComponent(id));
+        return el('span','This game is unavailable.');
+      }
+      if(key.startsWith('custom:')){
+        const url=new URL('custom/',location.href);
+        url.searchParams.set('block',id);url.searchParams.set('game',key.slice(7));
+        return openLink('Open game',url.href);
+      }
+      const catalog=window.tomcatGameCards;
+      const [game,room]=key.split(':');
+      if(!catalog||!Object.hasOwn(catalog.cards,game))return el('span','This game is unavailable.');
+      const url=new URL(catalog.linkFor(game,id));
+      if(game==='races'&&room)url.searchParams.set('room',room);
+      return openLink('Open game',url.href);
+    }
     function render(data){
-      list.replaceChildren(...data.assignments.map(file=>{
+      const next=JSON.stringify(data.assignments);
+      if(next===shown)return;
+      shown=next;
+      list.replaceChildren(...data.assignments.map(item=>{
         const row=el('li');
-        const download=button('Download '+file.filename,async()=>{
-          download.disabled=true;
-          try{
-            const {url}=await request(headers,scope,'download',{id:file.id});
-            const link=el('a');link.href=url;link.rel='noopener';link.download=file.filename;
-            body.append(link);link.click();link.remove();
-          }catch(error){message.textContent=error.message;}
-          finally{download.disabled=false;}
-        });
-        row.append(el('strong',file.title),el('p',file.missed_on));
-        if(file.directions)row.append(el('p',file.directions));
-        row.append(download);
+        row.append(el('strong',item.title),el('p',item.missed_on));
+        if(item.directions)row.append(el('p',item.directions));
+        if(item.digital_url){
+          row.append(openLink('Open digital assignment',item.digital_url));
+        }else if(item.game_key){
+          row.append(gameAction(item.game_key));
+        }else{
+          const download=button('Download '+item.filename,async()=>{
+            download.disabled=true;
+            try{
+              const {url}=await request(headers,scope,'download',{id:item.id});
+              if(!eligible()||!row.isConnected||auth()!==session)return;
+              const link=el('a');link.href=url;link.rel='noopener';link.download=item.filename;
+              body.append(link);link.click();link.remove();
+            }catch(error){message.textContent=error.message;}
+            finally{download.disabled=false;}
+          });
+          row.append(download);
+        }
         return row;
       }));
-      if(!data.assignments.length)list.append(el('li','No make-up files assigned to you yet.'));
+      if(!data.assignments.length)list.append(el('li','No make-up work assigned to you yet.'));
     }
     async function load(){
       root.hidden=!eligible();
-      if(root.hidden){list.replaceChildren();message.textContent='';return;}
+      const current=root.hidden?'':auth();
+      if(current!==session){session=current;shown='';list.replaceChildren();message.textContent='';}
+      if(root.hidden)return;
       if(!root.open||busy)return;
       busy=true;
-      try{const data=await request(headers,scope,'student');if(eligible())render(data);}
-      catch(error){message.textContent=error.message;}
+      try{
+        const data=await request(headers,scope,'student');
+        if(eligible()&&auth()===current){message.textContent='';render(data);}
+      }catch(error){if(eligible()&&auth()===current)message.textContent=error.message;}
       finally{busy=false;}
     }
     root.addEventListener('toggle',()=>void load());
