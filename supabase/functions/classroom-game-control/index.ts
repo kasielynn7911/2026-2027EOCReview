@@ -9,7 +9,7 @@ const error=(status:number,message:string)=>respond(status,{error:message});
 const rules="classroom_game_rules", players="classroom_game_players", answers="classroom_game_answers";
 const builtins=new Map(Object.entries({formulas:"Formula Forge",court:"Snowcourt Shootout",rescue:"Operation Whiteout",chess:"Algebra Checkmate",
   obby:"Skyline Obby",coaster:"Roller Coaster Engineer",flag:"Capture the Flag",escape:"Escape Room",rally:"Pit Stop Rally",
-  case:"Case Closed",battleship:"Battleship Review",vault:"Vault Breakers",patient:"Operation: Patient Ready",races:"Class Races"}));
+  case:"Case Closed",battleship:"Battleship Review",vault:"Vault Breakers",patient:"Operation: Patient Ready",races:"Class Races",facts:"Fact Relay"}));
 const uuid=(value:unknown)=>typeof value==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
 const timestamp=()=>new Date().toISOString();
@@ -28,7 +28,18 @@ async function teacher(req:Request,scope:string){
     .eq("token_hash",tokenHash).eq("kind","browser").gt("expires_at",timestamp()).maybeSingle());
   return Boolean(row?.focus_owner||row?.focus_delegate);
 }
-async function participant(req:Request,scope:string,body:any){
+async function participant(req:Request,scope:string,body:any,game:string){
+  if(game==="facts"){
+    const token=bearer(req);
+    if(!validToken(token))return null;
+    const session=read(await db.from("tomcat_student_sessions")
+      .select("credential_version,tomcat_student_accounts(id,first_name,block,credential_version,temporary_until)")
+      .eq("digest",await digest(token)).gt("expires_at",timestamp()).maybeSingle());
+    const account=session?.tomcat_student_accounts;
+    if(!account||account.block!==Number(scope.slice(2))||account.credential_version!==session.credential_version||
+      (account.temporary_until&&Date.parse(account.temporary_until)<=Date.now()))return null;
+    return {id:account.id,name:account.first_name};
+  }
   if(!bio(scope)){
     const name=text(body.name,40);
     return uuid(body.player)&&name?{id:body.player,name}:null;
@@ -40,9 +51,10 @@ async function participant(req:Request,scope:string,body:any){
   return account?.class_id===scope.slice(2)?{id:account.id,name:account.username}:null;
 }
 async function settings(scope:string){
-  const data=read(await db.from(rules).select("game,locked,paused,only_game").eq("scope",scope));
+  const data=read(await db.from(rules).select("game,locked,paused,only_game,fact_seconds").eq("scope",scope));
   return {only:data.find((row:any)=>row.game==="*")?.only_game||null,
-    games:Object.fromEntries(data.filter((row:any)=>row.game!=="*").map(({game,locked,paused}:any)=>[game,{locked,paused}]))};
+    games:Object.fromEntries(data.filter((row:any)=>row.game!=="*").map(({game,locked,paused,fact_seconds}:any)=>[
+      game,game==="facts"?{locked,paused,seconds:fact_seconds??90}:{locked,paused}]))};
 }
 const gate=(policy:any,game:string)=>({locked:Boolean(policy.games[game]?.locked||(policy.only&&policy.only!==game)),paused:Boolean(policy.games[game]?.paused)});
 function session(scope:string,game:string,player:string){
@@ -51,6 +63,17 @@ function session(scope:string,game:string,player:string){
 async function archiveAttempt(scope:string,game:string,person:any,attempt:string,fields:any){
   read(await db.from(answers).upsert({scope,game,player:person.id,attempt,...fields},
     {onConflict:"scope,game,player,attempt",ignoreDuplicates:true}));
+}
+function gradeFact(body:any) {
+  const {op,left,right,response}=body;
+  if(!["add","subtract","multiply","divide"].includes(op)||![left,right].every(Number.isSafeInteger)||
+    Math.abs(left)>144||Math.abs(right)>144||typeof response!=="string"||!/^[-+]?\d{1,4}$/.test(response))return null;
+  if(op==="divide"&&(!right||!Number.isInteger(left/right)||Math.abs(right)>12||Math.abs(left/right)>12))return null;
+  if(op==="multiply"&&(Math.abs(left)>12||Math.abs(right)>12))return null;
+  const [symbol,skill,answer]=op==="add"?["+", "Addition", left+right]:op==="subtract"?["−", "Subtraction", left-right]:
+    op==="multiply"?["×", "Multiplication", left*right]:["÷", "Division", left/right];
+  return {prompt:left+" "+symbol+" "+(right<0?"("+right+")":right)+" = ?",response,expected:String(answer),
+    standard:left<0||right<0?"Integer "+String(skill).toLowerCase():String(skill),correct:Number(response)===answer};
 }
 function tokenTiles(formula:any){
   const values=[...formula.tokens,...formula.distractors];
@@ -69,7 +92,7 @@ Deno.serve(async req=>{
     if(!/^a:(1|3|4|5)$/.test(scope)&&!(typeof scope==="string"&&scope.startsWith("b:")&&uuid(scope.slice(2))))return error(400,"Choose a class.");
     if(action==="policy")return respond(200,await settings(scope));
     const validGame=game==="formulas"||(!bio(scope)&&builtins.has(game))||(typeof game==="string"&&game.startsWith("custom:")&&uuid(game.slice(7)));
-    if(action==="catalog"||action==="feed"||action==="control"||action==="freeze"){
+    if(["catalog","feed","control","freeze","fact_timer"].includes(action)){
       if(!await teacher(req,scope))return error(401,"Sign in to the teacher dashboard.");
       if(action==="catalog"){
         const options=bio(scope)?[["formulas","Formula Forge"]]:[...builtins];
@@ -78,6 +101,13 @@ Deno.serve(async req=>{
         return respond(200,{games:[...options,...read(await list).map((entry:any)=>["custom:"+entry.id,entry.title])]});
       }
       if(!validGame)return error(400,"Choose a game.");
+      if(action==="fact_timer"){
+        const {seconds}=body;
+        if(game!=="facts"||!Number.isInteger(seconds)||(seconds!==0&&(seconds<15||seconds>600)))
+          return error(400,"Enter 15 to 600 seconds, or choose Untimed.");
+        read(await db.from(rules).upsert({scope,game,fact_seconds:seconds},{onConflict:"scope,game"}));
+        return respond(200,await settings(scope));
+      }
       if(action==="control"){
         if(!["locked","paused","only"].includes(body.control)||typeof body.value!=="boolean")return error(400,"Choose a control.");
         read(await db.rpc("classroom_game_rule",{p_scope:scope,p_game:game,p_control:body.control,p_value:body.value}));
@@ -98,7 +128,7 @@ Deno.serve(async req=>{
     }
     if(["competition_join","competition_board","competition_score"].includes(action)){
       if(bio(scope)||game!=="obby")return error(400,"Open Skyline Obby from your class page.");
-      const person=await participant(req,scope,body);
+      const person=await participant(req,scope,body,game);
       if(!person)return error(401,"Check in to join Class Competition.");
       const rule=gate(await settings(scope),game);
       const student=read(await session(scope,game,person.id));
@@ -125,18 +155,27 @@ Deno.serve(async req=>{
         .sort((a:any,b:any)=>b.checkpoints-a.checkpoints||a.alias.localeCompare(b.alias)).slice(0,20);
       return respond(200,{rows:ranked});
     }
-    if(!validGame||!["presence","record","state","formula_open","formula_answer"].includes(action))return error(400,"Choose a game.");
-    const person=await participant(req,scope,body);
+    if(!validGame||!["presence","record","state","formula_open","formula_answer","fact_answer"].includes(action))return error(400,"Choose a game.");
+    const person=await participant(req,scope,body,game);
     if(!person)return error(401,"Check in with your class first.");
-    if(action==="presence"||action==="record"||action==="formula_open"){
+    if(["presence","record","formula_open","fact_answer"].includes(action)){
       read(await db.from(players).upsert({scope,game,player:person.id,name:person.name,touched:timestamp()},{onConflict:"scope,game,player"}));
     }
     const [policy,player]=await Promise.all([settings(scope),session(scope,game,person.id).then(read)]);
     const access={...gate(policy,game),frozen:Boolean(player?.frozen)};
     if(action==="presence"||action==="state")return respond(200,access);
     if(access.locked||access.paused||access.frozen)return error(423,"Your teacher has paused or locked this game.");
+    if(action==="fact_answer"){
+      if(game!=="facts"||!uuid(body.attempt))return error(400,"Choose a fact to answer.");
+      const grade=gradeFact(body);
+      if(!grade)return error(400,"Enter a whole number.");
+      await archiveAttempt(scope,game,person,body.attempt,grade);
+      const saved=read(await db.from(answers).select("prompt,response,expected,standard,correct")
+        .eq("scope",scope).eq("game",game).eq("player",person.id).eq("attempt",body.attempt).single());
+      return respond(200,saved);
+    }
     if(action==="record"){
-      if(game==="formulas")return error(400,"Use the formula game to submit.");
+      if(game==="formulas"||game==="facts")return error(400,"Use the game to submit your answer.");
       if(!uuid(body.attempt)||!text(body.prompt,500))return error(400,"Choose an answer.");
       await archiveAttempt(scope,game,person,body.attempt,{prompt:text(body.prompt,500),response:text(body.response,900),
         expected:text(body.expected,500),standard:text(body.standard,90),correct:typeof body.correct==="boolean"?body.correct:null});

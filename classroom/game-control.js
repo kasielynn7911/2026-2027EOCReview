@@ -19,7 +19,7 @@
     if(path.endsWith('/missions/'))return ['flag','escape','rally','case','battleship','vault','patient'].includes(key)?key:'flag';
     if(path.endsWith('/custom/'))return key?'custom:'+key:'';
     if(path.endsWith('/tct-formula-game.html'))return 'races';
-    return ['/chess/','/obby/','/coaster/','/formulas/'].find(fragment=>path.endsWith(fragment))?.slice(1,-1)||'';
+    return ['/chess/','/obby/','/coaster/','/formulas/','/facts/'].find(fragment=>path.endsWith(fragment))?.slice(1,-1)||'';
   }
   function access(policy,game){
     if(!policy)return 'checking';
@@ -52,7 +52,8 @@
         }
         const states=await Promise.all(names.map(async name=>{
           const announce=Date.now()-(announced.get(name)||0)>12000;
-          const state=await call(announce?'presence':'state',{scope,game,...student(block,name)});
+          const credentials=game==='facts'?window.tomcatStudent?.sessionHeaders():undefined;
+          const state=await call(announce?'presence':'state',{scope,game,...student(block,name)},credentials);
           if(announce&&target===version)announced.set(name,Date.now());
           return state;
         }));
@@ -72,7 +73,7 @@
     activeGuard?.setBlock(block);activeGuard?.refresh();
   }
   function record(block,name,event){
-    if(!game||game==='formulas')return;
+    if(!game||game==='formulas'||game==='facts')return;
     void call('record',{scope:'a:'+block,game,...student(block,name),attempt:event.id,prompt:event.prompt,
       response:event.response,expected:event.expected,standard:event.standard,correct:event.correct}).catch(()=>{});
   }
@@ -90,8 +91,21 @@
     const control=(type,next)=>mutate('control',{control:type,value:next});
     const only=button('Open only this game',()=>control('only',policy.only!==game.value));
     const pause=button('Pause game',()=>control('paused',!policy.games[game.value]?.paused));
+    const timer=el('form'), timerStatus=el('p'), timerLabel=el('label','Next round timer (seconds) ');
+    const seconds=el('input');
+    Object.assign(seconds,{type:'number',min:15,max:600,step:1,required:true,inputMode:'numeric'});
+    timerStatus.setAttribute('role','status');
+    timerLabel.append(seconds);
+    const saveTimer=el('button','Set time');
+    saveTimer.type='submit';
+    const untimed=button('Make untimed',()=>void mutate('fact_timer',{seconds:0}));
+    timer.addEventListener('submit',event=>{
+      event.preventDefault();
+      if(timer.reportValidity())void mutate('fact_timer',{seconds:seconds.valueAsNumber});
+    });
+    timer.append(timerLabel,saveTimer,untimed,timerStatus);
     toolbar.append(picker,only,pause);
-    panel.append(el('summary','Game controls & live tracker'),toolbar,notice,scorePanel,feedPanel);
+    panel.append(el('summary','Game controls & live tracker'),toolbar,notice,timer,scorePanel,feedPanel);
     anchor.after(panel);
     function send(action,extra={}){
       const fields={scope:scopeFor(classes.value),game:game.value,...extra};
@@ -99,6 +113,11 @@
     }
     function show(){
       const current=policy.games[game.value];
+      timer.hidden=game.value!=='facts';
+      saveTimer.disabled=untimed.disabled=changing||timer.hidden;
+      const setting=current?.seconds??90;
+      seconds.placeholder=setting?String(setting):'90';
+      timerStatus.textContent=setting?'Next round: '+setting+' seconds.':'Next round: untimed.';
       only.textContent=policy.only===game.value?'End single-game mode':'Open only this game';
       pause.textContent=current?.paused?'Unpause game':'Pause game';
       for(const action of [only,pause,...scores.querySelectorAll('button')])action.disabled=!game.value||changing;
@@ -145,15 +164,15 @@
       catch(error){if(target===version)notice.textContent=error.message;}
       finally{loading=false;}
     }
-    async function list(){
+    async function list(preferred=game.value){
       if(!panel.open||!signedIn()||!classes.value)return;
-      const target=++version,previous=game.value;
+      const target=++version;
       game.replaceChildren();show();notice.textContent='Loading games…';
       try{
         const data=await send('catalog');
         if(target!==version)return;
         game.replaceChildren(...data.games.map(([id,title])=>new Option(title,id)));
-        if(data.games.some(([id])=>id===previous))game.value=previous;
+        if(data.games.some(([id])=>id===preferred))game.value=preferred;
         await refresh();
       }catch(error){if(target===version)notice.textContent=error.message;}
     }
@@ -163,15 +182,23 @@
       let failure='';
       try{
         const updated=await send(action,data);
-        if(action==='control'&&target===version){cardPolicy=updated;paintCards();}
+        if((action==='control'||action==='fact_timer')&&target===version){
+          cardPolicy=policy=updated;
+          if(action==='fact_timer')timer.reset();
+          paintCards();show();
+        }
         if(action==='control'&&data.control==='only'&&data.value)await onOnly?.(selectedClass);
       }catch(error){failure=error.message;}
       finally{changing=false;}
       await refresh();
       if(failure&&target===version)notice.textContent=failure;
     }
-    function clear(){scores.replaceChildren();feed.replaceChildren();scoreKey=feedKey='';policy={only:null,games:{}};}
-    panel.addEventListener('toggle',()=>{if(panel.open)void list();});
+    function clear(){scores.replaceChildren();feed.replaceChildren();timer.reset();scoreKey=feedKey='';policy={only:null,games:{}};}
+    let preferredGame='';
+    panel.addEventListener('toggle',()=>{
+      if(panel.open)void list(preferredGame||game.value);
+      preferredGame='';
+    });
     classes.addEventListener('change',()=>{clear();void list();});
     game.addEventListener('change',()=>{version++;clear();void refresh();});
     const external=Boolean(gameCards);
@@ -194,6 +221,11 @@
         if(!menu){
           menu=el('div');menu.className='game-card-lock';
           menu.append(button('Lock game',()=>void toggleCard(key)),el('span'));
+          if(key==='facts')menu.append(button('Timer & live tracker',()=>{
+            if(panel.open)void list(key);
+            else {preferredGame=key;panel.open=true;}
+            panel.scrollIntoView({block:'start'});
+          }));
           const details=card.querySelector('.game-progress');
           if(details)details.before(menu);else card.append(menu);
         }

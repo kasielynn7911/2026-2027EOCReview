@@ -6,7 +6,7 @@
   const reviewRoot=new URL('../',script.src);
   const reviewPages=new Set(['','index.html','tct-formula-game.html','classroom/','classroom/index.html','classroom/play.html',
     'classroom/chess/','classroom/chess/index.html','classroom/missions/','classroom/missions/index.html',
-    'classroom/formulas/','classroom/formulas/index.html','classroom/coaster/','classroom/coaster/index.html','classroom/obby/','classroom/obby/index.html']);
+    'classroom/formulas/','classroom/formulas/index.html','classroom/coaster/','classroom/coaster/index.html','classroom/obby/','classroom/obby/index.html','classroom/facts/','classroom/facts/index.html']);
   const inputBlock=Number(new URLSearchParams(location.search).get('block'));
   let block=[1,3,4,5].includes(inputBlock)?inputBlock:script.dataset.review==='race'?5:1;
   const inactivity=12*60*1000;

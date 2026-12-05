@@ -1,0 +1,41 @@
+:root {
+  background: #eef7fa;
+  color: #112d42;
+  font-family: system-ui, sans-serif;
+  line-height: 1.55;
+}
+body { margin: 0; min-width: 0; background: var(--student-reading-background, #eef7fa); }
+header, main { inline-size: min(62rem, calc(100% - 2rem)); margin-inline: auto; }
+header { padding-block: 1rem .65rem; }
+header a { color: #124b6c; }
+main { padding-block-end: 4rem; }
+[hidden] { display: none !important; }
+.hero {
+  min-block-size: 12rem;
+  border-radius: 1.25rem;
+  padding: clamp(1.3rem, 5vw, 3rem);
+  background: linear-gradient(90deg, #071923 15%, #071923db 47%, #07192325), url('../thumbnails/fact-relay.webp') center 54% / cover;
+  color: white;
+}
+.hero h1 { font-size: clamp(2rem, 7vw, 4rem); line-height: 1.05; margin: .3em 0; letter-spacing: -.045em; }
+.hero p { color: #e4f9ff; max-inline-size: 35ch; }
+.sheet { border: 1px solid #b1cbd6; border-radius: 1.1rem; padding: clamp(1rem, 3vw, 2rem); margin-block: 1rem; background: var(--student-reading-background, white); }
+h2 { margin-block-start: 0; }
+select, input, button { font: inherit; border-radius: .5rem; min-block-size: 2.7rem; box-sizing: border-box; max-inline-size: 100%; }
+select, input { border: 1px solid #5a7d91; color: #112d42; padding: .35rem .6rem; background: white; }
+button { border: 1px solid #124b6c; background: #124b6c; color: white; padding: .45rem .9rem; font-weight: 650; cursor: pointer; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+:where(a, button, input, select, summary):focus-visible { outline: 3px solid #167689; outline-offset: 3px; }
+.meter, .entry, .groups { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.meter { justify-content: space-between; color: #17435a; background: #e1f1f8; padding: .5rem .85rem; border-radius: .6rem; }
+#clock { font-weight: 750; font-variant-numeric: tabular-nums; }
+#clock[data-low] { color: #9a3d10; }
+.fact { display: block; font-size: clamp(1.8rem, 6vw, 3.5rem); font-weight: 650; margin-block: .55em .22em; }
+.entry input { inline-size: 8rem; }
+.input-note { color: #305267; display: block; margin-block: .5rem; }
+#feedback:empty { display: none; }
+#next { margin-block-start: .65rem; }
+.groups { margin-block: .75rem; }
+.groups span { border: 1px solid #458ea2; background: #d9f6f5; padding: .25rem .55rem; border-radius: .5rem; white-space: nowrap; }
+#examples details { border-top: 1px solid #b1cbd6; padding: .75rem 0; }
+#examples summary { cursor: pointer; font-weight: 700; }

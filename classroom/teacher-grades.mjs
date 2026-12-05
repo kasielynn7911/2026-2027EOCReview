@@ -92,7 +92,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   const classList=node('select'),refresh=Object.assign(node('button','Refresh grades'),{type:'button'});
   const filters=node('div');filters.className='teacher-grades-filters';
   filters.append(label('Class',classList),label('Date',date),label('View',period),refresh);
-  const info=node('p','Classwork uses scored worksheets, submitted tests, timed races, and teacher-led Class Lock-In answers. Participation earns one point per game with submitted work on each day. A blank means no graded work was recorded.');
+  const info=node('p','Classwork uses scored worksheets, submitted tests, timed races, Fact Relay answers, and teacher-led Class Lock-In answers. Participation earns one point per game with submitted work on each day. A blank means no graded work was recorded.');
   const status=node('p');status.setAttribute('role','status');
   const result=node('div');
   panel.append(node('summary','Daily and weekly grades'),filters,info,status,result);

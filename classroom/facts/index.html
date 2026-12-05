@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Fact Relay</title>
+  <link rel="stylesheet" href="../review-dashboard.css?v=4">
+  <link rel="stylesheet" href="../class-lock.css?v=3">
+  <link rel="stylesheet" href="../student-account.css?v=3">
+  <link rel="stylesheet" href="../class-help.css">
+  <link rel="stylesheet" href="../game-coach.css?v=1">
+  <link rel="stylesheet" href="facts.css?v=1">
+  <script src="../student-account.js?v=6" data-account-required></script>
+  <script defer src="../student-focus.js?v=4" data-focus-activity="Fact Relay" data-confirm-focus-loss></script>
+  <script defer src="../game-control.js?v=3"></script>
+  <script defer src="../class-lock.js?v=4" data-guard="game"></script>
+  <script defer src="../review-session.js?v=12" data-review="class"></script>
+  <script defer src="../class-help.js" data-student-help="class"></script>
+  <script defer src="../game-coach.js?v=1"></script>
+  <script type="module" src="play.mjs?v=1"></script>
+</head>
+<body>
+  <header><a id="back" href="../">← Class activities</a></header>
+  <main>
+    <section class="hero">
+      <h1>Fact Relay</h1>
+      <p>Master your 0s through 12s, mix the facts, and use multiplication to unlock division.</p>
+    </section>
+    <section class="sheet" aria-labelledby="track-heading">
+      <h2 id="track-heading">Choose your practice</h2>
+      <label for="track">Practice track</label>
+      <select id="track" disabled></select>
+      <p id="progress"></p>
+      <button type="button" id="start" disabled>Start round</button>
+    </section>
+    <section class="sheet" id="round" aria-labelledby="round-heading" hidden>
+      <h2 id="round-heading"></h2>
+      <div class="meter">
+        <output id="counter"></output>
+        <div><span id="clock-label">Time left</span> <span id="clock"></span></div>
+      </div>
+      <form id="answer-form">
+        <label for="answer" class="fact" id="prompt"></label>
+        <div class="entry">
+          <input id="answer" required autocomplete="off" maxlength="5" pattern="[+−\-]?[0-9]{1,4}" aria-describedby="whole">
+          <button type="submit" id="check">Check answer</button>
+        </div>
+        <span class="input-note" id="whole">Enter a whole number. Use a minus sign for a negative answer.</span>
+      </form>
+      <p id="feedback" role="status"></p>
+      <button type="button" id="next" hidden>Continue round</button>
+    </section>
+    <p class="sheet" id="result" role="status" hidden></p>
+    <section class="sheet" id="examples" aria-labelledby="examples-heading">
+      <h2 id="examples-heading">How to work it out</h2>
+      <details id="division">
+        <summary>Division · Equal groups and fact families</summary>
+        <ol>
+          <li>Read <strong>12 ÷ 3</strong> as “How many groups of 3 can I make from 12?”</li>
+          <li>Group the 12 dots into sets of 3. Count the groups.
+            <div class="groups" role="img" aria-label="Four groups of three dots">
+              <span>● ● ●</span><span>● ● ●</span><span>● ● ●</span><span>● ● ●</span>
+            </div>
+          </li>
+          <li>There are <strong>4 groups</strong>, so <strong>12 ÷ 3 = 4</strong>. Check with <strong>3 × 4 = 12</strong>.</li>
+          <li>If you prefer to count up, go 3, 6, 9, 12. It takes four jumps of 3.</li>
+        </ol>
+        <p>Zero divided by a nonzero number is zero. Division by zero is undefined.</p>
+        <form id="try-division">
+          <label for="example-answer">Now you try. What is 15 ÷ 3?</label>
+          <div class="entry"><input id="example-answer" inputmode="numeric" required pattern="[0-9]{1,2}" maxlength="2">
+          <button type="submit">Check my try</button></div>
+          <p id="example-result" role="status"></p>
+        </form>
+      </details>
+      <details>
+        <summary>Integer rules · Signs and opposites</summary>
+        <ul>
+          <li>To add integers with the same sign, add their magnitudes and keep the sign. <strong>−4 + (−2) = −6</strong>.</li>
+          <li>When the signs differ, subtract the smaller magnitude from the larger and keep the larger magnitude’s sign. <strong>−7 + 3 = −4</strong>.</li>
+          <li>To subtract, add the opposite. <strong>4 − (−3) = 4 + 3 = 7</strong>.</li>
+          <li>For multiplication and division, matching signs give a positive result. Different signs give a negative result. <strong>−12 ÷ 3 = −4</strong>.</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+</body>
+</html>
