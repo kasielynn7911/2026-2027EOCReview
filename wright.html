@@ -26,7 +26,7 @@ input{width:min(100%,600px)}button{background:#49216d;color:white;cursor:pointer
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:11px;border-bottom:1px solid #eee}th{background:#ece3f5;position:sticky;top:0}
 .table-wrap{overflow:auto;max-height:58vh}code{font-size:13px} .pill{background:#e5f3f4;border-radius:99px;padding:4px 9px}
 a{color:#09646c}#access{max-width:700px}
-dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style><link rel="stylesheet" href="./teacher-appearance.css"><link rel="stylesheet" href="./classroom/teacher-grades.css?v=2">
+dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style><link rel="stylesheet" href="./teacher-appearance.css"><link rel="stylesheet" href="./classroom/teacher-grades.css?v=3">
 </head>
 <body data-appearance-key="tomcat-mr-wright-appearance-v1"><header><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Mr. Wright’s Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div><img id="dashboard-banner" alt="" hidden><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="teacher-builder-toggle" type="button" aria-controls="teacher-game-builder">Game Builder</button> <button id="standards-summary-shortcut" type="button" data-open-standards aria-controls="standards-summary">Standards summary</button> <button id="teacher-lesson-shortcut" type="button" data-open-teacher-lesson aria-controls="teacher-lesson">Teacher Lesson</button> <button id="teacher-grades-shortcut" type="button" data-open-teacher-grades aria-controls="teacher-grades" hidden>Grades</button></header>
 <main>
@@ -462,7 +462,7 @@ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{t
 const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})??(()=>{});
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
-void import('./classroom/teacher-grades.mjs?v=3').then(({initTeacherGrades})=>initTeacherGrades({
+void import('./classroom/teacher-grades.mjs?v=4').then(({initTeacherGrades})=>initTeacherGrades({
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:activityShelf?.block||document.getElementById('block'),
   scopeFor:value=>'a:'+value,anchor:document.querySelector('#app .panel')
 }));

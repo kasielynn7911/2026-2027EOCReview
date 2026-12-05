@@ -1,3 +1,4 @@
+import {homeworkReview} from './homework-review.mjs?v=1';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/teacher-class-grades';
 const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'});
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
@@ -89,11 +90,14 @@ function today(){
   const parts=dateFormat.formatToParts();
   return ['year','month','day'].map(type=>parts.find(part=>part.type===type).value).join('-');
 }
-function datesFor(date,period){
+export function datesFor(date,period){
   if(period==='daily')return [date];
   const time=new Date(date+'T12:00:00Z');
   time.setUTCDate(time.getUTCDate()-(time.getUTCDay()+6)%7);
-  return Array.from({length:7},(_,i)=>dateOnly(new Date(time.valueOf()+i*86400000)));
+  return Array.from({length:5},(_,i)=>dateOnly(new Date(time.valueOf()+i*86400000)));
+}
+export function assignmentName(date,category){
+  return date+' '+categories[category];
 }
 function gradeTable(students,dates,participationDays){
   const wrap=node('div');
@@ -102,7 +106,7 @@ function gradeTable(students,dates,participationDays){
   const weekly=dates.length>1;
   const captions=['Student'];
   if(weekly)captions.push('Weekly grade');
-  captions.push(...Object.entries(categories).map(([key,label])=>weekly?label+' · '+weights[key]+'%':label));
+  captions.push(...Object.entries(categories).map(([key,label])=>weekly?label+' · '+weights[key]+'%':(['bellwork','homework'].includes(key)?assignmentName(dates[0],key):label)));
   if(weekly)captions.push(...dates.map(day=>dateLabel.format(new Date(day+'T12:00:00Z'))));
   for(const caption of captions)row.append(Object.assign(node('th',caption),{scope:'col'}));
   head.append(row);
@@ -126,7 +130,7 @@ function gradeTable(students,dates,participationDays){
     }
     if(weekly)for(const date of dates){
       const cell=node('td'),data=person.days.get(date);
-      for(const [key,points] of data?.scores??[])cell.append(node('div',categories[key]+' '+score(points)));
+      for(const [key,points] of data?.scores??[])cell.append(node('div',(['bellwork','homework'].includes(key)?assignmentName(date,key):categories[key])+' · '+score(points)));
       if(participationDays.has(date))cell.append(node('div','Participation '+(data?.games.size?'1/1':'0/1')));
       if(!cell.children.length)cell.textContent='—';
       entry.append(cell);
@@ -141,13 +145,16 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   const panel=node('details');panel.className='panel teacher-grades';panel.id='teacher-grades';
   const date=Object.assign(node('input'),{type:'date',value:today(),required:true});
   const period=node('select');
-  period.append(new Option('Daily grades','daily'),new Option('Weekly grades','weekly',true,true));
+  period.append(new Option('Daily grades','daily'),new Option('Weekly grades (Mon–Fri)','weekly',true,true));
   const classList=node('select'),refresh=Object.assign(node('button','Refresh grades'),{type:'button'});
   const filters=node('div');filters.className='teacher-grades-filters';
   filters.append(label('Class',classList),label('Date',date),label('View',period),refresh);
   const info=node('p');
   const status=node('p');status.setAttribute('role','status');
   const result=node('div');
+  const names=node('details');
+  const namesList=node('ul');
+  names.append(node('summary','Bellwork and Homework assignment names'),namesList);
   const editor=node('details');
   editor.hidden=true;
   const form=node('form');form.className='teacher-grades-filters';
@@ -156,10 +163,13 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   const points=Object.assign(node('input'),{type:'number',min:'0',max:'100',step:'.01',required:true});
   const save=Object.assign(node('button','Save score'),{type:'submit'});
   const remove=Object.assign(node('button','Clear score'),{type:'submit',formNoValidate:true});
+  const assignment=node('p');
   const editorNotice=node('p');editorNotice.setAttribute('role','status');
   form.append(label('Student',student),label('Category',category),label('Score (%)',points),save,remove);
-  editor.append(node('summary','Enter Bellwork or Homework'),node('p','Scores are saved for the class and date selected above.'),form,editorNotice);
-  panel.append(node('summary','Daily and weekly grades'),filters,info,editor,status,result);
+  editor.append(node('summary','Enter Bellwork or Homework'),assignment,form,editorNotice);
+  const writingReview=homeworkReview({signedIn});
+  writingReview.hidden=!signedIn();
+  panel.append(node('summary','Daily and weekly grades'),filters,info,names,editor,writingReview,status,result);
   anchor.after(panel);
   function fillClasses(){
     const selected=classList.value;
@@ -174,6 +184,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   }
   function updateEditor(){
     const score=savedScore();
+    assignment.textContent=date.value?'Assignment: '+assignmentName(date.value,category.value)+'.':'Choose a date to name this assignment.';
     points.value=score?String(score.earned):'';
     remove.disabled=!score;
   }
@@ -211,13 +222,16 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   async function load(){
     pending?.abort();
     result.replaceChildren();
+    namesList.replaceChildren();
     editor.hidden=true;
+    writingReview.hidden=!signedIn();
     info.textContent=period.value==='weekly'
-      ? 'Each scored classwork day counts equally. Participation earns one credit on days a student submits an answer or work in a participation activity. Days with no participation submissions for the class are omitted. While categories have no scores, the provisional weekly grade uses the relative weights of the categories with grades.'
+      ? 'Weekly grades cover Monday through Friday. Each scored classwork day counts equally. Participation earns one credit on days a student submits an answer or work in a participation activity. Days with no participation submissions for the class are omitted. While categories have no scores, the provisional weekly grade uses the relative weights of the categories with grades.'
       : 'Participation requires a submitted answer or work in a participation activity. A dash means no grade was recorded.';
     if(!panel.open||!signedIn())return;
     if(!classList.value||!date.value){status.textContent='Choose a class and date.';return;}
     const dates=datesFor(date.value,period.value);
+    for(const day of dates)namesList.append(node('li',assignmentName(day,'bellwork')+' · '+assignmentName(day,'homework')));
     const request=new AbortController();pending=request;
     status.textContent='Loading grades…';
     try{
@@ -229,11 +243,11 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
       roster=students.filter(person=>person.id);
       student.replaceChildren(...roster.map(person=>new Option(person.name,person.id)));
       if(roster.some(person=>person.id===selectedStudent))student.value=selectedStudent;
-      editor.hidden=!roster.length;
+      editor.hidden=!roster.length||!dates.includes(date.value);
       updateEditor();
       if(!students.length)status.textContent='No students or grades found for this class and date range.';
       else{
-        status.textContent=[dates.length===1?'Daily grades for '+dates[0]+'.':'Week of '+dates[0]+'.',
+        status.textContent=[dates.length===1?'Daily grades for '+dates[0]+'.':'Weekly grades for '+dates[0]+' through '+dates.at(-1)+'.',
           ambiguous?ambiguous+' '+(ambiguous===1?'record with a shared first name needs':'records with shared first names need')+' a student match.':'',
           data.testsIncomplete?'Some test scores are temporarily unavailable. Weekly grades may be incomplete.':''].filter(Boolean).join(' ');
         result.append(gradeTable(students,dates,participationDays));
@@ -244,7 +258,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn}){
   new MutationObserver(()=>{fillClasses();if(panel.open)void load();}).observe(classes,{childList:true,subtree:true});
   for(const control of [classList,period,date])control.addEventListener('change',()=>void load());
   refresh.addEventListener('click',()=>void load());
-  panel.addEventListener('toggle',()=>{if(panel.open){fillClasses();void load();}else pending?.abort();});
+  panel.addEventListener('toggle',()=>{if(panel.open){fillClasses();void load();}else{pending?.abort();writingReview.open=false;}});
   const button=document.querySelector('[data-open-teacher-grades]');
   button?.addEventListener('click',()=>{
     if(!signedIn())return;
