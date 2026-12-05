@@ -27,3 +27,11 @@
 .homework-review-form label { display: grid; gap: .25rem; }
 .homework-review-form textarea { box-sizing: border-box; width: 100%; font: inherit; }
 .homework-review-form button { justify-self: start; }
+
+.homework-playback video {
+  display: block;
+  max-width: 100%;
+  width: 56rem;
+  margin-top: .75rem;
+}
+.homework-playback video[hidden], .homework-playback .teacher-grades-filters[hidden] { display: none; }

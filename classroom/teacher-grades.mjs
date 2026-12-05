@@ -1,3 +1,4 @@
+import {homeworkPlayback} from './homework-playback.mjs?v=1';
 import {homeworkReview} from './homework-review.mjs?v=1';
 import {algebraWorkReview} from './algebra-work-review.mjs?v=1';
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/teacher-class-grades';
@@ -169,7 +170,7 @@ export function initTeacherGrades({anchor,classes,scopeFor,headers,signedIn,show
   form.append(label('Student',student),label('Category',category),label('Score (%)',points),save,remove);
   editor.append(node('summary','Enter Bellwork or Homework'),assignment,form,editorNotice);
   const reviews=[homeworkReview({signedIn})];
-  if(showAlgebraReview)reviews.push(algebraWorkReview({signedIn}));
+  if(showAlgebraReview)reviews.push(algebraWorkReview({signedIn}),homeworkPlayback({signedIn}));
   for(const review of reviews)review.hidden=!signedIn();
   panel.append(node('summary','Daily and weekly grades'),filters,info,names,editor,...reviews,status,result);
   anchor.after(panel);
