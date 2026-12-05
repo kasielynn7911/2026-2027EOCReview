@@ -84,7 +84,9 @@
     });
     const save=el('button','Save Hall Pass settings');
     save.type='submit';
-    form.append(choices,save);
+    const saveFeedback=live();
+    saveFeedback.className='hall-pass-save-feedback';
+    form.append(choices,save,saveFeedback);
     settings.append(form);
     const queue=el('ul'),out=el('ul'),history=el('ul');
     const historyPanel=el('details');
@@ -112,7 +114,7 @@
     new MutationObserver(copyClasses).observe(classes,{childList:true});
     function changeClass(){
       revision++;state=null;draftScope='';previousWaiting=new Set();overdueIds=new Set();
-      counts.textContent='';alert.textContent='';queue.replaceChildren();out.replaceChildren();history.replaceChildren();
+      counts.textContent='';alert.textContent='';saveFeedback.textContent='';queue.replaceChildren();out.replaceChildren();history.replaceChildren();
       void refresh();
     }
     choose.addEventListener('change',changeClass);
@@ -186,15 +188,35 @@
       if(!signedIn()||writing)return;
       const target=revision;
       writing=true;
+      const saving=action==='save';
+      if(saving){save.disabled=true;choose.disabled=true;saveFeedback.textContent='Saving…';}
       try{
         const data=await request(headers,scope(),action,fields);
         if(target===revision){
-          draw(data,action==='save');
-          if(action==='save')alert.textContent='Hall Pass settings saved.';
+          const view=data.viewPending&&state?{...state,config:data.config}:data;
+          draw(view,saving);
+          if(saving){
+            const {starts,ends,first_minutes,last_minutes}=data.config;
+            const minuteOf=time=>Number(time.slice(0,2))*60+Number(time.slice(3,5));
+            const noWindow=minuteOf(ends)-minuteOf(starts)<=first_minutes+last_minutes;
+            saveFeedback.textContent='Hall Pass settings saved for '+choose.selectedOptions[0].text+'.'+
+              (noWindow?' The bell restrictions cover the full class period.':'');
+          }
         }
-      }catch(error){if(target===revision)alert.textContent=error.message;}
-      finally{writing=false;if(target!==revision)void refresh();}
+      }catch(error){
+        if(target===revision)(saving?saveFeedback:alert).textContent=error.message;
+      }finally{
+        writing=false;
+        if(saving){save.disabled=false;choose.disabled=false;}
+        if(target!==revision)void refresh();
+      }
     }
+    form.addEventListener('invalid',event=>{
+      if(event.target===form.querySelector('input:invalid')){
+        const label=event.target.closest('label')?.firstChild?.textContent;
+        saveFeedback.textContent=label?label+'. '+event.target.validationMessage:event.target.validationMessage;
+      }
+    },true);
     form.addEventListener('submit',event=>{
       event.preventDefault();
       const values=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.type==='checkbox'?input.checked:

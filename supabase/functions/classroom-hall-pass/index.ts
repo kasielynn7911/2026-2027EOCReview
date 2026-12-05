@@ -58,14 +58,33 @@ async function studentFor(scope:string,hash:string){
 }
 function enrollment(data:any,scope:string){
   const clock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
-  const limits={first_minutes:[0,60],last_minutes:[0,60],daily_limit:[1,20],weekly_limit:[1,50],overdue_minutes:[1,60],capacity:[1,10]};
-  if(!data||!clock.test(data.starts)||!clock.test(data.ends)||
-    Object.entries(limits).some(([key,[min,max]])=>!Number.isInteger(data[key])||data[key]<min||data[key]>max)||
-    minutes(data.ends)-minutes(data.starts)<=data.first_minutes+data.last_minutes||
-    data.daily_limit>data.weekly_limit||!Array.isArray(data.destinations)||data.destinations.length===0||
-    !data.destinations.every((choice:unknown)=>destinations.includes(choice as string)))return null;
-  return {scope,starts:data.starts,ends:data.ends,enabled:data.enabled===true,delegate:!isBio(scope)&&data.delegate===true,remind:data.remind===true,
-    destinations:[...new Set(data.destinations)],...Object.fromEntries(Object.keys(limits).map(key=>[key,data[key]]))};
+  if(!data||typeof data.starts!=="string"||typeof data.ends!=="string"||!clock.test(data.starts)||!clock.test(data.ends)){
+    return {error:"Enter a class start and end time."};
+  }
+  if(minutes(data.ends)<=minutes(data.starts))return {error:"Class end time must be later than class start time."};
+  const limits={
+    first_minutes:[0,60,"Minutes blocked after class starts"],
+    last_minutes:[0,60,"Minutes blocked before dismissal"],
+    daily_limit:[1,20,"Daily pass limit"],
+    weekly_limit:[1,50,"Weekly pass limit"],
+    overdue_minutes:[1,60,"Overdue alert time"],
+    capacity:[1,10,"Maximum students out"]
+  } as const;
+  for(const [key,[min,max,label]] of Object.entries(limits)){
+    if(!Number.isInteger(data[key])||data[key]<min||data[key]>max){
+      return {error:label+" must be a whole number from "+min+" to "+max+"."};
+    }
+  }
+  if(!Array.isArray(data.destinations)||!data.destinations.length||
+    !data.destinations.every((choice:unknown)=>destinations.includes(choice as string))){
+    return {error:"Select at least one Hall Pass destination."};
+  }
+  return {row:{scope,starts:data.starts,ends:data.ends,enabled:data.enabled===true,delegate:!isBio(scope)&&data.delegate===true,
+    remind:data.remind===true,destinations:[...new Set(data.destinations)],
+    ...Object.fromEntries(Object.keys(limits).map(key=>[key,data[key]]))}};
+}
+function noPassWindow(config:any){
+  return minutes(config.ends)-minutes(config.starts)<=config.first_minutes+config.last_minutes;
 }
 async function teacherView(scope:string,config:any,owner:boolean){
   const recent=new Date(Date.now()-40*86400000).toISOString();
@@ -76,7 +95,7 @@ async function teacherView(scope:string,config:any,owner:boolean){
       .eq("status","returned").gte("left_at",recent).order("left_at",{ascending:false}).limit(250)
   ]);
   const date=new Date(),clock=minutes(localClock.format(date));
-  const bell=Boolean(config&&(['Sat','Sun'].includes(weekday.format(date))||clock<minutes(config.starts)+config.first_minutes||
+  const bell=Boolean(config&&(noPassWindow(config)||['Sat','Sun'].includes(weekday.format(date))||clock<minutes(config.starts)+config.first_minutes||
     clock>=minutes(config.ends)-config.last_minutes));
   const active=take(running).filter((visit:any)=>visit.status==='out'||localDate(new Date(visit.requested_at))===localDate(date));
   return {config,owner,active,history:take(past),bell};
@@ -160,10 +179,15 @@ Deno.serve(async req=>{
       if(action==="teacher")return ok(await teacherView(scope,config,teacher.owner));
       if(action==="save"){
         if(!teacher.owner)return fail("Only the dashboard owner can edit Hall Pass settings.",403);
-        const row=enrollment(body.settings,scope);
-        if(!row)return fail("Check the class times, destinations, and daily and weekly limits.");
-        take(await db.from(settings).upsert(row));
-        return ok(await teacherView(scope,row,teacher.owner));
+        const {row,error}=enrollment(body.settings,scope);
+        if(!row)return fail(error||"Check the Hall Pass settings and try again.");
+        const saved=take(await db.from(settings).upsert(row).select("*").single());
+        try{
+          return ok({...await teacherView(scope,saved,teacher.owner),saved:true});
+        }catch{
+          // A visit-list error cannot undo a confirmed settings write.
+          return ok({config:saved,owner:teacher.owner,active:[],history:[],bell:true,saved:true,viewPending:true});
+        }
       }
       if(action==="push_key")return ok({publicKey:(await pushKeys()).public_key});
       if(action==="subscribe"){
