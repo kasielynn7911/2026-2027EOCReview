@@ -65,6 +65,7 @@
       document.querySelector('#teacher-' + name).value = settings[name];
     }
     root.style.setProperty('--teacher-accent-text', foreground(settings.accent));
+    root.style.setProperty('--teacher-text-surface', foreground(settings.textColor));
     root.style.setProperty('--teacher-secondary-text', foreground(settings.secondary));
     root.style.setProperty('--teacher-zoom', Number(settings.zoom) / 100);
     const generic = ['system-ui', 'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy'].includes(settings.font);

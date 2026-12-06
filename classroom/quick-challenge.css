@@ -1,7 +1,7 @@
 .quick-challenge>summary{display:flex;align-items:center;gap:.75rem;cursor:pointer;padding:.8rem 1rem;font-weight:800}
 .dashboard-tools>.quick-challenge>summary{background:#ddd7ff;color:#221540}
 .dashboard-neon .dashboard-tools>.quick-challenge>summary{background:#cab3ff;color:#20153a}
-.quick-mark{display:inline-grid;place-items:center;width:3.4rem;aspect-ratio:16/9;border-radius:.4rem;background:#1f2230;color:#fff;font-variant-numeric:tabular-nums;font-size:1.15rem}
+.quick-thumbnail{display:block;flex:0 0 4.5rem;width:4.5rem;max-width:32%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.45rem;background:#1f2230}
 .quick-body{min-width:0}
 .quick-body [hidden]{display:none!important}
 .quick-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem;margin:.65rem 0}

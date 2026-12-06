@@ -1,6 +1,7 @@
 'use strict';
 (() => {
   const {el,button,field,letter,call}=window.ClassLockIn;
+  const thumbnail=new URL('thumbnails/quick-challenge.webp',document.currentScript.src).href;
   const blocks=['1','3','4','5'];
   const points=(options,active)=>{
     options.forEach((choice,index)=>choice.classList.toggle('quick-right',active===index));
@@ -27,8 +28,9 @@
     const teacher=Boolean(classes);
     const panel=el('details');panel.className='panel quick-challenge';
     panel.id=teacher?'teacher-quick-challenge':'student-quick-challenge';
-    const summary=el('summary');const mark=el('span','05');mark.className='quick-mark';mark.setAttribute('aria-hidden','true');
-    summary.append(mark,el('strong','Quick Challenge'));
+    const summary=el('summary');
+    const art=Object.assign(el('img'),{className:'quick-thumbnail',src:thumbnail,alt:'',width:96,height:54});
+    summary.append(art,el('strong','Quick Challenge'));
     const body=el('div');body.className='dashboard-tool-content quick-body';
     const section=el('select'),notice=el('p');notice.setAttribute('role','status');
     const stage=el('section'),bar=el('div'),stateLabel=el('p'),clock=el('time');

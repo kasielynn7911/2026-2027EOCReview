@@ -59,3 +59,28 @@ header .dashboard-heading { display: flex; align-items: center; justify-content:
 :root[data-teacher-font-italic] body,
 :root[data-teacher-font-italic] body * { font-style: italic !important; }
 .appearance-grid label:has(input[type=checkbox]) { display: block; }
+
+.teacher-dashboard-header .dashboard-title-block {
+  min-inline-size:0;
+  max-inline-size:100%;
+  padding:.45rem 0;
+  overflow-wrap:anywhere;
+}
+:root[data-teacher-header-pattern]:not([data-teacher-header-pattern="none"]) .teacher-dashboard-header .dashboard-title-block {
+  padding:.85rem clamp(.85rem,3vw,1.35rem);
+  border-radius:.7rem;
+  background:var(--teacher-accent,#49216d);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--teacher-accent-text,#fff) 27%,transparent);
+}
+:root[data-teacher-text-override] .teacher-dashboard-header .dashboard-title-block {
+  padding:.85rem clamp(.85rem,3vw,1.35rem);
+  border-radius:.7rem;
+  background:var(--teacher-text-surface);
+}
+.teacher-dashboard-header .dashboard-title-block h1 { font-weight:900 !important; line-height:1.1; }
+.teacher-dashboard-header .dashboard-title-block > div { font-weight:800 !important; }
+.teacher-dashboard-header .dashboard-header-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.65rem; }
+.teacher-dashboard-header .dashboard-header-actions > button { margin:0 !important; font-weight:800 !important; }
+:root[data-teacher-text-override] .teacher-dashboard-header .dashboard-header-actions > button {
+  background:var(--teacher-text-surface) !important;
+}
