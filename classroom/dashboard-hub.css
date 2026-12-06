@@ -1,20 +1,22 @@
-.dashboard-tools,.dashboard-destinations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.85rem;margin:0 0 1rem;align-items:start}
+.dashboard-tools,.dashboard-destinations{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:.85rem;margin:0 0 1rem;align-items:stretch}
 .dashboard-tools>details,.dashboard-destination{min-width:0;border:1px solid #aab3c7;border-radius:.85rem;background:#fff;color:#241c35;box-shadow:0 3px 10px #27203512}
 .dashboard-tools>details{padding:0;margin:0;overflow:hidden}
-.dashboard-tools>details>summary,.dashboard-destination{min-height:4.25rem;padding:1rem 1.1rem;box-sizing:border-box}
-.dashboard-tools>details>summary{font-size:1.05rem;font-weight:800;cursor:pointer;list-style-position:inside;background:#e7edf8;color:#201835}
+.dashboard-tools>details>summary,.dashboard-destination{min-height:5.5rem;padding:.8rem 1.1rem;box-sizing:border-box}
+.dashboard-tools>details:not([open])>summary{height:100%}
+.dashboard-tools>details[open]{grid-column:1/-1;order:1}
+.dashboard-tools>details>summary{align-content:center;font-size:1.05rem;font-weight:800;cursor:pointer;list-style-position:inside;background:#e7edf8;color:#201835}
 .dashboard-tools>#teacher-hall-pass>summary{background:#fae8c2;color:#3a2c16}
 .dashboard-tools>#teacher-lesson>summary{background:#dceee7;color:#193c2f}
 .dashboard-neon .dashboard-tools>#teacher-lesson>summary{background:#ff6dc7;color:#2d1231}
 .dashboard-neon .dashboard-tools>#teacher-game-builder>summary{background:#63f5e3;color:#073830}
 .dashboard-neon .dashboard-tools>#teacher-hall-pass>summary{background:#f3ff6b;color:#292c0c}
 .dashboard-tool-content{padding:.85rem 1rem}
-.dashboard-tools #teacher-game-builder[open],.dashboard-tools #teacher-lesson[open],.dashboard-tools #teacher-hall-pass[open]{grid-column:1/-1;grid-row:2}
-.dashboard-tools #teacher-game-builder:not([open]),.dashboard-tools #teacher-lesson:not([open]),.dashboard-tools #teacher-hall-pass:not([open]){grid-row:1}
 .dashboard-destination{display:flex;gap:.85rem;align-items:center;min-height:6rem;font-weight:650;text-decoration:none}
 .dashboard-destination >span,.dashboard-destination strong,.dashboard-destination span span{display:block}
 .dashboard-destination span span{font-size:.86rem;font-weight:500;margin-top:.3rem}
-.dashboard-destination img{width:4.5rem;max-width:30%;aspect-ratio:1.25;object-fit:cover;border-radius:.45rem}
+.dashboard-destination img,.dashboard-tools .daily-cover{
+  display:block;flex:0 0 4.5rem;width:4.5rem;max-width:30%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.45rem
+}
 .dashboard-neon .dashboard-destination[data-tone=blue]{background:#84caff}
 .dashboard-neon .dashboard-destination[data-tone=mint]{background:#a2fca5}
 .dashboard-neon .dashboard-destination[data-tone=orange]{background:#ffc078}
@@ -39,8 +41,5 @@
 .hall-pass-content input[type=checkbox]{margin-left:.5rem}
 @media(max-width:720px){
   .dashboard-tools,.dashboard-destinations{grid-template-columns:1fr}
-  .dashboard-tools>details:is(#teacher-lesson,#teacher-game-builder,#teacher-hall-pass),
-  .dashboard-tools>details:is(#teacher-lesson,#teacher-game-builder,#teacher-hall-pass)[open]{grid-row:auto;grid-column:1}
 }
-.dashboard-destinations{align-items:stretch}
 .dashboard-tools>details#teacher-lesson{padding:0;margin:0}

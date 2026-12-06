@@ -1,6 +1,7 @@
 .daily-work summary{display:flex;align-items:center;gap:.65rem;font-weight:800;cursor:pointer}
 .daily-work summary::before{content:'▸'}.daily-work[open] summary::before{content:'▾'}
-.daily-cover{width:86px;height:50px;object-fit:cover;border-radius:7px}
+.daily-cover{display:block;flex:0 0 4.5rem;width:4.5rem;max-width:30%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.45rem}
+.daily-work summary::before{flex:none}
 .daily-content{padding:.65rem 0;min-width:0}.dashboard-tool-content.daily-content{padding:.85rem}
 .daily-fields,.daily-checkpoint{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.7rem;margin:.65rem 0}
 .daily-work label:not(.daily-choice){display:grid;gap:.25rem;font-weight:650}
@@ -22,4 +23,3 @@
 .dashboard-neon .dashboard-tools>#teacher-bellwork>summary{background:#f9f87b;color:#272918}
 .dashboard-neon .dashboard-tools>#teacher-exit-ticket>summary{background:#ffb47c;color:#3a2515}
 .dashboard-neon .dashboard-tools>#teacher-video>summary{background:#99d8ff;color:#122b44}
-.dashboard-tools>.daily-work[open]{grid-column:1/-1}

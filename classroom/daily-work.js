@@ -45,7 +45,7 @@ function answerMenu(){
 function mediaLabel(parent,source){
   if(!source.url)return;
   if(source.download){
-    const link=el('a','Download '+source.name);link.href=source.url;link.rel='noreferrer';parent.replaceChildren(link);
+    const link=el('a','Download '+source.name);link.href=source.url;link.rel='noreferrer';link.download=source.name;parent.replaceChildren(link);
   }else if(source.type==='application/pdf'){
     parent.replaceChildren(Object.assign(el('iframe'),{src:source.url,title:source.name||'Question PDF'}));
   }else{
@@ -75,8 +75,14 @@ function teacherPanel({kind,label,options}){
     const code=line.trim().match(/^[\w.:-]+/)?.[0];
     if(code)standards.append(new Option(line.trim(),code));
   }
-  const prompt=Object.assign(el('textarea'),{maxLength:2500,rows:3});
-  const file=input('file',{accept:video?'.mp4,.webm':'.pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp,.tif,.tiff,.heic,.heif'});
+  const prompt=Object.assign(el('textarea'),{maxLength:2500,rows:3,placeholder:useLibrary?'For a packet, enter the question number or directions.':''});
+  const file=input('file',video?{accept:'.mp4,.webm'}:{});
+  const useLibrary=!video&&subject!=='biology';
+  const packetMenu=el('select');
+  const packets=new Map();
+  const emptyPacket=new Option('Choose by standard','');
+  packetMenu.append(emptyPacket);
+  let libraryLoading=false;
   const focus=input('checkbox',{checked:true});
   const focusLabel=field('Enable Lockstep Focus when posted',focus);
   focusLabel.className='daily-choice';
@@ -97,6 +103,37 @@ function teacherPanel({kind,label,options}){
     if(previewObject){URL.revokeObjectURL(previewObject);previewObject=null;}
     preview.replaceChildren();preview.hidden=true;
   }
+  let selectedPacket='';
+  async function loadPackets(){
+    if(!useLibrary||packets.size||libraryLoading||!signedIn()||!section.value)return;
+    libraryLoading=true;
+    try{
+      const {packets:catalog}=await api(scopeFor(section.value),'catalog',kind,day.value,headers,{teacher:true});
+      const groups=new Map();
+      for(const packet of catalog){
+        packets.set(packet.id,packet);
+        if(!groups.has(packet.standard)){
+          const group=el('optgroup');group.label=packet.standard;groups.set(packet.standard,group);
+          packetMenu.append(group);
+        }
+        groups.get(packet.standard).append(new Option(packet.name,packet.id));
+      }
+      packetMenu.value=selectedPacket;
+    }catch(error){notice.textContent=error.message;}
+    finally{libraryLoading=false;}
+  }
+  packetMenu.addEventListener('change',()=>{
+    selectedPacket=packetMenu.value;
+    const packet=packets.get(selectedPacket);
+    if(packet){
+      standard.value=packet.standard;
+      file.value='';
+    }
+    stopPreview();
+  });
+  file.addEventListener('change',()=>{
+    if(file.files[0]){selectedPacket='';packetMenu.value='';stopPreview();}
+  });
   function checkpoint(data={}){
     const group=el('fieldset'),row=el('div');row.className='daily-checkpoint';
     const time=input('text',{value:data.time?duration(data.time):'',placeholder:'1:30',required:true});
@@ -118,12 +155,16 @@ function teacherPanel({kind,label,options}){
       ...options.map((choice,index)=>field('Choice '+letter(index),choice)),field('Correct choice',correct));
     group.append(label,row,capture,remove);markers.append(group);checkpoints.push(item);
   }
-  const previewBtn=button(video?'Preview video':'Preview posted attachment',()=>void perform(async(scope,date)=>{
+  const previewBtn=button(video?'Preview video':'Preview attachment',()=>void perform(async(scope,date)=>{
     stopPreview();
     let source;
     if(file.files[0]){
-      previewObject=URL.createObjectURL(file.files[0]);
-      source={url:previewObject,type:file.files[0].type,name:file.files[0].name};
+      const chosen=file.files[0],type=chosen.type||(/\.pdf$/i.test(chosen.name)?'application/pdf':'');
+      const inline=/^(?:application\/pdf|image\/(?:png|jpeg|webp|gif|avif|bmp))$/.test(type);
+      previewObject=URL.createObjectURL(inline||video?chosen:chosen.slice(0,chosen.size,'application/octet-stream'));
+      source={url:previewObject,type,name:chosen.name,download:!video&&!inline};
+    }else if(selectedPacket){
+      source=await api(scope,'packet',kind,date,headers,{teacher:true,packet:selectedPacket});
     }else if(video&&youtube.value){
       const {youtubeId}=await videoTools();const id=youtubeId(youtube.value);
       if(!id)throw Error('Enter a valid YouTube video link.');
@@ -139,7 +180,8 @@ function teacherPanel({kind,label,options}){
   grid.append(field('Class',section),field('Activity date',day),field('Title',title),field('Standard',standard),standards,
     field(video?'Directions (optional)':'Question or directions',prompt),
     ...(video?[field('YouTube link (or upload a video)',youtube)]:[]),
-    field(video?'Upload MP4 or WebM, up to 50 MB':'Upload a PDF or image, up to 15 MB',file),
+    ...(useLibrary?[field('Additional A1 packets',packetMenu)]:[]),
+    field(video?'Upload MP4 or WebM, up to 50 MB':'Upload your own file, up to 15 MB',file),
     focusLabel,previewBtn);
   if(video){
     checkpoint();
@@ -154,7 +196,7 @@ function teacherPanel({kind,label,options}){
   function fill(activity){
     current=activity;title.value=activity?.title||label;
     standard.value=activity?.standard||'';prompt.value=activity?.prompt||'';focus.checked=activity?.focus??true;
-    file.value='';stopPreview();
+    file.value='';selectedPacket=activity?.asset?.packet||'';packetMenu.value=selectedPacket;stopPreview();
     if(video){
       youtube.value=activity?.video?.youtube?'https://www.youtube.com/watch?v='+activity.video.youtube:'';
       checkpoints.length=0;markers.replaceChildren();
@@ -257,15 +299,17 @@ function teacherPanel({kind,label,options}){
         payload.video=id?{youtube:id}:{file:asset};payload.checkpoints=markerList;
       }else{
         payload.choices=answers.map(option=>option.value);payload.answer=Number(key.value);
-        payload.asset=await upload(scope,date)||current?.asset||null;
+        payload.asset=selectedPacket?{packet:selectedPacket}:await upload(scope,date)
+          ||(current?.asset?.packet?null:current?.asset)||null;
+        if(selectedPacket&&!prompt.value.trim())throw Error('Enter the question number or directions students should follow in the packet.');
       }
       await api(scope,'publish',kind,date,headers,payload);
       notice.textContent='Posted to the selected class for '+date+'.';
       await load(true);
     });
   });
-  for(const menu of [section,day])menu.addEventListener('change',()=>void load(true));
-  panel.addEventListener('toggle',()=>{if(panel.open)void load(true);else stopPreview();});
+  for(const menu of [section,day])menu.addEventListener('change',()=>{void load(true);void loadPackets();});
+  panel.addEventListener('toggle',()=>{if(panel.open){void load(true);void loadPackets();}else stopPreview();});
   setInterval(()=>{if(!document.hidden)void load();},5000);
   fill(null);
 }

@@ -1,7 +1,16 @@
+import {a1Packets} from "./daily-a1.ts";
+
 const attachmentTypes:Record<string,string>={
   pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",
   webp:"image/webp",gif:"image/gif",avif:"image/avif",bmp:"image/bmp",
   tiff:"image/tiff",tif:"image/tiff",heic:"image/heic",heif:"image/heif"
+};
+const genericType="application/octet-stream";
+const downloadTypes=new Set([genericType,"image/tiff","image/heic","image/heif"]);
+const packetById=new Map(a1Packets.map(packet=>[packet.id,packet]));
+const typeFor=(extension:string,video:boolean)=>{
+  const types=video?videoTypes:attachmentTypes;
+  return Object.hasOwn(types,extension)?types[extension]:video?null:genericType;
 };
 const videoTypes:Record<string,string>={mp4:"video/mp4",webm:"video/webm"};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -13,15 +22,16 @@ const today=()=>{
 };
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
 const answerIndex=(value:unknown):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
-const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media"]);
+const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet"]);
 const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video"]);
 const checks="classroom_daily_checks", responses="classroom_daily_responses";
 
 function assetInfo(value:any,scope:string,kind:string,isVideo:boolean) {
   if(!value||typeof value.path!=="string")return null;
   const [directory,category,file,...extra]=value.path.split("/");
-  const type=(isVideo?videoTypes:attachmentTypes)[file?.split(".").at(-1)||""];
-  if(directory!==scope.replace(":","-")||category!==kind||!assetName.test(file||"")||extra.length||!type)return null;
+  const extension=file?.split(".").at(-1)||"";
+  const type=!isVideo&&extension==="bin"?genericType:typeFor(extension,isVideo);
+  if((!isVideo&&type===genericType&&extension!=="bin")||directory!==scope.replace(":","-")||category!==kind||!assetName.test(file||"")||extra.length||!type)return null;
   return {path:value.path,type,name:text(value.name,160)};
 }
 function choices(value:unknown){
@@ -53,8 +63,9 @@ async function dailyPlan(db:any,scope:string,kind:string,body:any){
     return {title,standard,prompt,focus:body.focus,choices:[],answer:null,asset:null,video:youtube?{youtube}:{file},checkpoints};
   }
   const options=choices(body.choices);
-  const asset=assetInfo(body.asset,scope,kind,false);
-  if(body.asset&&(!asset||!await storedAsset(db.storage.from("daily-check-files"),asset.path)))return null;
+  const packet=scope.startsWith("a:")&&typeof body.asset?.packet==="string"?packetById.get(body.asset.packet):null;
+  const asset=packet?{packet:packet.id,type:"application/pdf",name:packet.name}:assetInfo(body.asset,scope,kind,false);
+  if(body.asset&&!packet&&(!asset||!("path" in asset)||!await storedAsset(db.storage.from("daily-check-files"),asset.path)))return null;
   if(!options||!answerIndex(body.answer)||(!prompt&&!asset))return null;
   return {title,standard,prompt,choices:options,answer:body.answer,asset,focus:body.focus};
 }
@@ -69,15 +80,26 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   if(!forTeacher&&day>today())return reply(200,{activity:null,response:null});
 
   const isVideo=kind==="video";
+  const packetMedia=async(packet:{id:string,name:string},teacher:boolean)=>{
+    const path=packet.id+(teacher?"-teacher.pdf":"-student.pdf");
+    const result=read(await db.storage.from("daily-a1-packets").createSignedUrl(path,3600));
+    return reply(200,{url:result.signedUrl,type:"application/pdf",name:packet.name,download:false});
+  };
+  if(action==="daily_catalog"||action==="daily_packet"){
+    if(isVideo||!scope.startsWith("a:"))return fail(404,"This class does not have an Additional A1 library.");
+    if(action==="daily_catalog")return reply(200,{packets:a1Packets});
+    const packet=packetById.get(body.packet);
+    return packet?await packetMedia(packet,true):fail(404,"Choose an Additional A1 packet.");
+  }
   const storage=db.storage.from(isVideo?"classroom-lesson-videos":"daily-check-files");
   if(action==="daily_upload"){
-    const name=text(body.name,160),extension=name.split(".").at(-1)?.toLowerCase()||"";
-    const type=(isVideo?videoTypes:attachmentTypes)[extension];
-    if(!type)return fail(400,isVideo?"Choose an MP4 or WebM video.":"Choose a PDF or a supported image file.");
+    const name=text(body.name,160).replace(/[\u0000-\u001f\u007f]/g,""),extension=name.includes(".")?name.split(".").at(-1)?.toLowerCase()||"":"";
+    const type=typeFor(extension,isVideo);
+    if(!name||!type)return fail(400,isVideo?"Choose an MP4 or WebM video.":"Choose an attachment.");
     const size=Number(body.size);
     if(!Number.isInteger(size)||size<1||size>(isVideo?50:15)*1024*1024)
       return fail(400,isVideo?"Choose a video up to 50 MB.":"Choose a file up to 15 MB.");
-    const path=scope.replace(":","-")+"/"+kind+"/"+crypto.randomUUID()+"."+extension;
+    const path=scope.replace(":","-")+"/"+kind+"/"+crypto.randomUUID()+"."+(type===genericType?"bin":extension);
     const signed=read(await storage.createSignedUploadUrl(path));
     return reply(200,{url:signed.signedUrl,asset:{path,name,type}});
   }
@@ -119,7 +141,11 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
     if(activity.video?.youtube)return reply(200,{youtube:activity.video.youtube});
     const file=activity.video?.file||activity.asset;
     if(!file)return fail(404,"This activity does not have an attachment.");
-    const download=["image/tiff","image/heic","image/heif"].includes(file.type);
+    if(file.packet){
+      const packet=packetById.get(file.packet);
+      return packet?await packetMedia(packet,forTeacher):fail(404,"This packet is unavailable.");
+    }
+    const download=downloadTypes.has(file.type);
     const result=read(await storage.createSignedUrl(file.path,isVideo?14400:3600,download?{download:file.name}:undefined));
     return reply(200,{url:result.signedUrl,type:file.type,name:file.name,download});
   }
