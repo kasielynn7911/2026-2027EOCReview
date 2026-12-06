@@ -2,7 +2,8 @@
 (()=>{
 const base=new URL('./',document.currentScript.src);
 const definitions=[['bellwork','Bellwork'],['exit-ticket','Exit Tickets'],['video','Video Lessons']];
-const {el,button,field,call,letter}=window.ClassLockIn;
+const {el,button,field,call}=window.ClassLockIn;
+const letter=index=>'ABCDEFGH'[index];
 const localDay=()=>{
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'})
     .formatToParts(new Date()).map(part=>[part.type,part.value]));
@@ -125,12 +126,42 @@ function teacherPanel({kind,label,options}){
   const focus=input('checkbox',{checked:true});
   const focusLabel=field('Enable Lockstep Focus when posted',focus);
   focusLabel.className='daily-choice';
-  const answers=choiceFields(true),key=answerMenu(),youtube=input('url',{placeholder:'https://www.youtube.com/watch?v=…'});
+  const answers=[],choiceArea=el('div'),key=answerMenu(),youtube=input('url',{placeholder:'https://www.youtube.com/watch?v=…'});
   const preview=el('div');preview.className=video?'daily-preview daily-player':'daily-preview';preview.hidden=true;
   const markers=el('div');markers.className='daily-wide';
   const save=el('button','Post '+(video?'video lesson':kind==='bellwork'?'bellwork':'exit ticket'));save.type='submit';
   const checkpoints=[];
   let current=null,context='',requestId=0,working=false,polling=false,previewPlayer,previewObject,liveSignature='';
+  choiceArea.className='daily-fields daily-wide';
+  const addChoice=button('Add answer choice',()=>{
+    answers.push(input('text',{required:true,maxLength:500}));
+    drawChoices(key.value);
+    answers.at(-1).focus();
+  });
+  function drawChoices(selected=''){
+    key.replaceChildren(new Option('Choose the correct answer',''),
+      ...answers.map((_,i)=>new Option(letter(i),String(i))));
+    key.value=selected;
+    choiceArea.replaceChildren(...answers.map((choice,i)=>{
+      const row=el('div');
+      choice.readOnly=Boolean(selectedQuestion);
+      const remove=button('Delete choice '+letter(i),()=>{
+        const previous=key.value;
+        answers.splice(i,1);
+        drawChoices(previous===''||Number(previous)===i?'':String(Number(previous)-(Number(previous)>i?1:0)));
+      });
+      remove.disabled=answers.length<=2||Boolean(selectedQuestion);
+      row.append(field('Choice '+letter(i),choice),remove);
+      return row;
+    }));
+    choiceArea.append(addChoice,field('Correct choice',key));
+    addChoice.disabled=answers.length>=8||Boolean(selectedQuestion);
+    key.disabled=Boolean(selectedQuestion);
+  }
+  function setChoices(values,selected=''){
+    answers.splice(0,answers.length,...values.map(value=>input('text',{required:true,maxLength:500,value})));
+    drawChoices(selected);
+  }
   function selectClass(){
     const list=[...classes.options].filter(item=>item.value&&!['0','all'].includes(item.value));
     const desired=[section.value,classes.value].find(value=>list.some(item=>item.value===value));
@@ -173,12 +204,8 @@ function teacherPanel({kind,label,options}){
   }
   function applyQuestion(){
     const item=itemRows.find(row=>row.number===selectedQuestion);
-    for(const [i,choice] of answers.entries()){
-      if(item)choice.value=letter(i);
-      choice.readOnly=Boolean(item);
-    }
-    key.disabled=Boolean(item);
-    if(item)key.value=String(item.answer);
+    if(item)setChoices(['A','B','C','D'],String(item.answer));
+    else drawChoices(key.value);
   }
   itemMenu.addEventListener('change',()=>{
     selectedQuestion=itemMenu.value?Number(itemMenu.value):null;
@@ -259,7 +286,7 @@ function teacherPanel({kind,label,options}){
     checkpoint();
     grid.append(markers,button('Add checkpoint',()=>{if(checkpoints.length<20)checkpoint();}));
   }else{
-    grid.append(...answers.map((choice,index)=>field('Choice '+letter(index),choice)),field('Correct choice',key));
+    grid.append(choiceArea);
   }
   form.append(grid,preview,save);body.append(form,notice,live);mount.append(panel);
   selectClass();
@@ -278,10 +305,7 @@ function teacherPanel({kind,label,options}){
       checkpoints.length=0;markers.replaceChildren();
       for(const q of activity?.checkpoints?.length?activity.checkpoints:[{}])checkpoint(q);
     }else{
-      for(const [i,choice] of answers.entries())choice.value=activity?.choices?.[i]||letter(i);
-      key.value=Number.isInteger(activity?.answer)?String(activity.answer):'';
-      for(const choice of answers)choice.readOnly=Boolean(selectedQuestion);
-      key.disabled=Boolean(selectedQuestion);
+      setChoices(activity?.choices||['A','B','C','D'],Number.isInteger(activity?.answer)?String(activity.answer):'');
     }
   }
   function control(text,action,data){

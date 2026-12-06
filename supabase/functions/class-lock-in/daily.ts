@@ -22,7 +22,7 @@ const today=()=>{
   return parts.year+"-"+parts.month+"-"+parts.day;
 };
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
-const answerIndex=(value:unknown):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
+const answerIndex=(value:unknown,count=4):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<count;
 const teacherActions=new Set(["daily_status","daily_list","daily_upload","daily_publish","daily_delete","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item","daily_lock_answer"]);
 const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video","daily_draft"]);
 const checks="classroom_daily_checks", responses="classroom_daily_responses";
@@ -35,10 +35,10 @@ function assetInfo(value:any,scope:string,kind:string,isVideo:boolean) {
   if((!isVideo&&type===genericType&&extension!=="bin")||directory!==scope.replace(":","-")||category!==kind||!assetName.test(file||"")||extra.length||!type)return null;
   return {path:value.path,type,name:text(value.name,160)};
 }
-function choices(value:unknown){
-  if(!Array.isArray(value)||value.length!==4)return null;
+function choices(value:unknown,flexible=false){
+  if(!Array.isArray(value)||(flexible?(value.length<2||value.length>8):value.length!==4))return null;
   const options=value.map(option=>text(option,500));
-  return options.every(Boolean)&&new Set(options).size===4?options:null;
+  return options.every(Boolean)&&new Set(options).size===options.length?options:null;
 }
 async function storedAsset(bucket:any,path:string){
   const parts=path.split("/");
@@ -65,7 +65,7 @@ async function dailyPlan(db:any,scope:string,kind:string,body:any){
   }
   const timeLimitSeconds=body.timeLimitSeconds??(kind==="exit-ticket"?180:null);
   if(timeLimitSeconds!==null&&(!Number.isInteger(timeLimitSeconds)||timeLimitSeconds<60||timeLimitSeconds>(kind==="exit-ticket"?180:420)||timeLimitSeconds%60!==0))return null;
-  const options=choices(body.choices);
+  const options=choices(body.choices,true);
   const packet=scope.startsWith("a:")&&typeof body.asset?.packet==="string"?packetById.get(body.asset.packet):null;
   if(body.asset?.number!=null){
     const item=packet&&await findItem(db,packet.id,body.asset.number);
@@ -76,7 +76,7 @@ async function dailyPlan(db:any,scope:string,kind:string,body:any){
   }
   const asset=packet?{packet:packet.id,type:"application/pdf",name:packet.name}:assetInfo(body.asset,scope,kind,false);
   if(body.asset&&!packet&&(!asset||!("path" in asset)||!await storedAsset(db.storage.from("daily-check-files"),asset.path)))return null;
-  if(!options||!answerIndex(body.answer)||(!prompt&&!asset))return null;
+  if(!options||!answerIndex(body.answer,options.length)||(!prompt&&!asset))return null;
   return {title,standard,prompt,choices:options,answer:body.answer,asset,focus:body.focus,timeLimitSeconds};
 }
 
@@ -162,7 +162,7 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   }
   if(action==="daily_publish"){
     const plan=await dailyPlan(db,scope,kind,body);
-    if(!plan)return fail(400,isVideo?"Add a valid YouTube link or upload a video and complete the checkpoint questions.":"Enter a standard, question or uploaded file, four different choices, and the correct answer.");
+    if(!plan)return fail(400,isVideo?"Add a valid YouTube link or upload a video and complete the checkpoint questions.":"Enter a standard, question or uploaded file, 2 to 8 different choices, and the correct answer.");
     const id=read(await db.rpc("classroom_daily_publish",{p_scope:scope,p_kind:kind,p_day:day,p_content:plan}));
     return id?reply(200,{id}):fail(409,"Students have already started this activity. Choose another date to post a new one.");
   }
@@ -224,9 +224,9 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   if(["freeze","lock_answer"].includes(command)&&!uuid.test(body.player||""))return fail(400,"Choose a student to freeze.");
   if(command==="away"&&(!Number.isInteger(body.revision)||body.revision<0))return fail(400,"Refresh the activity.");
   if(command==="lock_answer"&&(!Number.isInteger(body.draftVersion)||body.draftVersion<1))return fail(400,"Choose a saved student answer.");
-  if(command==="draft"&&body.choice!==null&&!answerIndex(body.choice))return fail(400,"Choose a valid answer.");
+  if(command==="draft"&&body.choice!==null&&!answerIndex(body.choice,activity.choices.length))return fail(400,"Choose a valid answer.");
   const explanation=text(body.explanation,4000);
-  if(command==="submit"&&(!answerIndex(body.choice)||!explanation))return fail(400,"Choose an answer and explain your reasoning.");
+  if(command==="submit"&&(!answerIndex(body.choice,activity.choices.length)||!explanation))return fail(400,"Choose an answer and explain your reasoning.");
   if(command==="checkpoint"&&(!answerIndex(body.choice)||!Number.isInteger(body.index)||body.index<0))
     return fail(400,"Choose an answer for this checkpoint.");
   const ok=read(await db.rpc("classroom_daily_event",{
