@@ -237,7 +237,9 @@
         const key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-publicKey.length%4)%4)),letter=>letter.charCodeAt(0));
         const subscription=await worker.pushManager.getSubscription()??await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
         await request(headers,target,'subscribe',{subscription:subscription.toJSON()});
-        alert.textContent='Waitlist push alerts are on for this class on this device.';
+        alert.textContent=state?.owner&&target.startsWith('a:')?
+          'Waitlist push alerts are on for this class on this device for 30 days.':
+          'Waitlist push alerts are on for this class on this device.';
       }catch(error){alert.textContent=error.message;}
     }
     async function stopPush(){

@@ -1,5 +1,5 @@
 'use strict';
-window.initTeacherSettings=({openHallPass}={})=>{
+window.initTeacherSettings=({openHallPass,adminSharing}={})=>{
   const create=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
   const modal=create('dialog');
   modal.id='teacher-settings';
@@ -29,6 +29,7 @@ window.initTeacherSettings=({openHallPass}={})=>{
   };
   share.append(create('summary','Share with a teacher'),create('p','The trial uses sample data and its own browser-only game library.'),label,copy,status);
   modal.append(share);
+  if(adminSharing)modal.append(adminSharing);
   if(openHallPass){
     const hall=Object.assign(create('button','Open Hall Pass settings'),{type:'button',onclick:()=>{
       modal.close();

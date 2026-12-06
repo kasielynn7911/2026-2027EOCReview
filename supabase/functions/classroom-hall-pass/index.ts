@@ -138,11 +138,11 @@ function validSubscription(value:any){
   }catch{return false;}
 }
 async function pushWaitlist(scope:string,delegated:boolean){
-  const list=take(await db.from(subscriptions).select("teacher_hash,endpoint,subscription").eq("scope",scope).gt("expires_at",now()).limit(40));
+  const list=take(await db.from(subscriptions).select("teacher_hash,endpoint,subscription,owner_device").eq("scope",scope).gt("expires_at",now()).limit(40));
   if(!list.length)return;
   const key=await pushKeys();
   await Promise.all(list.map(async (device:any)=>{
-    const teacher=await teacherFor(scope,device.teacher_hash);
+    const teacher=device.owner_device&&!isBio(scope)?{owner:true}:await teacherFor(scope,device.teacher_hash);
     if(!teacher||!teacher.owner&&!delegated){
       await db.from(subscriptions).delete().eq("scope",scope).eq("endpoint",device.endpoint);
       return;
@@ -194,12 +194,17 @@ Deno.serve(async req=>{
         if(!config?.enabled)return fail("Enable Hall Pass for this class before turning on push alerts.");
         if(!validSubscription(body.subscription))return fail("This browser push subscription could not be verified.");
         const {endpoint,keys:deviceKeys}=body.subscription;
+        const owner_device=teacher.owner&&!isBio(scope);
+        const expires_at=owner_device?new Date(Date.now()+30*86400000).toISOString():teacher.expires;
         take(await db.from(subscriptions).upsert({scope,endpoint,subscription:{endpoint,keys:deviceKeys},
-          teacher_hash:hash,expires_at:teacher.expires},{onConflict:"scope,endpoint"}));
+          teacher_hash:hash,expires_at,owner_device},{onConflict:"scope,endpoint"}));
         return ok({subscribed:true});
       }
       if(action==="unsubscribe"){
-        take(await db.from(subscriptions).delete().eq("scope",scope).eq("teacher_hash",hash).eq("endpoint",body.endpoint||""));
+        const removal=db.from(subscriptions).delete().eq("scope",scope).eq("endpoint",body.endpoint||"");
+        if(teacher.owner&&!isBio(scope))removal.or("owner_device.eq.true,teacher_hash.eq."+hash);
+        else removal.eq("teacher_hash",hash);
+        take(await removal);
         return ok({subscribed:false});
       }
       if(typeof body.visit!=="string"||!uuidPattern.test(body.visit))return fail("Select an active request.");

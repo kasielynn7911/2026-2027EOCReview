@@ -1,5 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.1";
 import {dailyRequest} from "./daily.ts";
+import {observerRequest} from "./observer.ts";
 
 const db=createClient(Deno.env.get("SUPABASE_URL")||"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"");
 const origin="https://kasielynn7911.github.io";
@@ -178,6 +179,8 @@ Deno.serve(async request=>{
     if(raw.length>1900000)return error(413,"Choose a smaller lesson or question file.");
     let body;try{body=JSON.parse(raw);}catch{return error(400,"Invalid request.");}
     const {scope,action}=body||{};
+    if(typeof action==="string"&&action.startsWith("observer_"))
+      return await observerRequest({db,request,body,action,hash,read,reply});
     if(typeof scope!=="string"||!(/^a:(1|3|4|5|all)$/.test(scope)||(scope.startsWith("b:")&&uuid.test(scope.slice(2)))))
       return error(400,"Choose a class.");
     const forTeacher=body.teacher===true||action==="evidence";

@@ -1,0 +1,10 @@
+{
+  "name": "The Teachers Dashboard",
+  "short_name": "Teacher Dashboard",
+  "id": "./teacher.html",
+  "start_url": "./teacher.html#dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#49216d",
+  "background_color": "#f6f4fa"
+}
