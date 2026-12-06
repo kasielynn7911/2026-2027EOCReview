@@ -57,9 +57,18 @@
     let state={phase:'idle'},working=false,polling=false,request=0,target=0,explainTarget=0,previous='',previousSecond=null;
     const scope=()=>teacher?'a:'+section.value:studentScope;
     const api=(action,data={})=>call(scope(),'quick_'+action,{teacher,...data},headers());
-    const collapse=button('Close Quick Challenge',()=>{
+    function closeSection(){
       panel.open=false;summary.focus();summary.scrollIntoView({block:'nearest'});
-    });
+    }
+    if(teacher){
+      const controls=el('div');
+      controls.className='quick-section-controls';
+      controls.append(
+        el('p','After locking in an answer, students have 60 seconds to explain their reasoning. Read their responses in Private student results or Past questions.'),
+        button('Close section',closeSection)
+      );
+      body.prepend(controls);
+    }
     const past=el('details');past.className='quick-history';
     const pastMenu=el('select'),pastNotice=el('p'),pastView=el('div');
     pastNotice.setAttribute('role','status');
@@ -67,7 +76,7 @@
     older.hidden=true;
     past.append(el('summary','Past questions'),field('Completed question',pastMenu),older,pastNotice,pastView);
     if(teacher)body.append(past);
-    body.append(collapse);
+    body.append(button('Close section',closeSection));
     let pastVersion=0,historyOffset=0;
     async function loadHistory(append=false){
       if(!teacher||!past.open||!eligible()||!section.value)return;
