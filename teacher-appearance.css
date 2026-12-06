@@ -51,7 +51,10 @@ header .dashboard-heading { display: flex; align-items: center; justify-content:
 }
 
 :root[data-teacher-text-override] body,
-:root[data-teacher-text-override] body * { color: var(--teacher-textColor) !important; }
+/* Controls pair their text color with their own background. */
+:root[data-teacher-text-override] body :not(:is(button, button *, [role="button"], [role="button"] *)) {
+  color: var(--teacher-textColor) !important;
+}
 :root[data-teacher-text-override] body svg text { fill: var(--teacher-textColor) !important; }
 :root[data-teacher-text-override] body ::placeholder { color: var(--teacher-textColor); }
 :root[data-teacher-font-bold] body,
@@ -83,4 +86,5 @@ header .dashboard-heading { display: flex; align-items: center; justify-content:
 .teacher-dashboard-header .dashboard-header-actions > button { margin:0 !important; font-weight:800 !important; }
 :root[data-teacher-text-override] .teacher-dashboard-header .dashboard-header-actions > button {
   background:var(--teacher-text-surface) !important;
+  color:var(--teacher-textColor) !important;
 }
