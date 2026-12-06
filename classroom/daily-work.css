@@ -23,3 +23,4 @@
 .dashboard-neon .dashboard-tools>#teacher-bellwork>summary{background:#f9f87b;color:#272918}
 .dashboard-neon .dashboard-tools>#teacher-exit-ticket>summary{background:#ffb47c;color:#3a2515}
 .dashboard-neon .dashboard-tools>#teacher-video>summary{background:#99d8ff;color:#122b44}
+.daily-countdown{font-size:1.15rem;font-weight:750;font-variant-numeric:tabular-nums}

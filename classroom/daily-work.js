@@ -42,6 +42,9 @@ function answerMenu(){
     ...Array.from({length:4},(_,i)=>new Option(letter(i),String(i))));
   return keys;
 }
+function questionUrl(encoded){
+  return URL.createObjectURL(new Blob([Uint8Array.from(atob(encoded),char=>char.charCodeAt(0))],{type:'application/pdf'}));
+}
 function mediaLabel(parent,source){
   if(!source.url)return;
   if(source.download){
@@ -80,9 +83,15 @@ function teacherPanel({kind,label,options}){
   const file=input('file',video?{accept:'.mp4,.webm'}:{});
   const packetMenu=el('select');
   const packets=new Map();
-  const emptyPacket=new Option('Choose by standard','');
+  const emptyPacket=new Option('Choose a standard','');
   packetMenu.append(emptyPacket);
-  let libraryLoading=false;
+  const itemMenu=el('select'),itemField=field('Question',itemMenu);
+  const pacing=el('select');
+  const durations=kind==='exit-ticket'?[3,2,1]:[7,6,5,4,3,2,1];
+  pacing.append(...durations.map(minutes=>new Option(minutes+' min',String(minutes))));
+  if(kind==='bellwork')pacing.append(new Option('No countdown',''));
+  itemField.hidden=true;itemMenu.disabled=true;
+  let libraryLoading=false,itemVersion=0,itemRows=[];
   const focus=input('checkbox',{checked:true});
   const focusLabel=field('Enable Lockstep Focus when posted',focus);
   focusLabel.className='daily-choice';
@@ -103,27 +112,52 @@ function teacherPanel({kind,label,options}){
     if(previewObject){URL.revokeObjectURL(previewObject);previewObject=null;}
     preview.replaceChildren();preview.hidden=true;
   }
-  let selectedPacket='';
+  let selectedPacket='',selectedQuestion=null;
   async function loadPackets(){
     if(!useLibrary||packets.size||libraryLoading||!signedIn()||!section.value)return;
     libraryLoading=true;
     try{
       const {packets:catalog}=await api(scopeFor(section.value),'catalog',kind,day.value,headers,{teacher:true});
-      const groups=new Map();
       for(const packet of catalog){
         packets.set(packet.id,packet);
-        if(!groups.has(packet.standard)){
-          const group=el('optgroup');group.label=packet.standard;groups.set(packet.standard,group);
-          packetMenu.append(group);
-        }
-        groups.get(packet.standard).append(new Option(packet.name,packet.id));
+        packetMenu.append(new Option(packet.standard,packet.id));
       }
       packetMenu.value=selectedPacket;
     }catch(error){notice.textContent=error.message;}
     finally{libraryLoading=false;}
   }
+  async function loadItems(){
+    const request=++itemVersion;
+    itemRows=[];itemMenu.disabled=true;itemField.hidden=!selectedPacket;
+    itemMenu.replaceChildren(new Option('Loading questions…',''));
+    if(!selectedPacket)return;
+    try{
+      const {items}=await api(scopeFor(section.value),'items',kind,day.value,headers,{teacher:true,packet:selectedPacket});
+      if(request!==itemVersion)return;
+      itemRows=items;
+      itemMenu.replaceChildren(new Option(items.length?'Choose one question':'No indexed single-answer questions',''),
+        ...items.map(item=>new Option('Question '+item.number+(item.summary?' · '+item.summary:''),String(item.number))));
+      itemMenu.disabled=!items.length;
+      itemMenu.value=selectedQuestion==null?'':String(selectedQuestion);
+    }catch(error){if(request===itemVersion){notice.textContent=error.message;itemMenu.replaceChildren(new Option('Questions unavailable',''));}}
+  }
+  function applyQuestion(){
+    const item=itemRows.find(row=>row.number===selectedQuestion);
+    for(const [i,choice] of answers.entries()){
+      if(item)choice.value=letter(i);
+      choice.readOnly=Boolean(item);
+    }
+    key.disabled=Boolean(item);
+    if(item)key.value=String(item.answer);
+  }
+  itemMenu.addEventListener('change',()=>{
+    selectedQuestion=itemMenu.value?Number(itemMenu.value):null;
+    if(!selectedQuestion)key.value='';
+    applyQuestion();stopPreview();
+    if(selectedQuestion)previewBtn.click();
+  });
   packetMenu.addEventListener('change',()=>{
-    selectedPacket=packetMenu.value;
+    selectedPacket=packetMenu.value;selectedQuestion=null;key.value='';applyQuestion();void loadItems();
     const packet=packets.get(selectedPacket);
     if(packet){
       standard.value=packet.standard;
@@ -132,7 +166,7 @@ function teacherPanel({kind,label,options}){
     stopPreview();
   });
   file.addEventListener('change',()=>{
-    if(file.files[0]){selectedPacket='';packetMenu.value='';stopPreview();}
+    if(file.files[0]){selectedPacket='';selectedQuestion=null;packetMenu.value='';key.value='';applyQuestion();void loadItems();stopPreview();}
   });
   function checkpoint(data={}){
     const group=el('fieldset'),row=el('div');row.className='daily-checkpoint';
@@ -164,13 +198,14 @@ function teacherPanel({kind,label,options}){
       previewObject=URL.createObjectURL(inline||video?chosen:chosen.slice(0,chosen.size,'application/octet-stream'));
       source={url:previewObject,type,name:chosen.name,download:!video&&!inline};
     }else if(selectedPacket){
-      source=await api(scope,'packet',kind,date,headers,{teacher:true,packet:selectedPacket});
+      source=await api(scope,selectedQuestion?'item':'packet',kind,date,headers,{teacher:true,packet:selectedPacket,number:selectedQuestion});
     }else if(video&&youtube.value){
       const {youtubeId}=await videoTools();const id=youtubeId(youtube.value);
       if(!id)throw Error('Enter a valid YouTube video link.');
       source={youtube:id};
     }else if(current)source=await api(scope,'media',kind,date,headers,{teacher:true,id:current.id});
     if(!source)throw Error(video?'Choose a video first.':'Choose an attachment first.');
+    if(source.pdf){previewObject=questionUrl(source.pdf);source.url=previewObject;}
     preview.hidden=false;
     if(video){
       const {createLessonPlayer}=await videoTools();
@@ -180,7 +215,8 @@ function teacherPanel({kind,label,options}){
   grid.append(field('Class',section),field('Activity date',day),field('Title',title),field('Standard',standard),standards,
     field(video?'Directions (optional)':'Question or directions',prompt),
     ...(video?[field('YouTube link (or upload a video)',youtube)]:[]),
-    ...(useLibrary?[field('Question packets by standard',packetMenu)]:[]),
+    ...(useLibrary?[field('Question bank standard',packetMenu),itemField]:[]),
+    ...(!video?[field(kind==='bellwork'?'Bellwork countdown':'Exit ticket countdown',pacing)]:[]),
     field(video?'Upload MP4 or WebM, up to 50 MB':'Upload your own file, up to 15 MB',file),
     focusLabel,previewBtn);
   if(video){
@@ -196,7 +232,11 @@ function teacherPanel({kind,label,options}){
   function fill(activity){
     current=activity;title.value=activity?.title||label;
     standard.value=activity?.standard||'';prompt.value=activity?.prompt||'';focus.checked=activity?.focus??true;
-    file.value='';selectedPacket=activity?.asset?.packet||'';packetMenu.value=selectedPacket;stopPreview();
+    file.value='';selectedPacket=activity?.asset?.packet||'';selectedQuestion=activity?.asset?.number??null;
+    packetMenu.value=selectedPacket;stopPreview();
+    pacing.value=activity?.time_limit_seconds?String(activity.time_limit_seconds/60)
+      :kind==='exit-ticket'?'3':activity?'':'6';
+    if(useLibrary){if(panel.open)void loadItems();else itemField.hidden=true;}
     if(video){
       youtube.value=activity?.video?.youtube?'https://www.youtube.com/watch?v='+activity.video.youtube:'';
       checkpoints.length=0;markers.replaceChildren();
@@ -204,6 +244,8 @@ function teacherPanel({kind,label,options}){
     }else{
       for(const [i,choice] of answers.entries())choice.value=activity?.choices?.[i]||letter(i);
       key.value=Number.isInteger(activity?.answer)?String(activity.answer):'';
+      for(const choice of answers)choice.readOnly=Boolean(selectedQuestion);
+      key.disabled=Boolean(selectedQuestion);
     }
   }
   function control(text,action,data){
@@ -299,9 +341,12 @@ function teacherPanel({kind,label,options}){
         payload.video=id?{youtube:id}:{file:asset};payload.checkpoints=markerList;
       }else{
         payload.choices=answers.map(option=>option.value);payload.answer=Number(key.value);
-        payload.asset=selectedPacket?{packet:selectedPacket}:await upload(scope,date)
+        if(!video)payload.timeLimitSeconds=pacing.value?Number(pacing.value)*60:null;
+        if(selectedPacket&&!selectedQuestion&&!(current?.asset?.packet===selectedPacket&&!current?.asset?.number))
+          throw Error('Choose one question from the selected standard.');
+        payload.asset=selectedPacket?{packet:selectedPacket,number:selectedQuestion}:await upload(scope,date)
           ||(current?.asset?.packet?null:current?.asset)||null;
-        if(selectedPacket&&!prompt.value.trim())throw Error('Enter the question number or directions students should follow in the packet.');
+        if(selectedPacket&&!selectedQuestion&&!prompt.value.trim())throw Error('Enter the question number or directions students should follow in the packet.');
       }
       await api(scope,'publish',kind,date,headers,payload);
       notice.textContent='Posted to the selected class for '+date+'.';
@@ -323,7 +368,8 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
   const video=kind==='video',{panel,body}=shell(kind,label,false);
   const day=input('date',{value:localDay(),max:localDay()});
   const title=el('h3'),standard=el('p'),notice=msg(),start=button('Start activity',()=>void change('start'));
-  const content=el('div'),prompt=el('p'),media=el('div'),form=el('form');
+  const content=el('div'),prompt=el('p'),pace=el('p'),media=el('div'),form=el('form');
+  pace.hidden=true;pace.className='daily-countdown';
   media.className=video?'daily-player':'daily-preview';
   const questions=el('fieldset'),question=el('legend','Choose an answer'),answers=el('div');
   answers.className='daily-answers';
@@ -332,17 +378,18 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
   const play=button('Start video',()=>{wanted=true;needsTap=false;play.hidden=true;resume();});
   const videoStatus=msg();
   questions.append(question,answers,field(video?'Explain your answer (optional)':'Explain your answer',explanation),submit);
-  form.append(questions);content.append(prompt,media,play,videoStatus,form);
+  form.append(questions);content.append(pace,prompt,media,play,videoStatus,form);
   body.append(field('Activity date',day),title,standard,notice,start,content);anchor.before(panel);
   panel.hidden=true;
   let state,request=0,busy=false,polling=false,departing=false,left=false,mediaFor='',signature='',
-    player=null,loadingMedia=false,mediaFailed=false,wanted=false,gate=null,appliedStart=false,pausedByPolicy=false,finished=false,needsTap=false,reachable=false;
+    player=null,loadingMedia=false,mediaFailed=false,wanted=false,gate=null,appliedStart=false,pausedByPolicy=false,finished=false,needsTap=false,reachable=false,questionObject=null;
   const frozen=()=>Boolean(state?.response?.frozen||state?.activity?.paused||left);
   const active=()=>Boolean(reachable&&state?.response&&!state.response.submitted_at&&!frozen());
   const canPlay=()=>active()&&video&&wanted&&gate===null&&panel.open&&!document.hidden&&!finished;
   function resume(){if(player&&canPlay())void player.play();}
   function resetMedia(){
     player?.destroy();player=null;media.replaceChildren();mediaFor='';mediaFailed=false;
+    if(questionObject){URL.revokeObjectURL(questionObject);questionObject=null;}
     wanted=false;needsTap=false;gate=null;appliedStart=false;finished=false;pausedByPolicy=false;
     play.textContent='Start video';play.hidden=true;videoStatus.textContent='';
   }
@@ -353,7 +400,7 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
     signature=next;form.reset();question.textContent=text;
     answers.replaceChildren(...choices.map((answer,index)=>{
       const option=input('radio',{name:'choice',value:index,required:true});
-      const label=el('label',letter(index)+'. '+answer);
+      const label=el('label',state?.activity?.singleQuestion?letter(index):letter(index)+'. '+answer);
       label.className='daily-choice';label.prepend(option);
       return label;
     }));
@@ -408,12 +455,25 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
         }
         appliedStart=true;
         play.hidden=false;
-      }else mediaLabel(media,source);
+      }else {
+        if(source.pdf){questionObject=questionUrl(source.pdf);source.url=questionObject;}
+        mediaLabel(media,source);
+      }
       mediaFor=id;
     }catch(error){if(id===state?.activity?.id){mediaFailed=true;notice.textContent=error.message;}}
     finally{loadingMedia=false;}
   }
+  function updatePace(){
+    const limit=state?.activity?.timeLimitSeconds;
+    const started=Date.parse(state?.response?.startedAt);
+    pace.hidden=!limit||!Number.isFinite(started)||!active();
+    if(pace.hidden)return;
+    const seconds=Math.max(0,limit-Math.max(0,Math.floor((Date.now()-started)/1000)));
+    pace.textContent=seconds?duration(seconds)+' left':'Time is up. Submit when ready.';
+  }
+  if(!video)setInterval(updatePace,1000);
   function paint(){
+    updatePace();
     const {activity,response}=state||{};
     title.textContent=activity?.title||label;
     standard.textContent=activity?.standard?'Standard '+activity.standard:'';
@@ -428,7 +488,7 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
       if(player){if(wanted)pausedByPolicy=true;player.pause();}
       return;
     }
-    prompt.textContent=activity.prompt||'';
+    prompt.textContent=activity.prompt||(activity.singleQuestion?'Read the question and choose A, B, C, or D in the order shown.':'');
     media.hidden=!activity.hasMedia;
     questions.disabled=busy;
     play.hidden=!video||!player||gate!==null||wanted&&!needsTap;

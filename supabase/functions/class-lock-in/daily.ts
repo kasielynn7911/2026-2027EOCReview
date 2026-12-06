@@ -1,4 +1,5 @@
 import {a1Packets} from "./daily-a1.ts";
+import {PDFDocument} from "npm:pdf-lib@1.17.1";
 
 const attachmentTypes:Record<string,string>={
   pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",
@@ -22,7 +23,7 @@ const today=()=>{
 };
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
 const answerIndex=(value:unknown):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
-const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet"]);
+const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item"]);
 const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video"]);
 const checks="classroom_daily_checks", responses="classroom_daily_responses";
 
@@ -62,12 +63,31 @@ async function dailyPlan(db:any,scope:string,kind:string,body:any){
     if(!youtube&&(!file||!await storedAsset(db.storage.from("classroom-lesson-videos"),file.path)))return null;
     return {title,standard,prompt,focus:body.focus,choices:[],answer:null,asset:null,video:youtube?{youtube}:{file},checkpoints};
   }
+  const timeLimitSeconds=body.timeLimitSeconds??(kind==="exit-ticket"?180:null);
+  if(timeLimitSeconds!==null&&(!Number.isInteger(timeLimitSeconds)||timeLimitSeconds<60||timeLimitSeconds>(kind==="exit-ticket"?180:420)||timeLimitSeconds%60!==0))return null;
   const options=choices(body.choices);
   const packet=scope.startsWith("a:")&&typeof body.asset?.packet==="string"?packetById.get(body.asset.packet):null;
+  if(body.asset?.number!=null){
+    const item=packet&&await findItem(db,packet.id,body.asset.number);
+    if(!packet||!item)return null;
+    const name=packet.standard+" · Question "+item.number;
+    return {title,standard:packet.standard,prompt,choices:["A","B","C","D"],answer:item.answer,
+      asset:{packet:packet.id,number:item.number,type:"application/pdf",name},focus:body.focus,timeLimitSeconds};
+  }
   const asset=packet?{packet:packet.id,type:"application/pdf",name:packet.name}:assetInfo(body.asset,scope,kind,false);
   if(body.asset&&!packet&&(!asset||!("path" in asset)||!await storedAsset(db.storage.from("daily-check-files"),asset.path)))return null;
   if(!options||!answerIndex(body.answer)||(!prompt&&!asset))return null;
-  return {title,standard,prompt,choices:options,answer:body.answer,asset,focus:body.focus};
+  return {title,standard,prompt,choices:options,answer:body.answer,asset,focus:body.focus,timeLimitSeconds};
+}
+
+type PacketItem={number:number;answer:number;summary:string;pages:number[]};
+async function packetItems(db:any,packet:string):Promise<PacketItem[]>{
+  const {data,error}=await db.from("classroom_daily_question_bank").select("items").eq("packet",packet).maybeSingle();
+  if(error)throw error;
+  return data?.items??[];
+}
+async function findItem(db:any,packet:string,number:unknown){
+  return (await packetItems(db,packet)).find(item=>item.number===number);
 }
 
 export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,person}:any){
@@ -85,11 +105,23 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
     const result=read(await db.storage.from("daily-a1-packets").createSignedUrl(path,3600));
     return reply(200,{url:result.signedUrl,type:"application/pdf",name:packet.name,download:false});
   };
-  if(action==="daily_catalog"||action==="daily_packet"){
+  const itemMedia=async(packet:{id:string,standard:string},number:unknown)=>{
+    const item=await findItem(db,packet.id,number);
+    if(!item)return fail(404,"This question is unavailable.");
+    const source=read(await db.storage.from("daily-a1-packets").download(packet.id+"-items.pdf"));
+    const original=await PDFDocument.load(await source.arrayBuffer());
+    const question=await PDFDocument.create();
+    for(const page of await question.copyPages(original,item.pages))question.addPage(page);
+    return reply(200,{pdf:await question.saveAsBase64(),type:"application/pdf",name:packet.standard+" · Question "+item.number});
+  };
+  if(["daily_catalog","daily_packet","daily_items","daily_item"].includes(action)){
     if(isVideo||!scope.startsWith("a:"))return fail(404,"This class does not have an Additional A1 library.");
     if(action==="daily_catalog")return reply(200,{packets:a1Packets});
     const packet=packetById.get(body.packet);
-    return packet?await packetMedia(packet,true):fail(404,"Choose an Additional A1 packet.");
+    if(!packet)return fail(404,"Choose an Algebra I standard.");
+    if(action==="daily_items")return reply(200,{items:(await packetItems(db,packet.id)).map(({number,answer,summary})=>({number,answer,summary}))});
+    if(action==="daily_item")return await itemMedia(packet,body.number);
+    return await packetMedia(packet,true);
   }
   const storage=db.storage.from(isVideo?"classroom-lesson-videos":"daily-check-files");
   if(action==="daily_upload"){
@@ -119,16 +151,17 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
         .eq("activity",activity.id).order("name").limit(300));
       return reply(200,{activity,responses:classResponses});
     }
-    const response=read(await db.from(responses).select("frozen,revision,submitted_at,checkpoint_answers")
+    const response=read(await db.from(responses).select("frozen,revision,submitted_at,checkpoint_answers,started_at")
       .eq("activity",activity.id).eq("student",person.id).maybeSingle());
     const current=response&&!response.frozen&&!response.submitted_at&&!activity.paused;
     const next=response?.checkpoint_answers?.length||0;
     return reply(200,{
       activity:{id:activity.id,title:activity.title,standard:activity.standard,focus:activity.focus,paused:activity.paused,
+        singleQuestion:Boolean(activity.asset?.number),timeLimitSeconds:activity.time_limit_seconds,
         hasMedia:Boolean(activity.video||activity.asset),mediaKind:activity.video?.youtube?"youtube":activity.video?.file?"video":activity.asset?.type,
         checkpoints:current&&isVideo?activity.checkpoints.map(({time,prompt,choices}:any)=>({time,prompt,choices})):[],
         prompt:current?activity.prompt:"",choices:current?activity.choices:[]},
-      response:response?{frozen:response.frozen,revision:response.revision,submitted_at:response.submitted_at,next}:null
+      response:response?{frozen:response.frozen,revision:response.revision,submitted_at:response.submitted_at,startedAt:response.started_at,next}:null
     });
   };
   if(action==="daily_status")return await status();
@@ -143,7 +176,8 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
     if(!file)return fail(404,"This activity does not have an attachment.");
     if(file.packet){
       const packet=packetById.get(file.packet);
-      return packet?await packetMedia(packet,forTeacher):fail(404,"This packet is unavailable.");
+      if(!packet)return fail(404,"This packet is unavailable.");
+      return file.number?await itemMedia(packet,file.number):await packetMedia(packet,forTeacher);
     }
     const download=downloadTypes.has(file.type);
     const result=read(await storage.createSignedUrl(file.path,isVideo?14400:3600,download?{download:file.name}:undefined));
