@@ -32,12 +32,8 @@
         }
       });
     }
-    const nav=el('nav');
-    nav.className='dashboard-destinations';
-    nav.setAttribute('aria-label','Dashboard pages');
     const home=el('div');
     home.className='dashboard-home-nav';
-    home.append(nav);
     tools.after(home);
     for(const [key,config] of Object.entries(views)){
       const a=el('a');
@@ -53,7 +49,7 @@
       const copy=el('span');
       copy.append(el('strong',config.title),el('span',config.caption));
       a.append(copy);
-      nav.append(a);
+      tools.append(a);
     }
     const more=el('button','More dashboard tools');
     more.type='button';
