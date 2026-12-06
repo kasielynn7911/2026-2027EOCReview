@@ -15,6 +15,16 @@ export const a1Packets = [
     "name": "Additional Items for A1.A.CED.A.1.pdf"
   },
   {
+    "id": "868807c1dd6a866b24fd",
+    "standard": "A1.A.CED.A.2",
+    "name": "Additional Items for A1.A.CED.A.2.pdf"
+  },
+  {
+    "id": "a414e2d0519bc27ec946",
+    "standard": "A1.A.CED.A.3",
+    "name": "Additional Items for A1.A.CED.A.3.pdf"
+  },
+  {
     "id": "b590f8b8418d675ef95a",
     "standard": "A1.A.CED.A.4",
     "name": "Additional Items for A1.A.CED.A.4.pdf"
@@ -43,6 +53,11 @@ export const a1Packets = [
     "id": "8d14cd3df4d0b58de4c4",
     "standard": "A1.A.REI.D.5",
     "name": "Additional Items for A1.A.REI.D.5.pdf"
+  },
+  {
+    "id": "fc7d18ce9e3cbd93c580",
+    "standard": "A1.A.REI.D.6",
+    "name": "Additional Items for A1.A.REI.D.6.pdf"
   },
   {
     "id": "24c90eba7dd333e7eae1",
@@ -78,6 +93,11 @@ export const a1Packets = [
     "id": "024d5ac074f89494e827",
     "standard": "A1.F.IF.A.1",
     "name": "Additional Items for A1.F.IF.A.1.pdf"
+  },
+  {
+    "id": "5207327f0657085a6227",
+    "standard": "A1.F.IF.A.2",
+    "name": "Additional Items for A1.F.IF.A.2.pdf"
   },
   {
     "id": "0d06e1f38b97e12459df",
@@ -125,6 +145,11 @@ export const a1Packets = [
     "name": "Additional Items for A1.F.LE.A.3.pdf"
   },
   {
+    "id": "e3e27d01e3a5b50f0391",
+    "standard": "A1.F.LE.B.4",
+    "name": "Additional Items for A1.F.LE.B.4.pdf"
+  },
+  {
     "id": "081c2e4775ba13144021",
     "standard": "A1.N.Q.A.1",
     "name": "Additional Items for A1.N.Q.A.1.pdf"
@@ -133,6 +158,11 @@ export const a1Packets = [
     "id": "b958df4dad807ea226b0",
     "standard": "A1.N.Q.A.2",
     "name": "Additional Items for A1.N.Q.A.2.pdf"
+  },
+  {
+    "id": "59effb6c934155f3714f",
+    "standard": "A1.N.Q.A.3",
+    "name": "Additional Items for A1.N.Q.A.3.pdf"
   },
   {
     "id": "285fa08731fda5acab93",
@@ -155,8 +185,18 @@ export const a1Packets = [
     "name": "Additional Items for A1.S.ID.B.4.pdf"
   },
   {
+    "id": "4a9bb783f2fea6b9ee14",
+    "standard": "A1.S.ID.C.5",
+    "name": "Additional Items for A1.S.ID.C.5.pdf"
+  },
+  {
     "id": "1f272639da505a54a092",
     "standard": "A1.S.ID.C.6",
     "name": "Additional Items for A1.S.ID.C.6.pdf"
+  },
+  {
+    "id": "db71da0fea9a818c780c",
+    "standard": "A1.S.ID.C.7",
+    "name": "Additional Items for A1.S.ID.C.7.pdf"
   }
 ];

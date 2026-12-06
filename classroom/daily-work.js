@@ -76,7 +76,7 @@ function teacherPanel({kind,label,options}){
     const code=line.trim().match(/^[\w.:-]+/)?.[0];
     if(code)standards.append(new Option(line.trim(),code));
   }
-  const prompt=Object.assign(el('textarea'),{maxLength:2500,rows:3,placeholder:useLibrary?'For a packet, enter the question number or directions.':''});
+  const prompt=Object.assign(el('textarea'),{maxLength:2500,rows:3,placeholder:useLibrary?'Enter the question number students should answer or add directions.':''});
   const file=input('file',video?{accept:'.mp4,.webm'}:{});
   const packetMenu=el('select');
   const packets=new Map();
@@ -180,7 +180,7 @@ function teacherPanel({kind,label,options}){
   grid.append(field('Class',section),field('Activity date',day),field('Title',title),field('Standard',standard),standards,
     field(video?'Directions (optional)':'Question or directions',prompt),
     ...(video?[field('YouTube link (or upload a video)',youtube)]:[]),
-    ...(useLibrary?[field('Additional A1 packets',packetMenu)]:[]),
+    ...(useLibrary?[field('Question packets by standard',packetMenu)]:[]),
     field(video?'Upload MP4 or WebM, up to 50 MB':'Upload your own file, up to 15 MB',file),
     focusLabel,previewBtn);
   if(video){
