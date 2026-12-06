@@ -59,3 +59,10 @@
 html body .quick-challenge .quick-body button:not(.quick-options button){
   background:#48216c!important;color:#fff!important;
 }
+
+.quick-math{grid-column:1/-1;padding:.6rem .75rem;border:1px solid #c5bfd2;border-radius:.6rem}
+.quick-math>summary{cursor:pointer;font-weight:700}
+.quick-math .quick-actions{align-items:end;margin-top:.5rem}
+.quick-math .quick-actions label:first-of-type{grid-column:auto}
+.quick-math .quick-actions button{align-self:end;margin:0}
+.quick-math p{margin:.5rem 0 0}

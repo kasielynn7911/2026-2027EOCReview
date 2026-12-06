@@ -134,6 +134,47 @@
       }
       add.disabled=editors.length>=20;
     }
+    function mathSymbols(prompt,answers){
+      const palette=el('details');palette.className='quick-math';
+      const fields=[prompt,...answers];
+      const target=el('select'),symbols=el('select'),status=el('span');
+      status.setAttribute('role','status');
+      target.append(new Option('Question text','0'),...answers.map((_,i)=>new Option('Choice '+letter(i),String(i+1))));
+      fields.forEach((input,i)=>input.addEventListener('focus',()=>{target.value=String(i);}));
+      symbols.append(new Option('Choose a symbol or template',''));
+      const groups=[
+        ['Arithmetic','+ − ± ∓ × ⋅ · ÷ ∕ ⁄ % ‰ ∞ √ ∛ ∜ !'],
+        ['Comparisons and logic','= ≠ ≈ ≃ ≅ ≡ < > ≤ ≥ ≪ ≫ ∝ ≔ ∧ ∨ ¬ ⇒ ⇔ ∴ ∵'],
+        ['Powers and fractions','⁰ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁺ ⁻ ⁿ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉ ₊ ₋ ½ ⅓ ⅔ ¼ ¾ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞'],
+        ['Sets, geometry and statistics','∈ ∉ ∋ ⊂ ⊆ ⊄ ⊃ ⊇ ∪ ∩ ∅ ℕ ℤ ℚ ℝ ℂ ∀ ∃ ° ∠ ∡ ⟂ ∥ △ ⌊ ⌋ ⌈ ⌉ → ↔ … ∑ ∏ ∫ ∂ ∆'],
+        ['Greek letters','α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ τ υ φ χ ψ ω Γ Δ Θ Λ Ξ Π Σ Φ Ψ Ω']
+      ];
+      function addGroup(label,items){
+        const group=el('optgroup');group.label=label;
+        group.append(...items.map(([label,value])=>new Option(label,value)));symbols.append(group);
+      }
+      for(const [label,items] of groups)addGroup(label,items.split(' ').map(symbol=>[symbol,symbol]));
+      addGroup('Expression templates',[
+        ['Fraction (a)/(b)','(a)/(b)'],['Power (base)^(exponent)','(base)^(exponent)'],
+        ['Square root √(x)','√(x)'],['Cube root ∛(x)','∛(x)'],['Absolute value |x|','|x|'],
+        ['Interval [a, b)','[a, b)'],['Function f(x)','f(x)'],['Logarithm log(base, x)','log(base, x)']
+      ]);
+      const insert=button('Insert',()=>{
+        const value=symbols.value;
+        if(!value)return;
+        const input=fields[Number(target.value)],start=input.selectionStart,end=input.selectionEnd;
+        if(input.value.length-(end-start)+value.length>input.maxLength){
+          status.textContent='This field is at its character limit.';return;
+        }
+        input.setRangeText(value,start,end,'end');
+        status.textContent='';input.focus();
+      });
+      const controls=el('div');controls.className='quick-actions';
+      controls.append(field('Insert into',target),field('Symbol or template',symbols),insert);
+      palette.append(el('summary','Math symbols and templates'),controls,
+        el('p','Choose a field and insert at the cursor. You can also paste Unicode math symbols directly.'),status);
+      return palette;
+    }
     function addQuestion(focus=false){
       if(editors.length>=20)return;
       const group=el('fieldset'),legend=el('legend');
@@ -148,7 +189,7 @@
         (editors[index]?.prompt||editors.at(-1)?.prompt)?.focus();
       });
       group.append(legend,field('Question text',prompt),...answers.map((a,i)=>field('Choice '+letter(i),a)),
-        field('Correct answer',key),remove);
+        field('Correct answer',key),mathSymbols(prompt,answers),remove);
       editors.push({group,legend,prompt,answers,key,remove});
       questionList.append(group);updateEditors();
       if(focus)prompt.focus();
