@@ -3,6 +3,8 @@
 const base=new URL('./',document.currentScript.src);
 const definitions=[['bellwork','Bellwork'],['exit-ticket','Exit Tickets'],['video','Video Lessons']];
 const {el,button,field,call}=window.ClassLockIn;
+const groups=window.ClassTargets;
+const eachClass=(section,scopeFor)=>groups.targets(section).map(option=>scopeFor(option.value));
 const letter=index=>'ABCDEFGH'[index];
 const localDay=()=>{
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'})
@@ -98,6 +100,7 @@ function teacherPanel({kind,label,options}){
   let listVersion=0;
   async function listPosts(){
     if(!panel.open||!signedIn()||!section.value||!day.value)return;
+    if(section.value==='all'){posted.replaceChildren(new Option('Choose one class to see its saved posts',''));return;}
     const version=++listVersion;
     posted.replaceChildren(new Option('Loading posts…',''));
     try{
@@ -168,10 +171,8 @@ function teacherPanel({kind,label,options}){
     drawChoices(selected,second);
   }
   function selectClass(){
-    const list=[...classes.options].filter(item=>item.value&&!['0','all'].includes(item.value));
-    const desired=[section.value,classes.value].find(value=>list.some(item=>item.value===value));
-    section.replaceChildren(...list.map(item=>new Option(item.textContent,item.value)));
-    if(desired)section.value=desired;
+    const desired=section.value||classes.value;
+    groups.populate(section,[...classes.options].filter(option=>option.value!=='0'),desired);
   }
   function stopPreview(){
     previewPlayer?.destroy();previewPlayer=null;
@@ -183,7 +184,7 @@ function teacherPanel({kind,label,options}){
     if(!useLibrary||packets.size||libraryLoading||!signedIn()||!section.value)return;
     libraryLoading=true;
     try{
-      const {packets:catalog}=await api(scopeFor(section.value),'catalog',kind,day.value,headers,{teacher:true});
+      const {packets:catalog}=await api(eachClass(section,scopeFor)[0],'catalog',kind,day.value,headers,{teacher:true});
       for(const packet of catalog){
         packets.set(packet.id,packet);
         packetMenu.append(new Option(packet.standard,packet.id));
@@ -198,7 +199,7 @@ function teacherPanel({kind,label,options}){
     itemMenu.replaceChildren(new Option('Loading questions…',''));
     if(!selectedPacket)return;
     try{
-      const {items}=await api(scopeFor(section.value),'items',kind,day.value,headers,{teacher:true,packet:selectedPacket});
+      const {items}=await api(eachClass(section,scopeFor)[0],'items',kind,day.value,headers,{teacher:true,packet:selectedPacket});
       if(request!==itemVersion)return;
       itemRows=items;
       itemMenu.replaceChildren(new Option(items.length?'Choose one question':'No indexed single-answer questions',''),
@@ -381,6 +382,14 @@ function teacherPanel({kind,label,options}){
 
   async function load(reset=false){
     if(!panel.open||!signedIn()||!section.value||!day.value||polling&&!reset)return;
+    if(section.value==='all'){
+      if(reset){
+        requestId++;polling=false;fill(null);
+        live.replaceChildren(el('p','Posts go to every class. Open one class to manage its live activity and see student responses.'));
+        save.textContent='Post '+label+' to all classes';save.disabled=working;
+      }
+      return;
+    }
     const request=++requestId,selected=scopeFor(section.value)+'|'+day.value;
     polling=true;
     if(selected!==context||reset){context=selected;current=null;save.disabled=true;liveSignature='';live.replaceChildren();stopPreview();}
@@ -396,7 +405,7 @@ function teacherPanel({kind,label,options}){
   }
   async function perform(task){
     if(working||!signedIn()||!section.value||!day.value)return;
-    const scope=scopeFor(section.value),date=day.value;
+    const scope=eachClass(section,scopeFor)[0],date=day.value;
     working=true;section.disabled=day.disabled=save.disabled=true;notice.textContent='';
     try{await task(scope,date);}
     catch(error){notice.textContent=error.message;}
@@ -415,32 +424,47 @@ function teacherPanel({kind,label,options}){
     event.preventDefault();
     void perform(async(scope,date)=>{
       const payload={title:title.value,standard:standard.value,prompt:prompt.value,focus:focus.checked,teacher:true};
-      if(video){
-        const {youtubeId}=await videoTools();
-        const id=youtube.value?youtubeId(youtube.value):null;
-        if(youtube.value&&!id)throw Error('Enter a valid link for one YouTube video.');
-        if(id&&file.files[0])throw Error('Choose one video source.');
-        const markerList=checkpoints.map(marker=>({
-          time:parseTime(marker.time.value),prompt:marker.question.value,
-          choices:marker.options.map(option=>option.value),answer:Number(marker.correct.value)
-        })).sort((a,b)=>a.time-b.time);
-        if(markerList.some((item,i)=>!Number.isInteger(item.time)||item.time<1||item.time>21600||
-          (i>0&&item.time===markerList[i-1].time)))throw Error('Use a different timestamp after the beginning for each question.');
-        const asset=id?null:await upload(scope,date)||current?.video?.file||null;
-        if(!id&&!asset)throw Error('Paste a YouTube link or upload a video.');
-        payload.video=id?{youtube:id}:{file:asset};payload.checkpoints=markerList;
-      }else{
-        payload.choices=answers.map(option=>option.value);payload.answer=Number(key.value);
-        payload.secondAnswer=secondKey.value===''?null:Number(secondKey.value);
-        if(payload.secondAnswer===payload.answer)throw Error('Choose two different correct choices.');
-        if(!video)payload.timeLimitSeconds=pacing.value?Number(pacing.value)*60:null;
-        if(selectedPacket&&!selectedQuestion&&!(current?.asset?.packet===selectedPacket&&!current?.asset?.number))
-          throw Error('Choose one question from the selected standard.');
-        payload.asset=selectedPacket?{packet:selectedPacket,number:selectedQuestion}:await upload(scope,date)
-          ||(removeAttachment||current?.asset?.packet?null:current?.asset)||null;
-        if(selectedPacket&&!selectedQuestion&&!prompt.value.trim())throw Error('Enter the question number or directions students should follow in the packet.');
+      async function publish(target,existing){
+        const plan={...payload};
+        if(video){
+          const {youtubeId}=await videoTools();
+          const id=youtube.value?youtubeId(youtube.value):null;
+          if(youtube.value&&!id)throw Error('Enter a valid link for one YouTube video.');
+          if(id&&file.files[0])throw Error('Choose one video source.');
+          const markerList=checkpoints.map(marker=>({
+            time:parseTime(marker.time.value),prompt:marker.question.value,
+            choices:marker.options.map(option=>option.value),answer:Number(marker.correct.value)
+          })).sort((a,b)=>a.time-b.time);
+          if(markerList.some((item,i)=>!Number.isInteger(item.time)||item.time<1||item.time>21600||
+            (i>0&&item.time===markerList[i-1].time)))throw Error('Use a different timestamp after the beginning for each question.');
+          const asset=id?null:await upload(target,date)||existing?.video?.file||null;
+          if(!id&&!asset)throw Error('Paste a YouTube link or upload a video.');
+          plan.video=id?{youtube:id}:{file:asset};plan.checkpoints=markerList;
+        }else{
+          plan.choices=answers.map(option=>option.value);plan.answer=Number(key.value);
+          plan.secondAnswer=secondKey.value===''?null:Number(secondKey.value);
+          if(plan.secondAnswer===plan.answer)throw Error('Choose two different correct choices.');
+          if(!video)plan.timeLimitSeconds=pacing.value?Number(pacing.value)*60:null;
+          if(selectedPacket&&!selectedQuestion&&!(existing?.asset?.packet===selectedPacket&&!existing?.asset?.number))
+            throw Error('Choose one question from the selected standard.');
+          plan.asset=selectedPacket?{packet:selectedPacket,number:selectedQuestion}:await upload(target,date)
+            ||(removeAttachment||existing?.asset?.packet?null:existing?.asset)||null;
+          if(selectedPacket&&!selectedQuestion&&!prompt.value.trim())throw Error('Enter the question number or directions students should follow in the packet.');
+        }
+        await api(target,'publish',kind,date,headers,plan);
       }
-      await api(scope,'publish',kind,date,headers,payload);
+      if(section.value==='all'){
+        const outcome=await groups.apply(section,async value=>{
+          const target=scopeFor(value);
+          const {activity,responses}=await api(target,'status',kind,date,headers,{teacher:true});
+          if(activity?.archived_at||responses.length)throw Error('Students already started this activity or it was archived.');
+          await publish(target,activity);
+        });
+        notice.textContent=groups.summary(outcome,'Posted to');
+        save.disabled=false;
+        return;
+      }
+      await publish(scope,current);
       notice.textContent='Posted to the selected class for '+date+'.';
       await load(true);void listPosts();
     });
@@ -465,7 +489,7 @@ function guidedNotes({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligi
     await send('delete');await load();notice.textContent='Guided notes deleted.';
   }));
   const currentScope=()=>teacher?scopeFor(section.value):scope;
-  const send=(action,payload={})=>api(currentScope(),action,kind,day.value,headers,{teacher,...payload});
+  const send=(action,payload={},target=currentScope())=>api(target,action,kind,day.value,headers,{teacher,...payload});
   let current=null,version=0,busy=false;
   async function run(task){
     if(busy)return;
@@ -478,6 +502,11 @@ function guidedNotes({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligi
     if(!panel.open||!day.value||(teacher?(!signedIn()||!section.value):!eligible()))return;
     const request=++version;
     preview.replaceChildren();current=null;form.inert=true;
+    if(teacher&&section.value==='all'){
+      title.value='';prompt.value='';file.value='';removeFile.checked=false;
+      remove.hidden=true;attachment.textContent='Each class keeps its saved attachment unless you upload a replacement.';
+      form.inert=false;return;
+    }
     try{
       const {activity}=await send('status');
       if(request!==version)return;
@@ -500,9 +529,7 @@ function guidedNotes({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligi
   if(teacher){
     function sync(){
       const previous=section.value;
-      section.replaceChildren(...[...classes.options].filter(o=>o.value&&!/^(all|a:all)$/.test(o.value)).map(o=>new Option(o.textContent,o.value)));
-      if([...section.options].some(o=>o.value===previous))section.value=previous;
-      else if([...section.options].some(o=>o.value===classes.value))section.value=classes.value;
+      groups.populate(section,classes.options,previous||classes.value);
     }
     sync();new MutationObserver(sync).observe(classes,{childList:true,subtree:true});
     form.className='daily-fields';
@@ -510,16 +537,26 @@ function guidedNotes({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligi
       attachment,field('Remove saved attachment',removeFile),save,remove);
     form.onsubmit=event=>{
       event.preventDefault();
-      void run(async(send)=>{
-        let asset=removeFile.checked?null:current?.asset||null;
-        const chosen=file.files[0];
-        if(chosen){
-          const upload=await send('upload',{name:chosen.name,size:chosen.size});
-          const response=await fetch(upload.url,{method:'PUT',body:chosen.slice(0,chosen.size,upload.asset.type),signal:AbortSignal.timeout(120000)});
-          if(!response.ok)throw Error('The file upload did not finish.');
-          asset=upload.asset;
+      void run(async()=>{
+        const publish=async(target,existing)=>{
+          let asset=removeFile.checked?null:existing?.asset||null;
+          const chosen=file.files[0];
+          if(chosen){
+            const upload=await send('upload',{name:chosen.name,size:chosen.size},target);
+            const response=await fetch(upload.url,{method:'PUT',body:chosen.slice(0,chosen.size,upload.asset.type),signal:AbortSignal.timeout(120000)});
+            if(!response.ok)throw Error('The file upload did not finish.');
+            asset=upload.asset;
+          }
+          await send('publish',{title:title.value,prompt:prompt.value,asset},target);
+        };
+        if(section.value==='all'){
+          const outcome=await groups.apply(section,async value=>{
+            const target=scopeFor(value),{activity}=await send('status',{},target);
+            await publish(target,activity);
+          });
+          notice.textContent=groups.summary(outcome,'Saved to');return;
         }
-        await send('publish',{title:title.value,prompt:prompt.value,asset});
+        await publish(currentScope(),current);
         await load();notice.textContent='Guided notes saved to the selected class.';
       });
     };
@@ -551,7 +588,7 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
     notice.textContent='Post deleted.';
   }));
   const currentScope=()=>teacher?scopeFor(section.value):scope;
-  const send=(action,payload={})=>api(currentScope(),action,'agenda',day.value,headers,{teacher,...payload});
+  const send=(action,payload={},target=currentScope())=>api(target,action,'agenda',day.value,headers,{teacher,...payload});
   let current=null,version=0,busy=false,ready=false;
   const uploaded=new WeakMap();
 
@@ -591,6 +628,12 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
     post.replaceChildren();drawFiles([]);current=null;
     notice.textContent='';
     if(!panel.open||!day.value||(teacher?(!signedIn()||!section.value):!eligible()))return;
+    if(teacher&&section.value==='all'){
+      title.value='';prompt.value='';files.value='';
+      save.textContent='Post agenda to all classes';remove.hidden=true;
+      notice.textContent='Any saved attachments stay with their class. New files are added to each post.';
+      ready=true;form.inert=false;return;
+    }
     notice.textContent='Loading agenda…';
     try{
       const {activity}=await send('status');
@@ -623,10 +666,7 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
   if(teacher){
     function syncClasses(){
       const previous=section.value;
-      section.replaceChildren(...[...classes.options].filter(option=>option.value&&!/^(all|a:all)$/.test(option.value))
-        .map(option=>new Option(option.textContent,option.value)));
-      if([...section.options].some(option=>option.value===previous))section.value=previous;
-      else if([...section.options].some(option=>option.value===classes.value))section.value=classes.value;
+      groups.populate(section,classes.options,previous||classes.value);
       if(previous!==section.value&&!busy)void load();
     }
     syncClasses();
@@ -638,25 +678,40 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
       event.preventDefault();
       void update(async()=>{
         const removed=new Set([...list.querySelectorAll('input:checked')].map(option=>option.value));
-        const assets=(current?.assets||[]).filter(asset=>!removed.has(asset.path));
         const chosen=[...files.files];
-        if(assets.length+chosen.length>10)throw Error('Choose up to 10 attachments for this post.');
-        if(chosen.some(file=>!file.size||file.size>50*1024*1024))throw Error('Each attachment must be between 1 byte and 50 MB.');
-        if(!title.value.trim()||(!prompt.value.trim()&&!assets.length&&!chosen.length))
-          throw Error('Add a title and enter agenda text or attach a file.');
-        for(const [index,file] of chosen.entries()){
-          const key=currentScope()+'/'+day.value;
-          const previous=uploaded.get(file);
-          if(previous?.key===key){assets.push(previous.asset);continue;}
-          notice.textContent='Uploading file '+(index+1)+' of '+chosen.length+'…';
-          const upload=await send('upload',{name:file.name,size:file.size});
-          const response=await fetch(upload.url,{method:'PUT',body:file.slice(0,file.size,upload.asset.type),
-            signal:AbortSignal.timeout(180000)});
-          if(!response.ok)throw Error('The upload did not finish for '+file.name+'. Try posting again.');
-          uploaded.set(file,{key,asset:upload.asset});
-          assets.push(upload.asset);
+        const publish=async(target,existing)=>{
+          const assets=(existing?.assets||[]).filter(asset=>!removed.has(asset.path));
+          if(assets.length+chosen.filter(file=>!assets.some(asset=>asset.path===uploaded.get(file)?.get(target+'/'+day.value)?.path)).length>10)throw Error('Choose up to 10 attachments for this post.');
+          if(chosen.some(file=>!file.size||file.size>50*1024*1024))throw Error('Each attachment must be between 1 byte and 50 MB.');
+          if(!title.value.trim()||(!prompt.value.trim()&&!assets.length&&!chosen.length))
+            throw Error('Add a title and enter agenda text or attach a file.');
+          for(const [index,file] of chosen.entries()){
+            const key=target+'/'+day.value;
+            const byClass=uploaded.get(file)||new Map();
+            uploaded.set(file,byClass);
+            const previous=byClass.get(key);
+            if(previous){
+              if(!assets.some(asset=>asset.path===previous.path))assets.push(previous);
+              continue;
+            }
+            notice.textContent='Uploading file '+(index+1)+' of '+chosen.length+'…';
+            const upload=await send('upload',{name:file.name,size:file.size},target);
+            const response=await fetch(upload.url,{method:'PUT',body:file.slice(0,file.size,upload.asset.type),
+              signal:AbortSignal.timeout(180000)});
+            if(!response.ok)throw Error('The upload did not finish for '+file.name+'. Try posting again.');
+            byClass.set(key,upload.asset);
+            assets.push(upload.asset);
+          }
+          await send('publish',{title:title.value,prompt:prompt.value,assets},target);
+        };
+        if(section.value==='all'){
+          const outcome=await groups.apply(section,async value=>{
+            const target=scopeFor(value),{activity}=await send('status',{},target);
+            await publish(target,activity);
+          });
+          notice.textContent=groups.summary(outcome,'Posted to');return;
         }
-        await send('publish',{title:title.value,prompt:prompt.value,assets});
+        await publish(currentScope(),current);
         await load();
         if(ready)notice.textContent='Posted to the selected class for '+day.value+'.';
       });
