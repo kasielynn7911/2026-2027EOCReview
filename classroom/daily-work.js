@@ -65,6 +65,7 @@ const duration=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2
 function teacherPanel({kind,label,options}){
   const {classes,scopeFor,headers,signedIn,mount,subject}=options;
   const video=kind==='video', {panel,body}=shell(kind,label,true);
+  const useLibrary=!video&&subject!=='biology';
   const section=el('select'),day=input('date',{required:true,value:localDay()});
   const notice=msg(),live=el('div'),form=el('form'),grid=el('div');grid.className='daily-fields';
   const title=input('text',{required:true,maxLength:120});
@@ -77,7 +78,6 @@ function teacherPanel({kind,label,options}){
   }
   const prompt=Object.assign(el('textarea'),{maxLength:2500,rows:3,placeholder:useLibrary?'For a packet, enter the question number or directions.':''});
   const file=input('file',video?{accept:'.mp4,.webm'}:{});
-  const useLibrary=!video&&subject!=='biology';
   const packetMenu=el('select');
   const packets=new Map();
   const emptyPacket=new Option('Choose by standard','');
