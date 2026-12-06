@@ -216,7 +216,7 @@ Deno.serve(async request=>{
       if(!["status","save","start","open","pause","resume","reveal","next","finish","focus","freeze","rule","evidence","draft_feedback","save_group",...draftActions].includes(action))
         return error(400,"Choose a lesson action.");
     }else{
-      if(!["status","join","answer","away"].includes(action))return error(400,"Choose a student action.");
+      if(!["status","join","answer","away","submit_lesson"].includes(action))return error(400,"Choose a student action.");
       person=await student(request,scope);
       if(!person)return error(401,"Sign in to your class dashboard.");
     }
@@ -255,6 +255,9 @@ Deno.serve(async request=>{
     if(action==="rule"&&!["locked","only"].includes(body.control))return error(400,"Choose lock or single-game mode.");
     if(action==="answer"&&(!Number.isInteger(body.choice)||body.choice<0||body.choice>3))
       return error(400,"Choose an answer.");
+    if(action==="submit_lesson"&&(!uuid.test(body.lessonRun||"")||
+      body.choice!=null&&(!Number.isInteger(body.choice)||body.choice<0||body.choice>3)))
+      return error(400,"Open the lesson again before turning it in.");
     const result=read(await db.rpc("class_lock_in_event",{p_scope:scope,p_action:action,
       p_player:person?.id||null,p_name:person?.name||null,p_data:payload}));
     // Student payloads expose only the text needed for play until a teacher reveals.

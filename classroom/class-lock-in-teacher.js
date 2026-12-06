@@ -496,6 +496,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
       groups.get(row.player).push(row);
     }
     const count=rows.filter(row=>row.attempt===state.round).length;
+    const turnedIn=people.filter(person=>person.submitted_at).length;
     const headline=finished?
       (possible>0?'Final grades · '+possible+' '+(possible===1?'question':'questions')+' opened':'Lesson complete. No final percentage is available.'):
       count+' / '+people.length+' students locked in for this question';
@@ -522,13 +523,13 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
       }
       const ordered=[...fields].sort((a,b)=>b[1].right/b[1].total-a[1].right/a[1].total||b[1].total-a[1].total);
       const format=([code,score])=>code+' ('+score.right+'/'+score.total+')';
-      line.append(el('strong',person.name));
+      line.append(el('strong',person.name+(person.submitted_at?' · Submitted':'')));
       if(finished&&possible>0){
         line.append(el('p','Final grade: '+gradeText(correct,possible)+' · '+(possible-answered)+' unanswered'));
       }else{
         line.append(el('p',answered?'Grade on submitted answers: '+gradeText(correct,answered):'No graded answers yet.'));
       }
-      if(!finished)line.append(
+      if(!finished&&!person.submitted_at)line.append(
         el('p',current?'Locked in: '+current.response+(current.correct?' ✓':' · Missed'):'No answer locked for this question.'),
         button(person.frozen?'Unfreeze student':'Freeze student',()=>void send('freeze',{player:person.player,value:!person.frozen})));
       student.append(el('summary','View responses'),
@@ -536,7 +537,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
         results);
       line.append(student);roster.append(line);
     }
-    report.replaceChildren(el('p',headline),roster);
+    report.replaceChildren(el('p',headline),el('p',turnedIn+' of '+people.length+' students submitted the lesson.'),roster);
   }
   function paint(){
     const phase=state.phase||'setup',hasLesson=Boolean(state.questions?.length);
