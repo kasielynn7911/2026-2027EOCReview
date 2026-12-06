@@ -1,6 +1,7 @@
 'use strict';
 
 window.initSkylineFocus = ({ classSelect, headers, panel }) => {
+  const groups=window.ClassTargets;
   const api = 'https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api';
   const heading = document.createElement('h2');
   heading.textContent = 'Skyline Obby · Teacher controls';
@@ -27,21 +28,21 @@ window.initSkylineFocus = ({ classSelect, headers, panel }) => {
     pause.textContent = paused ? 'Resume class' : 'Pause class';
     const players = data.players.slice().sort((a,b) =>
       Number(b.frozen) - Number(a.frozen) || a.name.localeCompare(b.name) || b.seen - a.seen);
-    const next = JSON.stringify([players.map(p=>[p.id,p.frozen,p.name]), paused]);
+    const next = JSON.stringify([players.map(p=>[p.id,p.block,p.frozen,p.name]), paused]);
     if (signature === next) return;
     signature = next;
     list.replaceChildren(...players.map(player => {
       const row = document.createElement('li');
       row.className = 'row';
       const label = document.createElement('strong');
-      label.textContent = player.name + (player.frozen ? ' · Frozen' : paused ? ' · Class paused' : '');
+      label.textContent = player.name + (player.classLabel?' · '+player.classLabel:'') + (player.frozen ? ' · Frozen' : paused ? ' · Class paused' : '');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'secondary';
       button.textContent = player.frozen ? 'Unfreeze' : 'Freeze';
       button.setAttribute('aria-label', button.textContent + ' ' + player.name);
       button.addEventListener('click', () => void change('teacher_obby_focus',
-        {id:player.id,frozen:!player.frozen}, player.name + (player.frozen ? ' was released.' : ' was frozen.')));
+        {id:player.id,frozen:!player.frozen}, player.name + (player.frozen ? ' was released.' : ' was frozen.'),player.block));
       row.append(label, button);
       return row;
     }));
@@ -68,8 +69,14 @@ window.initSkylineFocus = ({ classSelect, headers, panel }) => {
     const abort = new AbortController();
     reading = abort;
     try {
-      const data = await request('teacher_obby_list', block, {}, AbortSignal.any([abort.signal,AbortSignal.timeout(6500)]));
-      if (!abort.signal.aborted && block === classSelect.value && !writing) draw(data);
+      const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(6500)]);
+      const views=await Promise.all(groups.targets(classSelect).map(async option=>{
+        const result=await request('teacher_obby_list',option.value,{},signal);
+        return {...result,players:result.players.map(player=>({...player,block:option.value,
+          classLabel:block==='all'?option.text:''}))};
+      }));
+      if (!abort.signal.aborted && block === classSelect.value && !writing)
+        draw({paused:views.every(view=>view.paused),players:views.flatMap(view=>view.players)});
     } catch (error) {
       if (!abort.signal.aborted) status.textContent = error.message;
     } finally {
@@ -77,7 +84,7 @@ window.initSkylineFocus = ({ classSelect, headers, panel }) => {
     }
   }
 
-  async function change(action, fields, message) {
+  async function change(action, fields, message, playerBlock) {
     if (writing) return;
     reading?.abort();
     reading = null;
@@ -85,6 +92,15 @@ window.initSkylineFocus = ({ classSelect, headers, panel }) => {
     const block = classSelect.value;
     controls.inert = list.inert = true;
     try {
+      if(block==='all'){
+        if(playerBlock)await request(action,playerBlock,fields,AbortSignal.timeout(6500));
+        else{
+          const outcome=await groups.apply(classSelect,value=>request(action,value,fields,AbortSignal.timeout(6500)));
+          message=groups.summary(outcome,'Updated');
+        }
+        if(block===classSelect.value)status.textContent=message;
+        return;
+      }
       const data = await request(action, block, fields, AbortSignal.timeout(6500));
       if (block === classSelect.value) {
         draw(data);
@@ -96,14 +112,15 @@ window.initSkylineFocus = ({ classSelect, headers, panel }) => {
       controls.inert = list.inert = false;
       writing = false;
       pause.disabled = block !== classSelect.value;
-      if (block !== classSelect.value) void refresh();
+      if (block !== classSelect.value||block==='all') void refresh();
     }
   }
 
   pause.addEventListener('click', () => void change('teacher_obby_pause',
     {paused:!paused}, paused ? 'Skyline class resumed.' : 'Skyline class paused.'));
   function selectClass() {
-    play.href = window.tomcatGameCards.linkFor('obby', classSelect.value);
+    play.hidden=classSelect.value==='all';
+    if(!play.hidden)play.href = window.tomcatGameCards.linkFor('obby', classSelect.value);
     reading?.abort();
     reading = null;
     signature = '';

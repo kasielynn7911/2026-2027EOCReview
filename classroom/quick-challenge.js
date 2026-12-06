@@ -1,6 +1,7 @@
 'use strict';
 (() => {
   const {el,button,field,call}=window.ClassLockIn;
+  const groups=window.ClassTargets;
   const thumbnail=new URL('thumbnails/quick-challenge.webp',document.currentScript.src).href;
   const blocks=['1','3','4','5'];
   const letter=index=>'ABCDEFGH'[index];
@@ -60,7 +61,7 @@
 
     let state={phase:'idle'},working=false,polling=false,request=0,target=0,explainTarget=0,previous='',previousSecond=null;
     const scope=()=>teacher?'a:'+section.value:studentScope;
-    const api=(action,data={})=>call(scope(),'quick_'+action,{teacher,...data},headers());
+    const api=(action,data={},target=scope())=>call(target,'quick_'+action,{teacher,...data},headers());
     function closeSection(){
       panel.open=false;summary.focus();summary.scrollIntoView({block:'nearest'});
     }
@@ -73,6 +74,17 @@
       );
       body.prepend(controls);
     }
+    const groupBox=el('section'),groupRows=el('ul'),groupActions=el('div');
+    groupBox.hidden=true;groupActions.className='quick-actions';
+    groupBox.append(groupRows,groupActions);
+    if(teacher)body.append(groupBox);
+    let groupState=new Map(),lastGroupRead=0;
+    const groupAvailable={
+      start:state=>state?.phase==='waiting'&&state.joined,
+      close:state=>['waiting','arming','live'].includes(state?.phase),
+      next:state=>state?.canAdvance,
+      end_set:state=>state?.canAdvance
+    };
     const past=el('details');past.className='quick-history';
     const pastMenu=el('select'),pastNotice=el('p'),pastView=el('div');
     pastNotice.setAttribute('role','status');
@@ -84,6 +96,7 @@
     let pastVersion=0,historyOffset=0;
     async function loadHistory(append=false){
       if(!teacher||!past.open||!eligible()||!section.value)return;
+      if(section.value==='all'){pastNotice.textContent='Choose one class to review its past questions.';pastMenu.replaceChildren();pastView.replaceChildren();older.hidden=true;return;}
       const sequence=++pastVersion;
       if(!append){
         historyOffset=0;pastView.replaceChildren();pastMenu.replaceChildren(new Option('Choose a question',''));
@@ -235,13 +248,12 @@
       function classesChanged(){
         const available=[...classes.options].filter(option=>blocks.includes(option.value));
         const desired=section.value||classes.value;
-        section.replaceChildren(...available.map(option=>new Option(option.textContent,option.value)));
-        if(available.some(option=>option.value===desired))section.value=desired;
+        groups.populate(section,available,desired);
       }
       classesChanged();
       new MutationObserver(classesChanged).observe(classes,{childList:true,subtree:true});
       section.onchange=()=>{
-        request++;pastVersion++;polling=false;state={phase:'idle'};previous='';notice.textContent='';paint();void load();void loadHistory();
+        request++;pastVersion++;polling=false;groupState.clear();lastGroupRead=0;state={phase:'idle'};previous='';notice.textContent='';paint();void load();void loadHistory();
       };
       form.onsubmit=event=>{
         event.preventDefault();
@@ -262,6 +274,13 @@
     const endSet=button('End question set',()=>{
       if(window.confirm('End this set and keep the results for completed questions?'))void change('end_set');
     });
+    const groupButtons=[
+      ['start','Start countdown in ready classes'],['close','Close answer choices in all active classes'],
+      ['next','Next question in all ready classes'],['end_set','End question sets in all ready classes']
+    ].map(([action,label])=>[action,button(label,()=>{
+      if(action!=='end_set'||window.confirm('End the ready question sets and keep completed results?'))void change(action);
+    })]);
+    groupActions.append(...groupButtons.map(([,control])=>control));
     const picked=new Set();
     const options=Array.from({length:8},(_,i)=>button('',()=>{
       if(!state.multiSelect){void change('answer',{choice:i});return;}
@@ -312,7 +331,18 @@
     }
     function paint(){
       const phase=state.phase,waiting=phase==='waiting',live=phase==='live',arming=phase==='arming',reveal=phase==='reveal';
-      form.hidden=!teacher||waiting||live||arming||phase==='reasoning'||state.canAdvance===true;
+      const allClasses=teacher&&section.value==='all';
+      groupBox.hidden=!allClasses;
+      if(allClasses){
+        groupRows.replaceChildren(...groups.targets(section).map(option=>{
+          const value=groupState.get(option.value);
+          return el('li',option.text+' · '+(value?.error||value?.phase||'Checking…')+(value?.joined?' · '+value.joined+' joined':''));
+        }));
+        for(const [action,control] of groupButtons)
+          control.disabled=working||![...groupState.values()].some(groupAvailable[action]);
+      }
+      post.textContent=allClasses?'Post questions to all classes':'Post questions to this block';
+      form.hidden=!teacher||!allClasses&&(waiting||live||arming||phase==='reasoning'||state.canAdvance===true);
       stage.hidden=phase==='idle';
       if(phase==='idle'&&!teacher)notice.textContent='No Quick Challenge posted for this block.';
       prompt.textContent=state.question||'';
@@ -366,9 +396,22 @@
     async function load(){
       if(!teacher)panel.hidden=!eligible();
       if(!panel.open||!eligible()||!scope()||(teacher&&!section.value)||polling||working)return;
+      const allClasses=teacher&&section.value==='all';
+      if(allClasses&&Date.now()-lastGroupRead<5000)return;
       const sequence=++request,time=performance.now();polling=true;
-      try{const server=await api('status');if(sequence===request)receive(server,time);}
-      catch(error){if(sequence===request)notice.textContent=error.message;}
+      try{
+        if(allClasses){
+          lastGroupRead=Date.now();
+          const views=await Promise.all(groups.targets(section).map(async option=>{
+            try{return [option.value,await api('status',{},'a:'+option.value)];}
+            catch(error){return [option.value,{error:error.message}];}
+          }));
+          if(sequence===request){groupState=new Map(views);paint();}
+        }else{
+          const server=await api('status');
+          if(sequence===request)receive(server,time);
+        }
+      }catch(error){if(sequence===request)notice.textContent=error.message;}
       finally{if(sequence===request)polling=false;}
     }
     async function change(action,data={}){
@@ -379,10 +422,22 @@
       if(teacher)section.disabled=true;
       notice.textContent='';paint();
       try{
+        if(teacher&&section.value==='all'){
+          const outcome=await groups.apply(section,async value=>{
+            const target='a:'+value;
+            if(action==='post'){await api(action,data,target);return true;}
+            const current=await api('status',{},target);
+            if(!groupAvailable[action]?.(current))return false;
+            await api(action,{id:current.id,...data},target);return true;
+          });
+          notice.textContent=groups.summary(outcome,action==='post'?'Posted to':'Updated')||'No classes were ready for that action.';
+          lastGroupRead=0;
+          return;
+        }
         const server=await api(action,{id,...data});
         if(sequence===request)receive(server,time);
       }catch(error){if(sequence===request)notice.textContent=error.message;}
-      finally{working=false;if(teacher)section.disabled=false;paint();}
+      finally{working=false;if(teacher)section.disabled=false;paint();if(teacher&&section.value==='all')void load();}
     }
     panel.addEventListener('toggle',()=>{if(panel.open){void load();if(past.open)void loadHistory();}});
     setInterval(()=>{if(!document.hidden)void load();},1000);

@@ -29,6 +29,7 @@
   }
 
   window.mountClassroomRoster=({classes,scopeFor,headers,signedIn,rosterMount,makeupMount})=>{
+    const groups=window.ClassTargets;
     const roster=details('Rosters','teacher-rosters');
     const body=el('div');body.className='dashboard-tool-content';
     const make=details('Assign make-up work','teacher-makeup-upload');
@@ -77,9 +78,11 @@
     make.append(makeupBody);
     const makeupHeading=makeupMount.querySelector(':scope > h2');
     if(makeupHeading)makeupHeading.after(make);else makeupMount.append(make);
-    let selectedClass='',version=0,readVersion=0,working=false,attempt=null,accounts=[];
+    let selectedClass='',version=0,readVersion=0,working=false,attempt=null,groupIds=null,accounts=[];
+    const multi=()=>selectedClass==='all';
     const marks=()=>[...recipients.querySelectorAll('input[type=checkbox]')];
     const scope=()=>scopeFor(selectedClass);
+    const commonScope=()=>scopeFor(groups.targets(rosterClass)[0]?.value||'');
     const refreshAbility=()=>{assign.disabled=working||!marks().some(mark=>mark.checked);toggle.disabled=working||!marks().length;};
     function showType(){
       for(const [control,wrapper,visible] of [
@@ -97,7 +100,7 @@
     }
     function fillGames(custom=[]){
       const current=game.value;
-      const cards=scope().startsWith('b:')?[['formulas',{title:'Formula Forge'}]]:Object.entries(window.tomcatGameCards?.cards||{});
+      const cards=commonScope().startsWith('b:')?[['formulas',{title:'Formula Forge'}]]:Object.entries(window.tomcatGameCards?.cards||{});
       game.replaceChildren(new Option('Choose a game',''),...cards.map(([key,card])=>new Option(card.title,key)),
         ...custom.map(item=>new Option(item.title,'custom:'+item.id)));
       if([...game.options].some(option=>option.value===current))game.value=current;
@@ -106,21 +109,17 @@
     function selectAll(){
       const checked=marks().some(mark=>!mark.checked);
       for(const mark of marks())mark.checked=checked;
-      attempt=null;refreshAbility();
+      attempt=groupIds=null;refreshAbility();
     }
     function fillMenus(){
       const choices=[...classes.options].filter(option=>option.value&&option.value!=='all'&&option.value!=='0');
-      const desired=choices.some(option=>option.value===selectedClass)?selectedClass:
-        choices.some(option=>option.value===classes.value)?classes.value:choices[0]?.value||'';
-      for(const menu of [rosterClass,makeupClass]){
-        menu.replaceChildren(...choices.map(option=>new Option(option.text,option.value)));
-        menu.value=desired;
-      }
+      const desired=selectedClass||classes.value||choices[0]?.value||'';
+      for(const menu of [rosterClass,makeupClass])groups.populate(menu,choices,desired);
       if(desired!==selectedClass)choose(desired);
     }
     function choose(value){
       selectedClass=value;version++;rosterClass.value=makeupClass.value=value;
-      attempt=null;accounts=[];names.replaceChildren();posts.replaceChildren();
+      attempt=groupIds=null;accounts=[];names.replaceChildren();posts.replaceChildren();
       game.value='';race.value='';fillGames();
       spring.hidden=true;springNames.replaceChildren();
       recipients.replaceChildren();rosterStatus.textContent=makeStatus.textContent='';refreshAbility();
@@ -138,27 +137,32 @@
       const keep=new Set(marks().filter(mark=>mark.checked).map(mark=>mark.value));
       names.replaceChildren(...pupils.map(person=>{
         const row=el('li');
-        row.append(el('strong',person.name),el('span',person.linked?'Class account':'Manual entry'));
+        row.append(el('strong',person.name+(person.classLabel?' · '+person.classLabel:'')),el('span',person.linked?'Class account':'Manual entry'));
         const rename=button('Rename',()=>editName(person,row));
         rename.setAttribute('aria-label','Rename '+person.name);
         row.append(rename);
-        if(!person.linked&&accounts.length)row.append(button('Match existing account',()=>connectAccount(person,row)));
+        if(!person.linked&&accounts.some(account=>account.classValue===person.classValue))row.append(button('Match existing account',()=>connectAccount(person,row)));
         return row;
       }));
       for(const account of accounts){
-        const row=el('li');row.append(el('strong',account.label),el('span','Class account'));names.append(row);
+        const row=el('li');row.append(el('strong',account.label+(account.classLabel?' · '+account.classLabel:'')),el('span','Class account'));names.append(row);
       }
       if(!pupils.length&&!accounts.length)names.append(el('li','Add the first student for this class.'));
       const selectable=pupils.filter(person=>person.linked).map(person=>({...person,kind:'recipient'}))
         .concat(accounts.map(person=>({...person,kind:'account'})));
-      recipients.replaceChildren(...selectable.map(person=>field(person.label||person.name,
+      recipients.replaceChildren(...selectable.map(person=>field((person.label||person.name)+(person.classLabel?' · '+person.classLabel:''),
         input('checkbox',{name:person.kind,value:person.id,checked:keep.has(person.id)}))));
+      [...recipients.querySelectorAll('input')].forEach((mark,index)=>{mark.dataset.classValue=selectable[index].classValue||'';});
+      if(multi()){
+        game.querySelector('option[value="races"]')?.remove();
+        showType();
+      }
       if(!selectable.length)recipients.append(el('p','Once students create accounts on this class page, you can select them here.'));
       refreshAbility();
       posts.replaceChildren(...data.assignments.map(item=>{
         const post=el('li');
         const type=item.filename||(item.game_key?'Class game':'Digital assignment');
-        post.append(el('strong',item.title),el('p',item.missed_on+' · '+type+' · '+item.studentNames.join(', ')));
+        post.append(el('strong',item.title),el('p',(item.classLabel?item.classLabel+' · ':'')+item.missed_on+' · '+type+' · '+item.studentNames.join(', ')));
         return post;
       }));
       if(!data.assignments.length)posts.append(el('li','No make-up work assigned to this roster yet.'));
@@ -167,7 +171,16 @@
       if(!signedIn()||!selectedClass)return;
       const read=++readVersion, target=version;
       try{
-        const data=await request(headers,scope(),'teacher');
+        let data;
+        if(multi()){
+          const views=await Promise.all(groups.targets(rosterClass).map(async option=>{
+            const view=await request(headers,scopeFor(option.value),'teacher');
+            const tag=item=>({...item,classLabel:option.text,classValue:option.value});
+            return {roster:view.roster.map(tag),accounts:(view.accounts||[]).map(tag),assignments:view.assignments.map(tag),
+              spring:(view.spring||[]).map(person=>({...person,name:option.text+' · '+person.name}))};
+          }));
+          data=Object.fromEntries(['roster','accounts','assignments','spring'].map(key=>[key,views.flatMap(view=>view[key])]));
+        }else data=await request(headers,scope(),'teacher');
         if(read===readVersion&&target===version)render(data);
       }catch(error){if(read===readVersion&&target===version)rosterStatus.textContent=makeStatus.textContent=error.message;}
     }
@@ -187,7 +200,7 @@
       edit.onsubmit=event=>{
         event.preventDefault();
         void change('Saving name…',rosterStatus,async (target,current)=>{
-          await request(headers,target,'rename',{id:person.id,name:nameField.value});
+          await request(headers,person.classValue?scopeFor(person.classValue):target,'rename',{id:person.id,name:nameField.value});
           if(current()){rosterStatus.textContent='Roster name saved.';await load();}
         });
       };
@@ -197,12 +210,12 @@
       if(working)return;
       const form=el('form'),choose=el('select');
       choose.required=true;
-      choose.append(new Option('Choose a student account',''),...accounts.map(account=>new Option(account.label,account.id)));
+      choose.append(new Option('Choose a student account',''),...accounts.filter(account=>account.classValue===person.classValue).map(account=>new Option(account.label,account.id)));
       form.append(field('Account to connect',choose),submit('Connect account'),button('Cancel',()=>form.remove()));
       form.onsubmit=event=>{
         event.preventDefault();
         void change('Connecting student…',rosterStatus,async(target,current)=>{
-          await request(headers,target,'connect',{id:person.id,account:choose.value});
+          await request(headers,person.classValue?scopeFor(person.classValue):target,'connect',{id:person.id,account:choose.value});
           if(current()){rosterStatus.textContent=person.name+' is connected.';await load();}
         });
       };
@@ -212,12 +225,18 @@
     add.onsubmit=event=>{
       event.preventDefault();
       void change('Adding student…',rosterStatus,async(target,current)=>{
+        if(multi()){
+          const outcome=await groups.apply(rosterClass,value=>request(headers,scopeFor(value),'add',{name:name.value}));
+          rosterStatus.textContent=groups.summary(outcome,'Added to');
+          if(!outcome.failed.length)name.value='';
+          await load();return;
+        }
         const data=await request(headers,target,'add',{name:name.value});
         if(current()){name.value='';rosterStatus.textContent=data.entry.name+' added to the roster.';await load();}
       });
     };
-    upload.addEventListener('input',()=>{attempt=null;refreshAbility();});
-    upload.addEventListener('change',()=>{attempt=null;refreshAbility();});
+    upload.addEventListener('input',()=>{attempt=groupIds=null;refreshAbility();});
+    upload.addEventListener('change',()=>{attempt=groupIds=null;refreshAbility();});
     kind.onchange=showType;
     game.onchange=()=>{
       if(!title.value.trim()&&game.value)title.value=game.selectedOptions[0].text.slice(0,100);
@@ -233,9 +252,29 @@
       const checked=marks().filter(mark=>mark.checked);
       payload.set('id',attempt??=crypto.randomUUID());
       void change('Assigning make-up work…',makeStatus,async(target,current)=>{
+        if(multi()){
+          const failures=[],assigned=[];
+          const byClass=groups.targets(makeupClass).filter(option=>checked.some(mark=>mark.dataset.classValue===option.value));
+          for(const option of byClass){
+            const requestBody=new FormData();
+            for(const [key,value] of payload)if(key!=='recipient'&&key!=='account')requestBody.append(key,value);
+            const ids=groupIds??=new Map();
+            if(!ids.has(option.value))ids.set(option.value,crypto.randomUUID());
+            requestBody.set('id',ids.get(option.value));
+            const recipients=checked.filter(mark=>mark.dataset.classValue===option.value);
+            for(const mark of recipients)requestBody.append(mark.name,mark.value);
+            try{
+              await request(headers,scopeFor(option.value),'upload',requestBody);
+              recipients.forEach(mark=>mark.checked=false);
+              assigned.push(option.text);
+            }catch(error){failures.push(option.text+' · '+error.message);}
+          }
+          makeStatus.textContent=groups.summary({done:assigned,failed:failures},'Assigned to');
+          await load();return;
+        }
         await request(headers,target,'upload',payload);
         if(current()){
-          upload.reset();date.value=localDay();attempt=null;showType();
+          upload.reset();date.value=localDay();attempt=groupIds=null;showType();
           for(const mark of marks())mark.checked=false;
           makeStatus.textContent='Make-up work assigned to '+checked.length+(checked.length===1?' student.':' students.');
           await load();

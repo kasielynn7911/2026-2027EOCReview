@@ -1,6 +1,7 @@
 'use strict';
 
 window.initTeacherActivityTiles = ({ headers }) => {
+  const groups=window.ClassTargets;
   const winter = document.querySelector('#winter-league');
   const race = document.querySelector('#tct-race');
   if (!winter || !race) return;
@@ -149,19 +150,25 @@ window.initTeacherActivityTiles = ({ headers }) => {
   if (location.hash === '#skyline-focus') skylineTile.click();
 
   let catalogRequest;
-  async function loadCatalog() {
+  async function loadCatalog(keepFeedback=false) {
     catalogRequest?.abort();
     const request = new AbortController();
     catalogRequest = request;
-    feedback.textContent = '';
+    if(!keepFeedback)feedback.textContent = '';
     try {
-      const response = await fetch(api, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'catalog', block: Number(block.value) }),
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
-      });
-      if (!response.ok) throw Error();
-      const { schedule, makeup, gamesLocked } = await response.json();
+      const catalogs=await Promise.all(groups.targets(block).map(async option=>{
+        const response = await fetch(api, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'catalog', block: Number(option.value) }),
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+        });
+        if(!response.ok)throw Error();
+        return {...await response.json(),label:option.text};
+      }));
+      const all=block.value==='all';
+      const collect=key=>catalogs.flatMap(catalog=>(catalog[key]||[]).map(entry=>({...entry,
+        title:all?entry.title+' · '+catalog.label:entry.title})));
+      const schedule=collect('schedule'),makeup=collect('makeup'),gamesLocked=catalogs.every(catalog=>catalog.gamesLocked);
       if (request.signal.aborted) return;
       if (!changing) showAccess(gamesLocked);
       for (const item of grid.querySelectorAll('[data-posted-activity]')) item.remove();
@@ -195,7 +202,10 @@ window.initTeacherActivityTiles = ({ headers }) => {
     for (const item of grid.querySelectorAll('[data-posted-activity]')) item.remove();
     makeupGrid.replaceChildren();
     makeupEmpty.textContent = 'Loading make-up work…';
-    for (const [key, link] of directGames) link.href = linkFor(key, block.value);
+    for (const [key, link] of directGames) {
+      if(block.value==='all')link.removeAttribute('href');
+      else link.href=linkFor(key,block.value);
+    }
     loadCatalog();
   });
   access.addEventListener('click', async () => {
@@ -205,20 +215,23 @@ window.initTeacherActivityTiles = ({ headers }) => {
     const desired = !locked;
     showAccess(locked);
     try {
-      const response = await fetch(api, {
-        method: 'POST', cache: 'no-store', headers: headers(), signal: AbortSignal.timeout(8000),
-        body: JSON.stringify({ action: 'teacher_section_lock', block: Number(target), locked: desired }),
+      const outcome=await groups.apply(block,async value=>{
+        const response=await fetch(api,{
+          method:'POST',cache:'no-store',headers:headers(),signal:AbortSignal.timeout(8000),
+          body:JSON.stringify({action:'teacher_section_lock',block:Number(value),locked:desired})
+        });
+        const data=await response.json();
+        if(!response.ok||typeof data.gamesLocked!=='boolean')throw Error(data.error||'Game lock unavailable.');
       });
-      const data = await response.json();
-      if (!response.ok || typeof data.gamesLocked !== 'boolean') throw Error(data.error);
-      if (block.value === target) showAccess(data.gamesLocked);
+      if(block.value===target)showAccess(outcome.failed.length?undefined:desired);
+      if(block.value===target)feedback.textContent=groups.summary(outcome,desired?'Locked games for':'Unlocked games for');
     } catch {
       feedback.textContent = 'The game lock could not be confirmed. Refresh and try again.';
       if (block.value === target) showAccess(undefined);
     } finally {
       changing = false;
       showAccess(locked);
-      if (typeof locked !== 'boolean') loadCatalog();
+      if (typeof locked !== 'boolean') loadCatalog(true);
     }
   });
   post.addEventListener('winter-activity-posted', event => {

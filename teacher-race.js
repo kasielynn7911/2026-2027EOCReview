@@ -5,7 +5,10 @@ window.initTomcatRace = ({headers, signedIn}) => {
   const panel = $('tct-race');
   const roomSelect = $('race-room-select');
   const classSelect = $('race-block-select');
-  const currentBlock = () => Number(classSelect.value);
+  const groups=window.ClassTargets;
+  classSelect.add(new Option('All classes','all'));
+  const all=()=>classSelect.value==='all';
+  const currentBlock=()=>Number(all()?roomSelect.selectedOptions[0]?.dataset.block:classSelect.value);
 
   const table = $('race-score-rows');
   let room = '', player = '', racePaused=false, isLoading = false, raceVersion = 0, lastScores = '', lastAnswers = '';
@@ -148,13 +151,17 @@ window.initTomcatRace = ({headers, signedIn}) => {
     if (!signedIn() || !panel.open) return;
     const version = raceVersion;
     try {
-      const result = await request('rooms',{block:currentBlock()});
-      const rooms = result.rooms.filter(entry=>Number(entry.block)===currentBlock());
+      const lists=await Promise.all(groups.targets(classSelect).map(async option=>{
+        const value=Number(option.value),result=await request('rooms',{block:value});
+        return result.rooms.filter(entry=>Number(entry.block)===value).map(entry=>({...entry,label:option.text}));
+      }));
+      const rooms=lists.flat();
       if (version !== raceVersion || !panel.open || !signedIn()) return;
       roomSelect.replaceChildren(...rooms.map(entry => {
         const option = document.createElement('option');
         option.value = entry.code;
-        option.textContent = (entry.replaced_by ? 'Archived · ' : entry.timed ? 'Timed · ' : '') + entry.code + ' · ' + new Date(entry.created_at).toLocaleString();
+        option.dataset.block=String(entry.block);
+        option.textContent = (all()?entry.label+' · ':'') + (entry.replaced_by ? 'Archived · ' : entry.timed ? 'Timed · ' : '') + entry.code + ' · ' + new Date(entry.created_at).toLocaleString();
         return option;
       }));
       roomSelect.value = preferred || room || rooms.find(entry=>!entry.replaced_by)?.code || rooms[0]?.code || '';
@@ -165,11 +172,19 @@ window.initTomcatRace = ({headers, signedIn}) => {
 
   panel.addEventListener('toggle',() => { if (panel.open) loadRooms(); });
   roomSelect.addEventListener('change',() => selectRoom(roomSelect.value));
-  classSelect.addEventListener('change',() => {selectRoom('');table.replaceChildren();loadRooms();});
+  classSelect.addEventListener('change',() => {$('race-create').textContent=all()?'Create races for all classes':'Create race';selectRoom('');table.replaceChildren();loadRooms();});
   $('race-create').addEventListener('click',async () => {
     const button = $('race-create');
     button.disabled = true;
-    try { const result = await request('create',{block:currentBlock()}); await loadRooms(result.room.code); }
+    try {
+      if(all()){
+        const result=await groups.apply(classSelect,value=>request('create',{block:Number(value),room:undefined}));
+        await loadRooms();
+        showStatus(groups.summary(result,'Created races for'));
+      }else{
+        const result=await request('create',{block:currentBlock()});await loadRooms(result.room.code);
+      }
+    }
     catch (error) { showStatus(error.message); }
     finally { button.disabled = false; }
   });

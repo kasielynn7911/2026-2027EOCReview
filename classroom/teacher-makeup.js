@@ -20,6 +20,9 @@ window.initTeacherMakeupLog = (target, selector) => {
   const list = root.querySelector('[data-records]');
   const fixedBucket = typeof selector === 'string';
   const bucket = () => (fixedBucket ? selector : location.pathname + ':' + selector.value);
+  const all=()=>!fixedBucket&&selector.value==='all';
+  const targetBuckets=()=>all()?window.ClassTargets.targets(selector).map(option=>({
+    key:location.pathname+':'+option.value,label:option.text})): [{key:bucket(),label:''}];
   const date = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   entryForm.elements.date.value = date;
   let opened;
@@ -85,20 +88,23 @@ window.initTeacherMakeupLog = (target, selector) => {
     parent.append(row);
   }
 
+  const nameOf=(row,label)=>row.kind==='student'?row.name+(label?' · '+label:''):'';
   async function refresh() {
     const request = ++revision;
-    const key = bucket(), selected = entryForm.elements.student.value;
+    const selected = entryForm.elements.student.value;
     try {
-      const records = await read(key);
+      const batches=await Promise.all(targetBuckets().map(async({key,label})=>(await read(key))
+        .map(row=>({...row,label:nameOf(row,label)}))));
+      const records=batches.flat();
       if (request!==revision) return;
       const students = records.filter(row=>row.kind==='student').sort((a,b)=>a.name.localeCompare(b.name));
-      entryForm.elements.student.replaceChildren(...students.map(student=>new Option(student.name,student.id)));
+      entryForm.elements.student.replaceChildren(...students.map(student=>new Option(student.label,student.id)));
       if (students.some(student=>student.id===selected)) entryForm.elements.student.value=selected;
       entryForm.hidden = !students.length;
       list.replaceChildren();
       for (const student of students) {
         const details = el('details','');
-        details.append(el('summary',student.name));
+        details.append(el('summary',student.label));
         const notes = records.filter(row=>row.student===student.id).sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created);
         if (!notes.length) details.append(el('p','No entries yet.'));
         for (const note of notes) appendNote(details,note);
@@ -115,6 +121,16 @@ window.initTeacherMakeupLog = (target, selector) => {
     if (!name) return;
     const key=bucket();
     try {
+      if(all()){
+        const result=await window.ClassTargets.apply(selector,async value=>{
+          const target=location.pathname+':'+value;
+          const existing=await read(target);
+          if(!existing.some(row=>row.kind==='student'&&row.name.toLowerCase()===name.toLowerCase()))
+            await write({id:crypto.randomUUID(),bucket:target,kind:'student',name});
+        });
+        if(key===bucket()){notice.textContent=window.ClassTargets.summary(result,'Saved to');studentForm.reset();refresh();}
+        return;
+      }
       const existing=await read(key);
       if (existing.some(row=>row.kind==='student'&&row.name.toLowerCase()===name.toLowerCase())) {
         notice.textContent='That student is already in this class log.';
@@ -141,12 +157,13 @@ window.initTeacherMakeupLog = (target, selector) => {
       return;
     }
     try {
-      const students=await read(key);
-      if (!students.some(row=>row.kind==='student'&&row.id===student)) {
+      const records=(await Promise.all(targetBuckets().map(({key})=>read(key)))).flat();
+      const selected=records.find(row=>row.kind==='student'&&row.id===student);
+      if(!selected){
         notice.textContent='Select a student in this class.';
         return;
       }
-      await write({id:crypto.randomUUID(),bucket:key,kind:'note',student,date:entryDate,note,link,file,created:Date.now()});
+      await write({id:crypto.randomUUID(),bucket:selected.bucket,kind:'note',student,date:entryDate,note,link,file,created:Date.now()});
       if (key!==bucket()) return;
       fields.note.value='';
       fields.file.value='';

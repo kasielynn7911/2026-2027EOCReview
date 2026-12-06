@@ -46,7 +46,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   };
   let scope='',state={},dirty=false,busy=false,reading=false,revision=0,media=null,lastReport='',lastBoard='',requestOwnToken=0;
   let files={},loadingDraft=false,draftReady=false,draftGeneration=0,publishing=false,imports=0;
-  const grouped=()=>scope==='a:all';
+  const grouped=()=>scope.endsWith(':all');
   const assetLabels={board:'Board file',questions:'Question source',key:'Answer key source'};
   function snapshot(){
     return {title:title.value,seconds:seconds.value,lesson:lesson.value,questions:questions.value,assets:{...files}};
@@ -139,11 +139,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     });
     let current=classSelect.value;
     try{current||=localStorage.getItem(lastClassKey)||'';}catch{}
-    if(options.some(option=>scopeFor(option.value)==='a:1'))options.push(new Option('All classes (except TCT)','all'));
-    classSelect.replaceChildren(...options.map(option=>new Option(option.textContent,option.value)));
-    if(options.some(option=>option.value===current))classSelect.value=current;
-    else if(options.some(option=>option.value===classes.value))classSelect.value=classes.value;
-    else if(options.length)classSelect.selectedIndex=0;
+    window.ClassTargets.populate(classSelect,options,current||classes.value);
   }
   function selectClass(){
     if(media?.local)URL.revokeObjectURL(media.url);
@@ -376,8 +372,8 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
         busy=true;paint();
         try{
           await call(scope,'save_group',{teacher:true,version,...plan},headers());
-          for(const block of [1,3,4])drafts.invalidate('a:'+block);
-          if(scope===selected)notice.textContent='Saved to Blocks 1, 3, and 4. Choose a block to start teaching.';
+          for(const option of window.ClassTargets.entries(classSelect))drafts.invalidate(scopeFor(option.value));
+          if(scope===selected)notice.textContent='Saved to all classes. Choose a class to start teaching.';
         }finally{busy=false;paint();}
       }else await send('save',plan);
     }catch(error){if(scope===selected)notice.textContent=error.message;}
@@ -545,7 +541,7 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     answerKey.inert=loadingDraft||publishing;
     keyTools.hidden=active;
     live.hidden=grouped();
-    saveButton.textContent=grouped()?'Save lesson to Blocks 1, 3, and 4':'Save lesson';
+    saveButton.textContent=grouped()?'Save lesson to all classes':'Save lesson';
     privateMode.textContent=(statuses[phase]||statuses.setup)+(state.locked?' · Game locked.':'');
     boardMode.textContent=statuses[phase]||statuses.setup;
     boardTitle.textContent=state.title||'Class Lock-In';

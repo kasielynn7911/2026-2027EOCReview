@@ -279,42 +279,51 @@
       }
       const entries=[...names].sort((a,b)=>a[1].localeCompare(b[1]));
       if(subject.options.length!==entries.length+1||entries.some(([key],i)=>subject.options[i+1]?.value!==key)){
-        subject.replaceChildren(new Option('Whole class',''),...entries.map(([key,name])=>new Option(name,key)));
+        subject.replaceChildren(new Option(block.value==='all'?'All students':'Whole class',''),...entries.map(([key,name])=>new Option(name,key)));
         if(names.has(pick))subject.value=pick;
       }
     }
     async function load(manual=false){
       if(!view.open||document.hidden||!signedIn()||reading)return;
-      const selected=Number(block.value),generation=revision;
-      if(!labels[selected]){status.textContent='Choose one class to see its standards summary.';return;}
+      const selected=block.value,generation=revision;
+      const choicesForClass=window.ClassTargets?
+        window.ClassTargets.targets(block):[block.selectedOptions[0]].filter(Boolean);
+      if(!choicesForClass.length)return;
       reading=true;refresh.disabled=true;
       if(manual||!evidence.length)status.textContent='Loading games, tests, and worksheets…';
-      const request=async(api,action)=>{
+      const request=async(api,action,classValue)=>{
         const response=await fetch(endpoint+api,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(12000),headers:headers(),
-          body:JSON.stringify({block:selected,scope:'a:'+selected,action})});
+          body:JSON.stringify({block:Number(classValue),scope:'a:'+classValue,action})});
         if(!response.ok)throw Error('Could not load '+api);
         return response.json();
       };
       try{
-        const replies=await Promise.allSettled([
-          request('tomcat-review-api','teacher_evidence'),
-          request('tomcat-assessment-api','teacher_evidence'),
-          request('tomcat-eoc-api','teacher_worksheet_evidence'),
-          request('class-lock-in','evidence')]);
+        const views=await Promise.all(choicesForClass.map(async option=>{
+          const target=option.value;
+          const replies=await Promise.allSettled([
+            request('tomcat-review-api','teacher_evidence',target),
+            request('tomcat-assessment-api','teacher_evidence',target),
+            request('tomcat-eoc-api','teacher_worksheet_evidence',target),
+            request('class-lock-in','evidence',target)]);
+          const missing=sources.filter((_,i)=>replies[i].status==='rejected');
+          if(replies[3].status==='rejected'&&!missing.includes('Games'))missing.push('Class Lock-In games');
+          const [games,tests,worksheets,lockIn]=replies.map(reply=>reply.status==='fulfilled'?reply.value:{});
+          const tag=name=>selected==='all'?name+' · '+option.text:name;
+          const rows=[
+            ...(games.evidence||[]).filter(row=>
+              !/^EOC Review · Day |^(?:Anchor chart packet|Deliberate practice packet)$/i.test(row.activity)&&
+              !(row.activity==='Formula Forge'&&!standardCode(row.standard))).map(row=>({...row,source:'Games'})),
+            ...(lockIn.evidence||[]).map(row=>({...row,source:'Games'})),
+            ...(tests.evidence||[]).map(row=>({...row,source:'Tests'})),
+            ...worksheetQuestions(Number(target),worksheets.worksheets||[]).map(row=>({...row,source:'Worksheets'}))
+          ];
+          return {missing,names:[...(games.ambiguousNames||[]),...(lockIn.ambiguousNames||[])].map(name=>normalizeName(tag(name))),
+            rows:rows.map(row=>({...row,name:row.name?tag(row.name):row.name}))};
+        }));
         if(generation!==revision||!signedIn())return;
-        const available=replies.flatMap((reply,i)=>reply.status==='fulfilled'?[sources[i]]:[]);
-        const failed=sources.filter(source=>!available.includes(source));
-        if(replies[3].status==='rejected'&&!failed.includes('Games'))failed.push('Class Lock-In games');
-        const [games,tests,worksheets,lockIn]=replies.map(reply=>reply.status==='fulfilled'?reply.value:{});
-        ambiguous=new Set([...(games.ambiguousNames||[]),...(lockIn.ambiguousNames||[])]);
-        evidence=[
-          ...(games.evidence||[]).filter(row=>
-            !/^EOC Review · Day |^(?:Anchor chart packet|Deliberate practice packet)$/i.test(row.activity)&&
-            !(row.activity==='Formula Forge'&&!standardCode(row.standard))).map(row=>({...row,source:'Games'})),
-          ...(lockIn.evidence||[]).map(row=>({...row,source:'Games'})),
-          ...(tests.evidence||[]).map(row=>({...row,source:'Tests'})),
-          ...worksheetQuestions(selected,worksheets.worksheets||[]).map(row=>({...row,source:'Worksheets'}))
-        ];
+        const failed=[...new Set(views.flatMap(view=>view.missing))];
+        ambiguous=new Set(views.flatMap(view=>view.names));
+        evidence=views.flatMap(view=>view.rows);
         choices();draw();
         if(failed.length){
           guide.disabled=true;

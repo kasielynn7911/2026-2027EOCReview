@@ -5,6 +5,7 @@
   const app=$('app'), status=$('page-status');
   const authorization=slot('biology-warren-teacher-v1');
   const request=(action,data)=>call(action,data,authorization.get());
+  const groups=window.ClassTargets;
   const classSelect=$('class-results'),controlClass=$('control-class');
   function showError(error){status.textContent=error.message;}
   function studentLink(id){
@@ -15,8 +16,7 @@
   function renderClasses(classes){
     for(const select of [classSelect,controlClass]){
       const previous=select.value;
-      select.replaceChildren(...classes.map(item=>new Option(item.name,item.id)));
-      if(classes.some(item=>item.id===previous))select.value=previous;
+      groups.populate(select,classes.map(item=>new Option(item.name,item.id)),previous);
     }
     $('class-links').replaceChildren(...classes.map(item=>{
       const line=el('li');
@@ -59,7 +59,7 @@
     const makeup=el('section');makeup.className='panel';makeup.append(el('h2','Make-up work'));tools.after(makeup);
     const rosters=window.mountClassroomRoster({headers:()=>({Authorization:'Bearer '+authorization.get()}),
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,rosterMount:tools,makeupMount:makeup});
-    void import('../classroom/teacher-grades.mjs?v=10').then(({initTeacherGrades})=>initTeacherGrades({
+    void import('../classroom/teacher-grades.mjs?v=11').then(({initTeacherGrades})=>initTeacherGrades({
       headers:()=>({Authorization:'Bearer '+authorization.get()}),signedIn:()=>Boolean(authorization.get()),
       classes:rosters.classes,container:rosters.grades,scopeFor:value=>'b:'+value,anchor:$('biology-class-links')
     }));
@@ -96,35 +96,41 @@
   let reading=0;
   async function results(){
     const revision=++reading;
-    const classId=classSelect.value;
     $('results').textContent='Loading results…';
     $('students').replaceChildren();
     try{
-      const data=await request('results',{classId});
+      const outcomes=await Promise.all(groups.targets(classSelect).map(async option=>{
+        try{return {...await request('results',{classId:option.value}),classId:option.value,label:option.text};}
+        catch(error){return {error:option.text+' · '+error.message,results:[],students:[]};}
+      }));
+      const data={results:outcomes.flatMap(group=>group.results.map(item=>({...item,label:group.label}))),
+        students:outcomes.flatMap(group=>group.students.map(item=>({...item,classId:group.classId,label:group.label})))};
+      const failures=outcomes.map(group=>group.error).filter(Boolean);
       if(revision!==reading)return;
       if(!data.results.length)$('results').textContent='No scores yet.';
       else{
         const table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
-        for(const label of ['Username','Game','Answered','Correct']){
+        for(const label of ['Class','Username','Game','Answered','Correct']){
           const cell=el('th',label);cell.scope='col';row.append(cell);
         }
         head.append(row);table.append(head,body);
         for(const item of data.results){
           const entry=el('tr');
-          for(const value of [item.username,item.game,item.answered+' / '+item.total,item.correct])entry.append(el('td',value));
+          for(const value of [item.label,item.username,item.game,item.answered+' / '+item.total,item.correct])entry.append(el('td',value));
           body.append(entry);
         }
         $('results').replaceChildren(table);
       }
+      if(failures.length)$('results').append(el('p',failures.join(' | ')));
       $('students').replaceChildren(...data.students.map(student=>{
         const row=el('li');
         row.className='bio-actions';
-        row.append(el('span',student.username),button('Reset password',async event=>{
+        row.append(el('span',student.username+' · '+student.label),button('Reset password',async event=>{
           const control=event.currentTarget;
           if(!confirm('Reset the password for '+student.username+' and sign out their old sessions?'))return;
           control.disabled=true;
           try{
-            const {password}=await request('reset_password',{classId,id:student.id});
+            const {password}=await request('reset_password',{classId:student.classId,id:student.id});
             $('password-text').textContent=student.username+' · '+password;
             $('password-result').showModal();
           }catch(error){showError(error);}

@@ -1,11 +1,12 @@
 "use strict";
 window.initWinterLeague = ({headers,signedIn}) => {
+  const groups=window.ClassTargets;
   const api="https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-winter-api";
   const panel=document.createElement("details");
   panel.id="winter-league";
   panel.className="panel";
   panel.innerHTML='<summary>Tomcat Winter League · Game controls</summary><h2>Games and weekly assignments</h2>'+
-    '<div class="row"><label>Class <select id="winter-class"><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></label>'+
+    '<div class="row"><label>Class <select id="winter-class"><option value="1">Block 1</option><option value="3">Block 3</option><option value="4">Block 4</option><option value="5">TCT</option><option value="all">All classes</option></select></label>'+
     '<label>Game <select id="winter-mode"><option value="court">Snowcourt Shootout</option><option value="rescue">Operation Whiteout</option></select></label>'+
     '<a id="winter-link">Open class hub</a></div>'+
     '<p id="winter-status" class="muted" role="status"></p>'+
@@ -77,6 +78,20 @@ window.initWinterLeague = ({headers,signedIn}) => {
     fetching=true;
     const capture=revision;
     try {
+      if(block.value==='all'){
+        const states=await Promise.all(groups.targets(block).map(async option=>({label:option.text,
+          data:await request('teacher_view',{block:Number(option.value)})})));
+        if(capture===revision&&!writing){
+          current={paused:states.every(entry=>entry.data.paused)};
+          get('pause').disabled=get('reset').disabled=false;
+          get('pause').textContent=current.paused?'Unfreeze games':'Pause games';
+          get('release').disabled=!states.some(entry=>!entry.data.paused&&entry.data.players.some(player=>player.frozen));
+          get('records').replaceChildren(...states.map(({label,data})=>Object.assign(document.createElement('p'),{
+            textContent:label+' · Round '+data.round+' · '+data.players.length+' players'+(data.paused?' · Paused':'')
+          })));
+        }
+        return;
+      }
       const data=await request("teacher_view");
       if(capture===revision&&!writing) {
         draw(data);
@@ -93,13 +108,18 @@ window.initWinterLeague = ({headers,signedIn}) => {
     const capture=revision;
     get("pause").disabled=get("release").disabled=get("reset").disabled=true;
     try {
+      if(block.value==='all'){
+        const outcome=await groups.apply(block,value=>request(action,{...fields,block:Number(value)}));
+        if(capture===revision)say(groups.summary(outcome,action==='teacher_schedule'?'Posted to':'Updated'));
+        return !outcome.failed.length;
+      }
       const data=await request(action,fields);
       if(capture===revision) {
         current=data;
         say(message);
       }
     } catch(error){say(error.message);return false;}
-    finally {writing=false;if(capture!==revision)refresh();else if(current)draw(current);}
+    finally {writing=false;if(capture!==revision||block.value==='all')refresh();else if(current)draw(current);}
     return true;
   }
   function select() {
@@ -111,7 +131,9 @@ window.initWinterLeague = ({headers,signedIn}) => {
     revision++;
     get("records").replaceChildren();
     get("pause").disabled=get("release").disabled=get("reset").disabled=true;
-    classLink.href="classroom/?block="+block.value;
+    round.disabled=classLink.hidden=block.value==='all';
+    if(!classLink.hidden)classLink.href="classroom/?block="+block.value;
+    get('assignment').querySelector('[type=submit]').textContent=block.value==='all'?'Post to all classes':'Post to this class';
     say("");
     refresh();
   }

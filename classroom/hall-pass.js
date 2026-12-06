@@ -42,6 +42,7 @@
   const destinations=['Bathroom','Office','Water'];
 
   window.mountTeacherHallPass=({headers,classes,scopeFor,signedIn,mount})=>{
+    const groups=window.ClassTargets;
     const panel=dropdown();
     panel.id='teacher-hall-pass';
     const counts=el('span');
@@ -96,13 +97,10 @@
     content.append(field('Hall Pass class',choose),status,alert,el('h3','Waitlist'),queue,el('h3','Active passes'),out,historyPanel,settings,enablePush,disablePush);
     panel.append(content);
     let busy=false,writing=false,revision=0,draftScope='',state=null;
-    let previousWaiting=new Set(),overdueIds=new Set();
+    let previousWaiting=new Set(),overdueIds=new Set(),groupEnabled=false;
     function copyClasses(){
       const value=choose.value;
-      choose.replaceChildren(...[...classes.options].filter(option=>!['all',''].includes(option.value))
-        .map(option=>new Option(option.text,option.value)));
-      if([...choose.options].some(option=>option.value===value))choose.value=value;
-      else if([...choose.options].some(option=>option.value===classes.value))choose.value=classes.value;
+      groups.populate(choose,classes.options,value||classes.value);
     }
     copyClasses();
     classes.addEventListener('change',()=>{
@@ -114,15 +112,23 @@
     new MutationObserver(copyClasses).observe(classes,{childList:true});
     function changeClass(){
       revision++;state=null;draftScope='';previousWaiting=new Set();overdueIds=new Set();
+      const allClasses=choose.value==='all';
+      for(const key of ['starts','ends'])controls[key].required=!allClasses;
+      if(allClasses){
+        for(const [key,input] of Object.entries(controls)){
+          if(input.type==='checkbox')input.checked=initial[key];else input.value=initial[key];
+        }
+        destinationInputs.forEach(input=>input.checked=true);
+      }
       counts.textContent='';alert.textContent='';saveFeedback.textContent='';queue.replaceChildren();out.replaceChildren();history.replaceChildren();
       void refresh();
     }
     choose.addEventListener('change',changeClass);
     const scope=()=>scopeFor(choose.value);
     function draw(data,reset=false){
-      const current=scope(),config=data.config;
+      const current=data.scope||scope(),config=data.config;
       state=data;
-      if(reset||current!==draftScope){
+      if(choose.value!=='all'&&(reset||current!==draftScope)){
         for(const [key,input] of Object.entries(controls)){
           const value=config?.[key]??initial[key];
           if(input.type==='checkbox')input.checked=Boolean(value);
@@ -173,6 +179,34 @@
       busy=true;
       const target=revision;
       try{
+        if(choose.value==='all'){
+          const views=await Promise.all(groups.targets(choose).map(async option=>{
+            const state=await request(headers,scopeFor(option.value),'teacher');
+            return {state,label:option.text,value:option.value};
+          }));
+          if(target!==revision||writing)return;
+          settings.hidden=!views.every(view=>view.state.owner);
+          groupEnabled=views.some(view=>view.state.config?.enabled);
+          enablePush.disabled=!groupEnabled;disablePush.disabled=false;
+          status.textContent='Set shared rules here. Leave bell times blank to keep each class’s own schedule.';
+          const lists=[[queue,'active','waiting'],[out,'active','out'],[history,'history','returned']];
+          for(const [list,source,filter] of lists){
+            list.replaceChildren(...views.flatMap(view=>view.state[source].filter(pass=>source==='history'||pass.status===filter).map(pass=>{
+              const item=el('li',view.label+' · '+pass.name+' · '+pass.destination);
+              if(filter==='waiting'){
+                const approve=button('Approve',()=>void mutate('approve',{visit:pass.id},view.value));
+                approve.disabled=view.state.bell||!view.state.config?.enabled||
+                  view.state.active.filter(active=>active.status==='out').length>=(view.state.config?.capacity??1);
+                item.append(approve,button('Remove',()=>void mutate('remove',{visit:pass.id},view.value)));
+              }
+              if(filter==='out')item.append(' · '+elapsed(pass.left_at)+' min');
+              if(filter==='returned')item.append(' · '+date.format(new Date(pass.left_at)));
+              return item;
+            })));
+          }
+          counts.textContent=queue.children.length+' waiting · '+out.children.length+' out';
+          return;
+        }
         const data=await request(headers,scope(),'teacher');
         if(target===revision&&!writing)draw(data);
       }catch(error){
@@ -184,13 +218,32 @@
         }
       }finally{busy=false;if(target!==revision)void refresh();}
     }
-    async function mutate(action,fields){
+    async function mutate(action,fields,classValue){
       if(!signedIn()||writing)return;
       const target=revision;
       writing=true;
       const saving=action==='save';
       if(saving){save.disabled=true;choose.disabled=true;saveFeedback.textContent='Saving…';}
       try{
+        if(choose.value==='all'){
+          if(classValue){
+            await request(headers,scopeFor(classValue),action,fields);
+          }else if(saving){
+            const outcome=await groups.apply(choose,async value=>{
+              const target=scopeFor(value);
+              const settings={...fields.settings};
+              if(!settings.starts||!settings.ends){
+                const {config}=await request(headers,target,'teacher');
+                settings.starts||=config?.starts?.slice(0,5);
+                settings.ends||=config?.ends?.slice(0,5);
+              }
+              if(!settings.starts||!settings.ends)throw Error('Set bell times for this class first.');
+              await request(headers,target,'save',{settings});
+            });
+            saveFeedback.textContent=groups.summary(outcome,'Saved to');
+          }
+          return;
+        }
         const data=await request(headers,scope(),action,fields);
         if(target===revision){
           const view=data.viewPending&&state?{...state,config:data.config}:data;
@@ -208,7 +261,7 @@
       }finally{
         writing=false;
         if(saving){save.disabled=false;choose.disabled=false;}
-        if(target!==revision)void refresh();
+        if(target!==revision||choose.value==='all')void refresh();
       }
     }
     form.addEventListener('invalid',event=>{
@@ -225,10 +278,10 @@
       void mutate('save',{settings:values});
     });
     async function startPush(){
-      if(!state?.config?.enabled||!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window)){
+      if(!(choose.value==='all'?groupEnabled:state?.config?.enabled)||!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window)){
         alert.textContent='Push alerts are unavailable on this browser. Visit alerts still appear here.';return;
       }
-      const target=scope();
+      const target=choose.value==='all'?scopeFor(groups.targets(choose)[0]?.value):scope();
       try{
         if(await Notification.requestPermission()!=='granted')throw Error('Allow notifications in this browser to receive push alerts.');
         await navigator.serviceWorker.register(new URL('hall-pass-worker.js',root),{scope:root.href});
@@ -236,6 +289,10 @@
         const {publicKey}=await request(headers,target,'push_key');
         const key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-publicKey.length%4)%4)),letter=>letter.charCodeAt(0));
         const subscription=await worker.pushManager.getSubscription()??await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+        if(choose.value==='all'){
+          const outcome=await groups.apply(choose,value=>request(headers,scopeFor(value),'subscribe',{subscription:subscription.toJSON()}));
+          alert.textContent=groups.summary(outcome,'Enabled alerts for');return;
+        }
         await request(headers,target,'subscribe',{subscription:subscription.toJSON()});
         alert.textContent=state?.owner&&target.startsWith('a:')?
           'Waitlist push alerts are on for this class on this device for 30 days.':
@@ -247,6 +304,10 @@
       try{
         const worker=await navigator.serviceWorker.getRegistration(root.href);
         const subscription=await worker?.pushManager?.getSubscription();
+        if(subscription&&choose.value==='all'){
+          const outcome=await groups.apply(choose,value=>request(headers,scopeFor(value),'unsubscribe',{endpoint:subscription.endpoint}));
+          alert.textContent=groups.summary(outcome,'Disabled alerts for');return;
+        }
         if(subscription)await request(headers,scope(),'unsubscribe',{endpoint:subscription.endpoint});
         alert.textContent='Push alerts are off for this class on this device.';
       }catch(error){alert.textContent=error.message;}

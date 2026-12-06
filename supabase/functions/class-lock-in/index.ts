@@ -155,7 +155,8 @@ async function draftAction(action:string,scope:string,body:any){
     const owner=parts[0];
     const base=parts[2]?.split(".")||[];
     const type=mimeByExtension[base[1]];
-    const shared=(scope==="a:1"||scope==="a:3"||scope==="a:4")&&owner==="a-all";
+    const shared=!scope.endsWith(":all")&&owner===scope[0]+"-all"
+      &&(await current())?.content?.assets?.[kind]?.path===asset.path;
     if(parts.length!==3||(owner!==filePath(scope)&&!shared)||parts[1]!==kind||!uuid.test(base[0]||"")||base.length!==2||!type)
       return error(400,"This file does not belong to the lesson.");
     assets[kind]={path:asset.path,name:clean(asset.name,160),type};
@@ -182,12 +183,13 @@ Deno.serve(async request=>{
     const {scope,action}=body||{};
     if(typeof action==="string"&&action.startsWith("observer_"))
       return await observerRequest({db,request,body,action,hash,read,reply});
-    if(typeof scope!=="string"||!(/^a:(1|3|4|5|all)$/.test(scope)||(scope.startsWith("b:")&&uuid.test(scope.slice(2)))))
+    if(typeof scope!=="string"||!(/^a:(1|3|4|5|all)$/.test(scope)||(scope.startsWith("b:")&&(scope==="b:all"||uuid.test(scope.slice(2))))))
       return error(400,"Choose a class.");
     const forTeacher=body.teacher===true||action==="evidence";
     const draftActions=["draft_load","draft_save","draft_file","draft_upload"];
-    if(scope==="a:all"&&(!forTeacher||![...draftActions,"save_group","draft_feedback"].includes(action)))return error(400,"Choose one class to teach.");
-    if(action==="save_group"&&scope!=="a:all")return error(400,"Choose All classes (except TCT).");
+    const grouped=scope.endsWith(":all");
+    if(grouped&&(!forTeacher||![...draftActions,"save_group","draft_feedback"].includes(action)))return error(400,"Choose one class to teach.");
+    if(action==="save_group"&&!grouped)return error(400,"Choose All classes.");
     let person=null;
     if(typeof action==="string"&&action.startsWith("quick_")){
       if(forTeacher){
@@ -222,8 +224,8 @@ Deno.serve(async request=>{
     if(action==="save_group"){
       const payload=plan(body);
       if(!payload||!Number.isInteger(body.version))return error(400,"Save the draft and complete the answer key first.");
-      const saved=read(await db.rpc("class_lock_in_publish_group",{p_plan:payload,p_version:body.version}));
-      return saved?reply(200,{saved:true}):error(409,"The lesson was not copied. Finish any active lesson in Blocks 1, 3, or 4, then try again.");
+      const saved=read(await db.rpc("class_lock_in_publish_group",{p_plan:payload,p_version:body.version,p_group:scope}));
+      return saved?reply(200,{saved:true}):error(409,"The lesson was not copied. Finish any active lesson in your classes, then try again.");
     }
     if(action==="draft_feedback")return await feedbackDraft(body,scope);
     if(action==="evidence"){

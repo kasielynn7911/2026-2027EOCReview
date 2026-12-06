@@ -35,7 +35,7 @@ window.initClassroomFocus = ({headers, signedIn}) => {
   function draw(players) {
     const sorted = players.slice().sort((a,b) => Number(b.paused)-Number(a.paused) ||
       a.name.localeCompare(b.name) || b.seen-a.seen);
-    const display = JSON.stringify(sorted.map(p=>[p.id,p.name,p.activity,p.paused,p.reason]));
+    const display = JSON.stringify(sorted.map(p=>[p.id,p.block,p.name,p.activity,p.paused,p.reason]));
     if (display === signature) return;
     signature = display;
     rowButtons.clear();
@@ -44,7 +44,7 @@ window.initClassroomFocus = ({headers, signedIn}) => {
       row.className = 'row';
       const label = document.createElement('strong');
       const reason = player.paused ? (player.reason === 'away' ? ' · Paused · Page lost focus' : ' · Paused by teacher') : '';
-      label.textContent = player.name + ' · ' + player.activity + reason;
+      label.textContent = player.name + ' · ' + player.activity + (select.value==='all'?' · '+player.classLabel:'') + reason;
       const action = document.createElement('button');
       action.type = 'button';
       action.className = 'secondary';
@@ -68,8 +68,12 @@ window.initClassroomFocus = ({headers, signedIn}) => {
     const abort = new AbortController();
     current = abort;
     try {
-      const data = await request('teacher_focus_list',block,{},AbortSignal.any([abort.signal,AbortSignal.timeout(6500)]));
-      if (!abort.signal.aborted && block===select.value) draw(data.players);
+      const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(6500)]);
+      const results=await Promise.all(window.ClassTargets.targets(select).map(async option=>{
+        const {players}=await request('teacher_focus_list',option.value,{},signal);
+        return players.map(player=>({...player,block:option.value,classLabel:option.text}));
+      }));
+      if (!abort.signal.aborted && block===select.value) draw(results.flat());
     } catch (error) {
       if (!abort.signal.aborted) status.textContent = error.message;
     } finally {
@@ -85,7 +89,7 @@ window.initClassroomFocus = ({headers, signedIn}) => {
     const block = select.value;
     for (const button of rowButtons) button.disabled = true;
     try {
-      await request('teacher_focus_student',block,{id:player.id,paused:!player.paused});
+      await request('teacher_focus_student',player.block,{id:player.id,paused:!player.paused});
       if (select.value===block) status.textContent = player.name + (player.paused ? ' can continue.' : ' is paused.');
     } catch(error) {
       if (select.value===block) status.textContent = error.message;

@@ -84,6 +84,8 @@
     const panel=el('details'), game=el('select'), toolbar=el('div'), notice=el('p');
     panel.className='panel';panel.id='game-controls-live';
     toolbar.className='game-control-actions';notice.setAttribute('role','status');
+    const groups=window.ClassTargets;
+    const all=()=>classes.value==='all';
     const picker=el('label','Game ');picker.append(game);
     const scorePanel=el('details'),feedPanel=el('details'),scores=el('div'),feed=el('div');
     scorePanel.append(el('summary','Student scoring summaries'),scores);
@@ -113,6 +115,18 @@
       const fields={scope:scopeFor(classes.value),game:game.value,...extra};
       return request?request(action,fields):call(action,fields,headers());
     }
+    const groupScopes=()=>groups.targets(classes).map(option=>({scope:scopeFor(option.value),label:option.text}));
+    function commonPolicy(policies){
+      const keys=new Set(policies.flatMap(item=>Object.keys(item.games)));
+      const first=policies[0];
+      return {only:first&&policies.every(item=>item.only===first.only)?first.only:null,games:Object.fromEntries(
+        [...keys].map(key=>[key,{locked:policies.every(item=>item.games[key]?.locked),
+          paused:policies.every(item=>item.games[key]?.paused),seconds:first.games[key]?.seconds}]))};
+    }
+    async function groupCatalog(){
+      const data=await Promise.all(groupScopes().map(({scope})=>ask('catalog',scope)));
+      return {games:(data[0]?.games||[]).filter(([id])=>data.every(item=>item.games.some(([key])=>key===id)))};
+    }
     function show(){
       const current=policy.games[game.value];
       timer.hidden=game.value!=='facts';
@@ -125,7 +139,7 @@
       for(const action of [only,pause,...scores.querySelectorAll('button')])action.disabled=!game.value||changing;
       const restriction=Array.from(game.options).find(option=>option.value===policy.only)?.textContent;
       const state=access(policy,game.value);
-      notice.textContent=(restriction?'Only '+restriction+' is open. ':'')+(game.value?
+      notice.textContent=(all()?'All classes are selected. ':'')+(restriction?'Only '+restriction+' is open. ':'')+(game.value?
         (state==='open'?'Selected game is open.':state==='paused'?'Selected game is paused.':'Selected game is locked.'):'Select a game.');
     }
     function draw(data){
@@ -139,7 +153,7 @@
           const points=row.answered?row.correct+' / '+row.answered+' correct ('+Math.round(100*row.correct/row.answered)+'%)':'No answers yet';
           item.append(el('span',row.name+' · '+points+(row.review?' · '+row.review+' explanations to review':'')+
             (row.frozen?' · Frozen':Date.now()-Date.parse(row.touched)<45000?' · Active':' · Inactive')+' '),
-            button((row.frozen?'Unfreeze ':'Freeze ')+row.name,()=>mutate('freeze',{player:row.player,value:!row.frozen})));
+            button((row.frozen?'Unfreeze ':'Freeze ')+row.name,()=>mutate('freeze',{player:row.player,value:!row.frozen,...(row.scope?{scope:row.scope}:{})})));
           list.append(item);
         }
         scores.replaceChildren(data.scores.length?list:el('p','No students have opened this game yet.'));
@@ -162,7 +176,18 @@
     async function refresh(){
       if(!panel.open||document.hidden||loading||changing||!signedIn()||!game.value)return;
       const target=version;loading=true;
-      try{const data=await send('feed');if(target===version)draw(data);}
+      try{
+        let data;
+        if(all()){
+          const feeds=await Promise.all(groupScopes().map(async({scope,label})=>{
+            const view=await ask('feed',scope,{game:game.value});
+            const tag=row=>({...row,scope,name:row.name+' · '+label});
+            return {...view,scores:view.scores.map(tag),latest:view.latest.map(tag)};
+          }));
+          data={policy:commonPolicy(feeds.map(view=>view.policy)),scores:feeds.flatMap(view=>view.scores),latest:feeds.flatMap(view=>view.latest)};
+        }else data=await send('feed');
+        if(target===version)draw(data);
+      }
       catch(error){if(target===version)notice.textContent=error.message;}
       finally{loading=false;}
     }
@@ -171,7 +196,7 @@
       const target=++version;
       game.replaceChildren();show();notice.textContent='Loading games…';
       try{
-        const data=await send('catalog');
+        const data=all()?await groupCatalog():await send('catalog');
         if(target!==version)return;
         game.replaceChildren(...data.games.map(([id,title])=>new Option(title,id)));
         if(data.games.some(([id])=>id===preferred))game.value=preferred;
@@ -183,13 +208,24 @@
       changing=true;const target=++version, selectedClass=classes.value;show();
       let failure='';
       try{
-        const updated=await send(action,data);
-        if((action==='control'||action==='fact_timer')&&target===version){
-          cardPolicy=policy=updated;
+        if(all()&&action!=='freeze'){
+          const selectedGame=game.value;
+          const outcome=await groups.apply(classes,async value=>{
+            await ask(action,scopeFor(value),{game:selectedGame,...data});
+            if(action==='control'&&data.control==='only'&&data.value)await onOnly?.(value);
+          });
+          failure=groups.summary(outcome,'Updated');
           if(action==='fact_timer')timer.reset();
-          paintCards();show();
+          await loadCards();
+        }else{
+          const updated=await send(action,data);
+          if((action==='control'||action==='fact_timer')&&target===version){
+            cardPolicy=policy=updated;
+            if(action==='fact_timer')timer.reset();
+            paintCards();show();
+          }
+          if(action==='control'&&data.control==='only'&&data.value)await onOnly?.(selectedClass);
         }
-        if(action==='control'&&data.control==='only'&&data.value)await onOnly?.(selectedClass);
       }catch(error){failure=error.message;}
       finally{changing=false;}
       await refresh();
@@ -245,6 +281,11 @@
       const target=cardClass,value=!cardPolicy.games[key]?.locked;
       lockBusy=true;catalogGeneration++;paintCards();cardStatus.textContent='';
       try{
+        if(all()){
+          const outcome=await groups.apply(classes,block=>ask('control',scopeFor(block),{game:key,control:'locked',value}));
+          if(target===cardClass)cardStatus.textContent=groups.summary(outcome,'Updated');
+          return;
+        }
         const updated=await ask('control',target,{game:key,control:'locked',value});
         if(target!==cardClass)return;
         cardPolicy=updated;policy=updated;show();
@@ -266,7 +307,7 @@
       policyRead=true;const target=catalogGeneration;
       try{
         if(needsCatalog){
-          const {games}=await ask('catalog',scope);
+          const {games}=all()?await groupCatalog():await ask('catalog',scope);
           if(target!==catalogGeneration)return;
           const known=new Set([...gameCards.querySelectorAll('[data-game-lock]')].map(card=>card.dataset.gameLock));
           for(const [key,title] of games){
@@ -277,7 +318,7 @@
           }
           needsCatalog=false;
         }
-        const next=await ask('policy',scope);
+        const next=all()?commonPolicy(await Promise.all(groupScopes().map(classroom=>ask('policy',classroom.scope)))):await ask('policy',scope);
         if(target===catalogGeneration){cardPolicy=next;paintCards();}
       }catch(error){if(target===catalogGeneration){cardPolicy=null;paintCards();cardStatus.textContent=error.message;}}
       finally{policyRead=false;}

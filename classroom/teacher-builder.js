@@ -1,5 +1,6 @@
 'use strict';
 window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subject,saveStandards})=>{
+  const groups=window.ClassTargets;
   const api='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-teacher-builder';
   const make=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
   const button=(title,fn)=>Object.assign(make('button',title),{type:'button',onclick:fn});
@@ -33,7 +34,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subjec
   themes.addEventListener('change',describeStyle);
   describeStyle();
   const block=make('select');
-  for(const [name,value] of [['Draft only',''],['Block 1','1'],['Block 3','3'],['Block 4','4'],['TCT','5']])
+  for(const [name,value] of [['Draft only',''],['Block 1','1'],['Block 3','3'],['Block 4','4'],['TCT','5'],...(groups?[['All classes','all']]:[])])
     block.add(new Option(name,value));
   const ai=area(4,'Describe what students should see, do, and practice.');
   ai.maxLength=1800;
@@ -72,7 +73,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subjec
   const input=area(7,'Question,Choice A,Choice B,Choice C,Choice D,Answer (A–D),Standard,Explanation');
   const upload=Object.assign(make('input'),{type:'file',accept:'.csv,.tsv,.json,.txt'});
   const aiStatus=make('p');
-  let saved=[], current='', running=false, connected=false, browserAI=false, loaded=false;
+  let saved=[], current='', copies=new Map(), running=false, connected=false, browserAI=false, loaded=false;
   let localWorker, localJob;
   const canRunLocal=typeof Worker==='function'&&typeof WebAssembly==='object';
   const localApprovalKey='tomcat-local-game-model-v1';
@@ -147,7 +148,7 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subjec
     input.value=draft?.questions?encode(draft.questions):'';
   }
   function choose(){
-    current=library.value;
+    current=library.value;copies=new Map();
     const item=saved.find(game=>game.id===current);
     block.value=String(item?.block||'');
     standards.value=item?.standards||workspaceStandards;
@@ -161,8 +162,11 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subjec
     const data=await request('library');
     if(Array.isArray(data.classes)){
       const currentClass=block.value;
-      block.replaceChildren(new Option('Draft only',''),...data.classes.map(item=>new Option(item.name,item.id)));
-      block.value=data.classes.some(item=>item.id===currentClass)?currentClass:'';
+      if(groups){
+        groups.populate(block,data.classes.map(item=>new Option(item.name,item.id)),currentClass);
+        block.add(new Option('Draft only',''),0);
+      }else block.replaceChildren(new Option('Draft only',''),...data.classes.map(item=>new Option(item.name,item.id)));
+      block.value=[...block.options].some(option=>option.value===currentClass)?currentClass:'';
     }
     if(saveStandards){
       workspaceStandards=data.standards||'';
@@ -255,7 +259,20 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subjec
   });
   library.addEventListener('change',choose);
   const save=button('Save game',()=>void act(async()=>{
-    const data=await request('save',{id:current||null,block:block.value?(workspaceRequest?block.value:Number(block.value)):null,standards:standards.value,game:game()});
+    const fields={standards:standards.value,game:game()};
+    if(groups&&block.value==='all'){
+      const existing=saved.find(item=>item.id===current);
+      if(existing?.block)copies.set(String(existing.block),existing.id);
+      const outcome=await groups.apply(block,async value=>{
+        const {id}=await request('save',{...fields,id:copies.get(value)||null,block:workspaceRequest?value:Number(value)});
+        copies.set(value,id);
+      });
+      document.dispatchEvent(new Event('teacher-game-library-changed'));
+      await refresh();
+      status.textContent=groups.summary(outcome,'Published to');
+      return;
+    }
+    const data=await request('save',{...fields,id:current||null,block:block.value?(workspaceRequest?block.value:Number(block.value)):null});
     current=data.id;
     document.dispatchEvent(new Event('teacher-game-library-changed'));
     await refresh();
@@ -296,19 +313,26 @@ window.initTeacherBuilder=({headers,signedIn,demoRequest,workspaceRequest,subjec
   }
   const archiveButton=button('Archive and open a fresh class',async()=>{
     if(archiving||!term.value.trim())return;
-    const target=Number(archiveSelect.value);
-    const name=target===5?'TCT':'Block '+target;
-    const confirmation=prompt('Archive '+name+' for '+term.value.trim()+'? This saves a historical copy and clears the live roster, results and posted assignments for this block. Existing Clever links will open the fresh class. Type ARCHIVE to confirm.');
+    const target=Number(archiveSelect.value),all=archiveSelect.value==='all',semester=term.value.trim();
+    const name=all?'all classes (Blocks 1, 3, 4 and TCT)':target===5?'TCT':'Block '+target;
+    const confirmation=prompt('Archive '+name+' for '+semester+'? This saves historical copies and clears live rosters, results and posted assignments for the selected classes. Existing Clever links will open the fresh classes. Type ARCHIVE to confirm.');
     if(confirmation!=='ARCHIVE')return;
-    archiving=true;archiveButton.disabled=true;archiveStatus.textContent='Saving the class archive…';
+    archiving=true;archiveSelect.disabled=term.disabled=archiveButton.disabled=true;archiveStatus.textContent='Saving the class archive…';
     try{
-      await request('archive',{block:target,term:term.value,confirm:confirmation});
+      if(all){
+        const outcome=await groups.apply(archiveSelect,value=>request('archive',{block:Number(value),term:semester,confirm:confirmation}));
+        await showArchives();await refresh();
+        archiveStatus.textContent=groups.summary(outcome,'Archived');
+        if(!outcome.failed.length)term.value='';
+        return;
+      }
+      await request('archive',{block:target,term:semester,confirm:confirmation});
       await showArchives();
       await refresh();
       archiveStatus.textContent=name+' was archived. Its existing Clever link now opens a fresh class.';
       term.value='';
     }catch(error){archiveStatus.textContent=error.message;}
-    finally{archiving=false;archiveButton.disabled=false;}
+    finally{archiving=false;archiveSelect.disabled=term.disabled=archiveButton.disabled=false;}
   });
   archive.append(make('summary','Archive a class'),field('Class to archive',archiveSelect),field('Semester name',term),
     make('p','Save the semester’s results before starting a fresh roster on the same Clever link.'),

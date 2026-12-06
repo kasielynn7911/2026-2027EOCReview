@@ -11,6 +11,7 @@ export function mountConference({host,headers}){
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date());
   const block=el('select'),student=el('select'),end=Object.assign(el('input'),{type:'date',value:day,max:day});
   block.append(...[['1','Block 1'],['3','Block 3'],['4','Block 4'],['5','TCT']].map(([id,name])=>new Option(name,id)));
+  block.add(new Option('All classes','all'));
   const controls=el('div');controls.className='conference-controls';
   const appearance=el('details');appearance.append(el('summary','Customize conference page'));
   const title=Object.assign(el('input'),{maxLength:80,value:'Parent Teacher Conference'});
@@ -32,7 +33,7 @@ export function mountConference({host,headers}){
     report.replaceChildren();
     if(!current)return;
     report.append(el('h1',title.value.trim()||'Parent Teacher Conference'),
-      el('p',current.name+' · '+block.selectedOptions[0].text+' · '+current.from+' to '+current.to));
+      el('p',current.name+' · '+current.classLabel+' · '+current.from+' to '+current.to));
     const table=el('table'),head=table.createTHead().insertRow();
     for(const cell of ['Category','Recorded score'])head.append(el('th',cell));
     const categories={assessment:'Assessments',classwork:'Classwork',bellwork:'Bellwork',homework:'Homework'};
@@ -44,7 +45,7 @@ export function mountConference({host,headers}){
       el('p',current.activities+' recorded gradebook entries · '+current.participationDates.length+' days with recorded participation'),
       el('p',current.participationDates.length?'Participation dates: '+current.participationDates.join(', '):'No participation recorded in this range.'));
     if(current.testsIncomplete)report.append(el('p','Some test scores were unavailable when this report was generated.'));
-    if(block.value==='5')report.append(el('p','TCT credit is calculated separately in the two-week TCT grade report.'));
+    if(current.classValue==='5')report.append(el('p','TCT credit is calculated separately in the two-week TCT grade report.'));
     const visits=el('ul');
     for(const visit of current.visits){
       const duration=visit.returned_at?Math.max(0,Math.round((Date.parse(visit.returned_at)-Date.parse(visit.left_at))/60000)):null;
@@ -54,9 +55,9 @@ export function mountConference({host,headers}){
     if(visits.children.length)report.append(visits);
     report.append(el('h2','Idle history'),el('p','Idle time is not tracked in this report.'));
   }
-  async function send(action,fields,signal){
+  async function send(action,fields,signal,classValue=block.value){
     const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',...headers()},
-      body:JSON.stringify({scope:'a:'+block.value,action,...fields}),cache:'no-store',signal});
+      body:JSON.stringify({scope:'a:'+classValue,action,...fields}),cache:'no-store',signal});
     const data=await response.json();
     if(!response.ok)throw Error(data.error||'The report is unavailable.');
     return data;
@@ -71,18 +72,27 @@ export function mountConference({host,headers}){
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
     try{
       if(roster){
-        const data=await send('conference_roster',{},signal);
+        const rosters=await Promise.all(window.ClassTargets.targets(block).map(async option=>{
+          const data=await send('conference_roster',{},signal,option.value);
+          return data.roster.map(person=>{
+            const choice=new Option(person.label+(block.value==='all'?' · '+option.text:''),person.id);
+            choice.dataset.classValue=option.value;choice.dataset.classLabel=option.text;
+            return choice;
+          });
+        }));
         if(version!==revision)return;
-        student.replaceChildren(new Option('Choose a student',''),...data.roster.map(person=>new Option(person.label,person.id)));
-        if(!data.roster.length)status.textContent='No students on this roster.';
+        const choices=rosters.flat();
+        student.replaceChildren(new Option('Choose a student',''),...choices);
+        if(!choices.length)status.textContent='No students on this roster.';
         return;
       }
       if(!student.value||!end.value)return;
       status.textContent='Preparing report…';
       const start=new Date(Date.parse(end.value)-6*86400000).toISOString().slice(0,10);
-      const data=await send('conference_report',{student:student.value,from:start,to:end.value},signal);
+      const {classValue,classLabel}=student.selectedOptions[0].dataset;
+      const data=await send('conference_report',{student:student.value,from:start,to:end.value},signal,classValue);
       if(version!==revision)return;
-      current=data;draw();print.disabled=false;status.textContent='';
+      current={...data,classValue,classLabel};draw();print.disabled=false;status.textContent='';
     }catch(error){if(version===revision&&!controller.signal.aborted)status.textContent=error.message;}
   }
   block.onchange=()=>void load(true);

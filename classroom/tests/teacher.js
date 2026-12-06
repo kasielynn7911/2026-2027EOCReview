@@ -53,11 +53,12 @@
     if(!root||root.querySelector('.teacher-tests'))return;
     const selectedClasses=classes||Object.entries(labels).map(([id,name])=>({id,name,studentUrl:'classroom/tests/?block='+id}));
     if(!selectedClasses.length)return;
+    const all=()=>classSelect.value==='all';
     const panel=node('details');panel.className='panel dashboard-dropdown teacher-tests';panel.id='assessment-controls';
     panel.append(node('summary','Tests'));
     const toolbar=node('div');toolbar.className='test-actions';
     const classLabel=node('label','Class ');
-    const classSelect=node('select');classSelect.append(...selectedClasses.map(({id,name})=>new Option(name,id)));classLabel.append(classSelect);
+    const classSelect=node('select');classSelect.append(...selectedClasses.map(({id,name})=>new Option(name,id)));classSelect.add(new Option('All classes','all'));classLabel.append(classSelect);
     const roomLabel=node('label','Test session ');
     const roomSelect=node('select');roomLabel.append(roomSelect);
     const open=button('Open Algebra 1 Readiness Test',()=>modify('teacher_open'));
@@ -126,8 +127,10 @@
     let rooms=[], chosenRoom='', selected='', currentRoom=null, rows=[], generation=0, reading=false, writing=false;
     let rosterSignature='',detailSignature='';
     function say(text){if(notice.textContent!==text)notice.textContent=text;}
-    async function request(action,fields={}){
-      const classroom=selectedClasses.find(item=>String(item.id)===classSelect.value);
+    async function request(action,fields={},classValue=all()?rooms.find(room=>room.id===chosenRoom)?.classValue:classSelect.value){
+      const classroom=selectedClasses.find(item=>String(item.id)===String(classValue));
+      if(!classroom)throw Error('Choose a test room.');
+
       const target=classes?{classId:classroom.id}:{block:Number(classroom.id)};
       const res=await fetch(api,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(7000),
         headers:{'Content-Type':'application/json',...headers()},body:JSON.stringify({action,...target,room:chosenRoom||undefined,...fields})});
@@ -139,12 +142,14 @@
       rooms=next;
       const previous=chosenRoom;
       if(!rooms.some(room=>room.id===chosenRoom))chosenRoom=rooms.find(room=>!room.closed_at)?.id||rooms[0]?.id||'';
-      roomSelect.replaceChildren(...(rooms.length?rooms.map(room=>new Option(room.title+' · '+date.format(new Date(room.opened_at))+(room.closed_at?' · Closed':' · Open'),room.id)):[new Option('No tests yet','')]));
+      roomSelect.replaceChildren(...(rooms.length?rooms.map(room=>new Option((all()?room.classLabel+' · ':'')+room.title+' · '+date.format(new Date(room.opened_at))+(room.closed_at?' · Closed':' · Open'),room.id)):[new Option('No tests yet','')]));
       roomSelect.value=chosenRoom;
+      linkClass();
       if(previous!==chosenRoom){selected='';currentRoom=null;rows=[];rosterSignature='';detailSignature='';detail.replaceChildren();}
     }
     function updateButtons(){
-      open.disabled=writing||rooms.some(room=>!room.closed_at);
+      open.textContent=all()?'Open test for all classes':'Open Algebra 1 Readiness Test';
+      open.disabled=writing||(!all()&&rooms.some(room=>!room.closed_at));
       actions.hidden=!currentRoom||Boolean(currentRoom.closed_at);
       if(!currentRoom)return;
       focus.textContent=currentRoom.focus?'Focus on · Turn off':'Focus off · Turn on';
@@ -188,15 +193,15 @@
       reading=true;const epoch=generation;
       try{
         if(!chosenRoom){
-          const data=await request('teacher_list');
+          const sessions=await roomList();
           if(epoch!==generation)return;
-          setSessions(data.rooms);
+          setSessions(sessions);
         }
         if(chosenRoom){
           const data=await request('teacher_view',{attempt:selected||undefined});
           if(epoch!==generation)return;
           currentRoom=data.room;
-          rooms=rooms.map(room=>room.id===data.room.id?data.room:room);
+          rooms=rooms.map(room=>room.id===data.room.id?{...room,...data.room}:room);
           rows=data.attempts;
           const sig=JSON.stringify([data.detail,currentRoom.paused,currentRoom.closed_at]);
           if(sig!==detailSignature){detailSignature=sig;showResponses(detail,data.detail,currentRoom);}
@@ -206,34 +211,59 @@
       }catch(error){if(epoch===generation)say(error.message);}
       finally{reading=false;if(epoch!==generation)void refresh();}
     }
+    async function roomList(){
+      if(!all())return (await request('teacher_list')).rooms;
+      const scoped=await Promise.all(selectedClasses.map(async classroom=>{
+        const {rooms}=await request('teacher_list',{room:undefined},classroom.id);
+        return rooms.map(room=>({...room,classValue:String(classroom.id),classLabel:classroom.name}));
+      }));
+      return scoped.flat();
+    }
     async function list(){
       const epoch=++generation;
       try{
-        const data=await request('teacher_list');
+        const sessions=await roomList();
         if(epoch!==generation)return;
-        setSessions(data.rooms);updateButtons();
+        setSessions(sessions);updateButtons();
       }catch(error){if(epoch===generation)say(error.message);}
     }
     async function modify(action,fields={}){
       if(writing)return;
-      generation++;writing=true;updateButtons();drawRoster();
+      generation++;writing=true;classSelect.disabled=true;updateButtons();drawRoster();
       try{
+        if(all()&&action==='teacher_open'){
+          const done=[],failed=[];
+          for(const classroom of selectedClasses){
+            try{
+              if(rooms.some(room=>room.classValue===String(classroom.id)&&!room.closed_at))
+                throw Error('A test is already open.');
+              await request(action,{...fields,room:undefined},classroom.id);
+              done.push(classroom.name);
+            }catch(error){failed.push(classroom.name+' · '+error.message);}
+          }
+          await list();
+          say([done.length?'Opened for '+done.join(', ')+'.':'',failed.join(' | ')].filter(Boolean).join(' '));
+          return;
+        }
         const data=await request(action,fields);
         if(data.room)chosenRoom=data.room.id;
         if(action==='teacher_open'||action==='teacher_close')await list();
       }catch(error){say(error.message);return;}
-      finally{writing=false;updateButtons();drawRoster();}
+      finally{writing=false;classSelect.disabled=false;updateButtons();drawRoster();}
       void refresh();
     }
     function linkClass(){
-      studentLink.href=selectedClasses.find(item=>String(item.id)===classSelect.value).studentUrl;
+      const value=all()?rooms.find(room=>room.id===chosenRoom)?.classValue:classSelect.value;
+      const classroom=selectedClasses.find(item=>String(item.id)===value);
+      studentLink.hidden=!classroom;
+      if(classroom)studentLink.href=classroom.studentUrl;
     }
     classSelect.addEventListener('change',async()=>{
       generation++;rooms=[];chosenRoom='';selected='';currentRoom=null;rows=[];detail.replaceChildren();linkClass();
       updateButtons();drawRoster();await list();void refresh();
     });
     roomSelect.addEventListener('change',()=>{
-      generation++;chosenRoom=roomSelect.value;selected='';currentRoom=null;rows=[];detail.replaceChildren();drawRoster();updateButtons();void refresh();
+      generation++;chosenRoom=roomSelect.value;linkClass();selected='';currentRoom=null;rows=[];detail.replaceChildren();drawRoster();updateButtons();void refresh();
     });
     if(!classes)document.addEventListener('assessment-live-select',async event=>{
       const {block,room,attempt}=event.detail||{};

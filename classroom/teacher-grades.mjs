@@ -253,13 +253,11 @@ export function initTeacherGrades({anchor,container,classes,scopeFor,headers,sig
   function fillClasses(){
     const selected=classList.value;
     const options=[...classes.options].filter(option=>option.value&&option.value!=='all'&&option.value!=='0');
-    classList.replaceChildren(...options.map(option=>new Option(option.textContent,option.value)));
-    if(options.some(option=>option.value===selected))classList.value=selected;
-    else if(options.some(option=>option.value===classes.value))classList.value=classes.value;
+    window.ClassTargets.populate(classList,options,selected||classes.value);
   }
   let pending,roster=[],saving=false;
   function savedScore(){
-    return roster.find(person=>person.id===student.value)?.days.get(date.value)?.scores.get(category.value);
+    return roster.find(person=>person.selection===student.value)?.days.get(date.value)?.scores.get(category.value);
   }
   function updateEditor(){
     const score=savedScore();
@@ -285,7 +283,9 @@ export function initTeacherGrades({anchor,container,classes,scopeFor,headers,sig
     for(const element of form.elements)element.disabled=true;
     editorNotice.textContent='Saving…';
     try{
-      await requestGrades({action:'save_daily_grade',scope:scopeFor(selectedClass),student:student.value,
+      const person=roster.find(row=>row.selection===student.value);
+      if(!person)throw Error('Choose a student.');
+      await requestGrades({action:'save_daily_grade',scope:person.scope,student:person.id,
         day:selectedDay,category:category.value,percent:clear?null:points.valueAsNumber},AbortSignal.timeout(12000));
       if(classList.value===selectedClass&&date.value===selectedDay){
         editorNotice.textContent=clear?'Score cleared.':'Score saved.';
@@ -336,23 +336,39 @@ export function initTeacherGrades({anchor,container,classes,scopeFor,headers,sig
     const request=new AbortController();pending=request;
     status.textContent='Loading grades…';
     try{
-      const data=await requestGrades({scope:scopeFor(classList.value),from:dates[0],to:dates.at(-1)},
-        AbortSignal.any([request.signal,AbortSignal.timeout(30000)]));
+      const selectedStudent=student.value, all=classList.value==='all';
+      const signal=AbortSignal.any([request.signal,AbortSignal.timeout(30000)]);
+      const views=await Promise.all(window.ClassTargets.targets(classList).map(async option=>{
+        const scope=scopeFor(option.value);
+        try{
+          if(scope==='a:5'){
+            const data=showAlgebraReview?await requestGrades({scope,action:'tct_report',day:date.value},signal):null;
+            return {label:option.text,scope,tct:true,data};
+          }
+          return {label:option.text,scope,data:await requestGrades({scope,from:dates[0],to:dates.at(-1)},signal)};
+        }catch(error){return {label:option.text,scope,error:error.message};}
+      }));
       if(request.signal.aborted)return;
-      const {students,ambiguous,participationDays}=summarize(data.roster,data.records);
-      const selectedStudent=student.value;
-      roster=students.filter(person=>person.id);
-      student.replaceChildren(...roster.map(person=>new Option(person.name,person.id)));
-      if(roster.some(person=>person.id===selectedStudent))student.value=selectedStudent;
-      editor.hidden=!roster.length||!dates.includes(date.value);
-      updateEditor();
-      if(!students.length)status.textContent='No students or grades found for this class and date range.';
-      else{
-        status.textContent=[dates.length===1?'Daily grades for '+dates[0]+'.':'Weekly grades for '+dates[0]+' through '+dates.at(-1)+'.',
-          ambiguous?ambiguous+' '+(ambiguous===1?'record with a shared first name needs':'records with shared first names need')+' a student match.':'',
-          data.testsIncomplete?'Some test scores are temporarily unavailable. Weekly grades may be incomplete.':'',
-          data.tctPending?'TCT extra credit is waiting for available scores.':''].filter(Boolean).join(' ');
-        result.append(gradeTable(students,dates,participationDays));
+      roster=[];
+      const messages=[];
+      for(const {label,scope,tct,data,error} of views){
+        if(all)result.append(node('h3',label));
+        if(error){result.append(node('p',error));continue;}
+        if(tct){
+          if(data)result.append(tctReportView(data,async match=>{
+            await requestGrades({scope,action:'tct_match',...match},AbortSignal.timeout(12000));
+            if(classList.value==='all')await load();
+          }));
+          else result.append(node('p','Open the owner dashboard for TCT reports.'));
+          continue;
+        }
+        const {students,ambiguous,participationDays}=summarize(data.roster,data.records);
+        roster.push(...students.filter(person=>person.id).map(person=>({...person,scope,selection:scope+'|'+person.id,
+          label:all?person.name+' · '+label:person.name})));
+        result.append(students.length?gradeTable(students,dates,participationDays):node('p','No students or grades for this date range.'));
+        if(ambiguous)messages.push(label+' · '+ambiguous+' records need a student match.');
+        if(data.testsIncomplete)messages.push(label+' · Some test scores are temporarily unavailable.');
+        if(data.tctPending)messages.push(label+' · TCT extra credit is waiting for scores.');
         if(data.tctCredits?.length){
           const creditList=node('details');creditList.append(node('summary','TCT extra credit applied'));
           const list=node('ul');
@@ -361,6 +377,11 @@ export function initTeacherGrades({anchor,container,classes,scopeFor,headers,sig
           creditList.append(list);result.append(creditList);
         }
       }
+      student.replaceChildren(...roster.map(person=>new Option(person.label,person.selection)));
+      if(roster.some(person=>person.selection===selectedStudent))student.value=selectedStudent;
+      editor.hidden=!roster.length||!dates.includes(date.value);
+      updateEditor();
+      status.textContent=[dates.length===1?'Daily grades for '+dates[0]+'.':'Weekly grades for '+dates[0]+' through '+dates.at(-1)+'.',...messages].join(' ');
     }catch(error){if(!request.signal.aborted)status.textContent=error.message;}
   }
   fillClasses();

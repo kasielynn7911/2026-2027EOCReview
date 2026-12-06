@@ -9,6 +9,7 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
   const label=el('label','Class ');
   const block=el('select');
   for(const [value,name] of [[1,'Block 1'],[3,'Block 3'],[4,'Block 4'],[5,'TCT']])block.add(new Option(name,value));
+  block.add(new Option('All classes','all'));
   label.append(block);
   const status=el('p');
   status.setAttribute('role','status');
@@ -43,7 +44,7 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
         const current=version;
         resetting=true;reset.disabled=true;result.replaceChildren();
         try{
-          const data=await request('teacher_reset',target,{id:student.id});
+          const data=await request('teacher_reset',student.block||target,{id:student.id});
           if(current!==version||!signedIn()||!panel.open)return;
           const code=el('input');
           code.type='text';
@@ -58,7 +59,7 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
         }catch(error){if(current===version)status.textContent=error.message;}
         finally{resetting=false;reset.disabled=false;}
       });
-      row.append(el('span',student.firstName+' · '+student.username),reset);
+      row.append(el('span',student.firstName+' · '+student.username+(student.classLabel?' · '+student.classLabel:'')),reset);
       roster.append(row);
     }
   }
@@ -68,7 +69,11 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
     requesting=true;refresh.disabled=true;
     if(manual||!signature)status.textContent='Checking for student accounts…';
     try{
-      const data=await request('teacher_list',target);
+      const listings=await Promise.all(window.ClassTargets.targets(block).map(async option=>{
+        const data=await request('teacher_list',option.value);
+        return data.students.map(student=>({...student,block:option.value,classLabel:target==='all'?option.text:''}));
+      }));
+      const data={students:listings.flat()};
       if(current!==version||!signedIn()||!panel.open)return;
       const next=JSON.stringify(data.students);
       if(next!==signature){draw(data.students,target);signature=next;}
@@ -83,7 +88,8 @@ window.initTeacherStudentAccounts = ({headers, signedIn}) => {
   function resetView(){
     version++;signature='';
     result.replaceChildren();roster.replaceChildren();status.textContent='';
-    studentLink.href='classroom/?block='+block.value;
+    studentLink.hidden=block.value==='all';
+    if(!studentLink.hidden)studentLink.href='classroom/?block='+block.value;
     if(panel.open)void load(true);
   }
   studentLink.href='classroom/?block='+block.value;
