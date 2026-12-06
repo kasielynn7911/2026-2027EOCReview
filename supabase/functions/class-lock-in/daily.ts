@@ -23,7 +23,7 @@ const today=()=>{
 };
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
 const answerIndex=(value:unknown):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
-const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item","daily_lock_answer"]);
+const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_delete","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item","daily_lock_answer"]);
 const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video","daily_draft"]);
 const checks="classroom_daily_checks", responses="classroom_daily_responses";
 
@@ -166,6 +166,12 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   };
   if(action==="daily_status")return await status();
   if(body.id!==activity.id)return fail(409,"This activity changed. Reopen it before continuing.");
+  if(action==="daily_delete"){
+    const removed=read(await db.rpc("classroom_daily_delete_unstarted",{
+      p_scope:scope,p_kind:kind,p_day:day,p_activity:activity.id
+    }));
+    return removed?reply(200,{removed:true}):fail(409,"This activity changed or students have already started. Their work was kept.");
+  }
   if(action==="daily_media"){
     if(!forTeacher){
       const response=read(await db.from(responses).select("frozen,submitted_at").eq("activity",activity.id).eq("student",person.id).maybeSingle());

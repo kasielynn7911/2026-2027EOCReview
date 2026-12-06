@@ -217,7 +217,7 @@ function teacherPanel({kind,label,options}){
     ...(video?[field('YouTube link (or upload a video)',youtube)]:[]),
     ...(useLibrary?[field('Question bank standard',packetMenu),itemField]:[]),
     ...(!video?[field(kind==='bellwork'?'Bellwork countdown':'Exit ticket countdown',pacing)]:[]),
-    field(video?'Upload MP4 or WebM, up to 50 MB':'Upload your own file, up to 15 MB',file),
+    field(video?'Upload MP4 or WebM, up to 50 MB':'Upload a photo, PDF, or other file (up to 15 MB)',file),
     focusLabel,previewBtn);
   if(video){
     checkpoint();
@@ -256,7 +256,9 @@ function teacherPanel({kind,label,options}){
   }
   function render(state){
     const {activity,responses}=state;
-    save.disabled=working||Boolean(activity&&(responses.length||activity.archived_at));
+    const canEdit=Boolean(activity&&!activity.archived_at&&!responses.length);
+    save.disabled=working||Boolean(activity&&!canEdit);
+    save.textContent=activity?'Save changes to '+label:'Post '+label;
     const summary=JSON.stringify([activity?.id,activity?.title,activity?.focus,activity?.paused,activity?.archived_at,responses]);
     if(summary===liveSignature)return;
     liveSignature=summary;
@@ -265,6 +267,17 @@ function teacherPanel({kind,label,options}){
     if(activity.archived_at)live.append(el('p','Archived activity'));
     else live.append(control(activity.focus?'Turn Focus off':'Turn Focus on','focus',{value:!activity.focus}),
       control(activity.paused?'Unpause class':'Pause class','pause',{value:!activity.paused}));
+    if(canEdit){
+      live.append(button('Delete '+label,()=>void perform(async(scope,date)=>{
+        if(!window.confirm('Delete this '+label+' for the selected class and date?'))return;
+        await api(scope,'delete',kind,date,headers,{teacher:true,id:activity.id});
+        await load(true);
+        notice.textContent=label+' deleted.';
+      })));
+    }
+    if(activity.archived_at||responses.length){
+      live.append(el('p','This activity can be edited or deleted before students start. Posted student work is kept.'));
+    }
     if(!responses.length){live.append(el('p','No students have started yet.'));return;}
     const wrapper=el('div');wrapper.className='daily-response-table';
     const table=el('table'),head=table.createTHead().insertRow(),rows=table.createTBody();
