@@ -423,7 +423,12 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   const privateMode=el('p');privateMode.setAttribute('role','status');
   const boardBar=actions(open,pause,resume,reveal,next,closeBoard);
   const remoteButtons=[open,pause,resume,reveal,next].map(control=>button(control.textContent,()=>control.click()));
-  board.append(boardTitle,boardMode,boardNotes,boardMedia,boardQuestion,boardTime,boardChoices,boardAnswer,boardBar);
+  const surface=el('div');
+  surface.className='lock-in-ink-surface';
+  surface.append(boardNotes,boardMedia,boardQuestion,boardTime,boardChoices,boardAnswer);
+  const ink=lessonInk(surface);
+  board.append(boardTitle,boardMode,ink.toolbar,surface,boardBar);
+  board.addEventListener('close',()=>ink.setEnabled(false));
   const bullet=button('Bulleted list',()=>{
     const from=lesson.selectionStart===0?0:lesson.value.lastIndexOf('\n',lesson.selectionStart-1)+1;
     const next=lesson.value.indexOf('\n',Math.max(from,lesson.selectionEnd-1));
@@ -546,7 +551,8 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
     boardMode.textContent=statuses[phase]||statuses.setup;
     boardTitle.textContent=state.title||'Class Lock-In';
     boardClock.update(state);
-    const signature=JSON.stringify([state.round,phase,state.question,state.lesson]);
+    ink.show(scope+'|'+(state.round||''),state.position+'|'+(phase==='teach'?'teach':'question'));
+    const signature=JSON.stringify([state.round,state.position,phase,state.question,state.lesson]);
     if(signature!==lastBoard){
       lastBoard=signature;
       boardQuestion.textContent=active&&state.question?'Question '+state.position+' of '+state.total+' · '+state.question.prompt:'';
@@ -619,3 +625,99 @@ window.initClassLockInTeacher=({headers,signedIn,classes,scopeFor,anchor,generat
   document.addEventListener('visibilitychange',poll);
   syncClasses();selectClass();
 };
+
+
+function lessonInk(surface){
+  const {el,button,field}=window.ClassLockIn;
+  const ns='http://www.w3.org/2000/svg';
+  const overlay=document.createElementNS(ns,'svg');
+  overlay.setAttribute('viewBox','0 0 1000 1000');
+  overlay.setAttribute('preserveAspectRatio','none');
+  overlay.setAttribute('aria-hidden','true');
+  overlay.classList.add('lock-in-ink-layer');
+  surface.append(overlay);
+  let enabled=false,active=null,lesson='',page='';
+  const pages=new Map();
+  const strokes=()=>pages.get(page)||[];
+  const hint=el('span','Write with Apple Pencil or a mouse.');
+  const colors=el('select');
+  for(const [name,color] of [['Blue','#1347d0'],['Red','#c41449'],['Purple','#751bc2'],['Black','#15111d']])
+    colors.add(new Option(name,color));
+  const toggle=button('Draw with Apple Pencil',()=>setEnabled(!enabled));
+  const undo=button('Undo stroke',()=>{
+    finish();
+    strokes().pop()?.remove();
+    refresh();
+  });
+  const clear=button('Clear ink',()=>{
+    finish();
+    pages.delete(page);overlay.replaceChildren();
+    refresh();
+  });
+  const toolbar=el('div');
+  toolbar.className='lock-in-ink-toolbar';
+  const colorField=field('Ink color',colors);
+  toolbar.append(toggle,colorField,undo,clear,hint);
+  function refresh(){
+    toggle.setAttribute('aria-pressed',String(enabled));
+    toggle.textContent=enabled?'Stop drawing':'Draw with Apple Pencil';
+    surface.classList.toggle('is-drawing',enabled);
+    colorField.hidden=hint.hidden=!enabled;
+    undo.disabled=clear.disabled=!strokes().length;
+  }
+  function setEnabled(value){
+    if(!value)finish();
+    enabled=value;refresh();
+  }
+  function show(nextLesson,nextPage){
+    if(lesson===nextLesson&&page===nextPage)return;
+    finish();
+    if(lesson!==nextLesson){pages.clear();lesson=nextLesson;}
+    page=nextPage;
+    overlay.replaceChildren(...strokes());
+    refresh();
+  }
+  function point(event,rect){
+    const limit=value=>Math.round(Math.max(0,Math.min(1000,value))*10)/10;
+    return limit(1000*(event.clientX-rect.left)/rect.width)+' '+limit(1000*(event.clientY-rect.top)/rect.height);
+  }
+  function finish(event){
+    if(!active||event&&event.pointerId!==active.id)return;
+    const {id}=active;
+    active=null;
+    if(overlay.hasPointerCapture(id))overlay.releasePointerCapture(id);
+  }
+  overlay.addEventListener('pointerdown',event=>{
+    if(!enabled||active||event.button!==0||!['pen','mouse'].includes(event.pointerType))return;
+    const rect=overlay.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    event.preventDefault();
+    overlay.setPointerCapture(event.pointerId);
+    const path=document.createElementNS(ns,'path');
+    const start=point(event,rect);
+    path.setAttribute('d','M '+start+' l .01 .01');
+    path.setAttribute('stroke',colors.value);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke-width','4');
+    path.setAttribute('stroke-linecap','round');
+    path.setAttribute('stroke-linejoin','round');
+    path.setAttribute('vector-effect','non-scaling-stroke');
+    active={id:event.pointerId,path,commands:'M '+start+' l .01 .01'};
+    const items=strokes();
+    items.push(path);pages.set(page,items);
+    overlay.append(path);refresh();
+  });
+  overlay.addEventListener('pointermove',event=>{
+    if(active?.id!==event.pointerId)return;
+    const rect=overlay.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const samples=event.getCoalescedEvents?.();
+    for(const sample of samples?.length?samples:[event])active.commands+=' L '+point(sample,rect);
+    active.path.setAttribute('d',active.commands);
+  });
+  overlay.addEventListener('pointerup',finish);
+  overlay.addEventListener('pointercancel',finish);
+  overlay.addEventListener('lostpointercapture',finish);
+  refresh();
+  return {toolbar,show,setEnabled};
+}

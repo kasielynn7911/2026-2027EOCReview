@@ -112,3 +112,34 @@
 }
 .lock-in-notes p, .lock-in-notes ul { margin-block: .45rem; }
 .lock-in-question-text { white-space: pre-wrap; }
+
+.lock-in-ink-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  align-items: center;
+  padding: .45rem;
+  background: #fff;
+  border: 1px solid var(--lock-in-line);
+  border-radius: .55rem;
+  font-size: .95rem;
+}
+.lock-in-ink-toolbar [aria-pressed="true"] { background: #1a3672; color: #fff; }
+.lock-in-ink-toolbar [hidden] { display: none; }
+.lock-in-ink-surface { position: relative; display: flow-root; min-height: 14rem; }
+.lock-in-ink-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.lock-in-ink-surface.is-drawing .lock-in-ink-layer {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
