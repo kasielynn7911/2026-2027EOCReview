@@ -41,6 +41,7 @@
     $('student-name').textContent=username?'Signed in as '+username:'';
     notice.textContent=message;
     if(!token){currentGame++;panel.hidden=true;}
+    document.dispatchEvent(new Event('classroom-student-session'));
   }
   function error(error){
     if(error.status===401&&authorization.get())setAccount('','','Sign in again to continue.');

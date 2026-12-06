@@ -537,15 +537,166 @@ function guidedNotes({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligi
   panel.addEventListener('toggle',()=>{if(panel.open)void load();});
 }
 
+function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible}){
+  const teacher=Boolean(classes),{panel,body}=shell('agenda','Announcements & Agenda',teacher);
+  const section=el('select'),day=input('date',{required:true,value:localDay()});
+  const form=el('form'),title=input('text',{required:true,maxLength:120});
+  const prompt=Object.assign(el('textarea'),{rows:5,maxLength:12000});
+  const files=input('file',{multiple:true}),list=el('ul'),notice=msg(),post=el('section');
+  const save=Object.assign(el('button','Post agenda'),{type:'submit'});
+  const remove=button('Delete post',()=>void update(async()=>{
+    if(!window.confirm('Delete this announcement or agenda for the selected class and date?'))return;
+    await send('delete');
+    await load();
+    notice.textContent='Post deleted.';
+  }));
+  const currentScope=()=>teacher?scopeFor(section.value):scope;
+  const send=(action,payload={})=>api(currentScope(),action,'agenda',day.value,headers,{teacher,...payload});
+  let current=null,version=0,busy=false,ready=false;
+  const uploaded=new WeakMap();
+
+  function drawFiles(assets){
+    list.replaceChildren(...assets.map(({name,path,type})=>{
+      const row=el('li'),player=el('div');
+      row.append(el('span',name+' '));
+      async function openFile(preview=false){
+        const request=version;
+        try{
+          const {url}=await send('media',{path,preview});
+          if(request!==version)return;
+          if(preview){
+            const video=Object.assign(el('video'),{src:url,controls:true,preload:'metadata'});
+            player.replaceChildren(video);
+            video.focus();
+          }else{
+            const link=Object.assign(el('a'),{href:url,download:name,rel:'noreferrer'});
+            row.append(link);link.click();link.remove();
+          }
+        }catch(error){if(request===version)notice.textContent=error.message;}
+      }
+      row.append(button('Download',()=>void openFile()));
+      if(type.startsWith('video/'))row.append(button('Open video',()=>void openFile(true)),player);
+      if(teacher){
+        const removeFile=input('checkbox');
+        removeFile.value=path;removeFile.name='remove-file';
+        row.append(field('Remove on save',removeFile));
+      }
+      return row;
+    }));
+    list.hidden=!assets.length;
+  }
+  async function load(){
+    const request=++version;
+    ready=false;form.inert=true;
+    post.replaceChildren();drawFiles([]);current=null;
+    notice.textContent='';
+    if(!panel.open||!day.value||(teacher?(!signedIn()||!section.value):!eligible()))return;
+    notice.textContent='Loading agenda…';
+    try{
+      const {activity}=await send('status');
+      if(request!==version)return;
+      current=activity;
+      if(teacher){
+        title.value=activity?.title||'';prompt.value=activity?.prompt||'';files.value='';
+        save.textContent=activity?'Update post':'Post agenda';
+        remove.hidden=!activity;
+      }else if(activity){
+        const directions=el('p',activity.prompt);
+        directions.className='agenda-text';
+        post.append(el('h3',activity.title));
+        if(activity.prompt)post.append(directions);
+      }
+      drawFiles(activity?.assets||[]);
+      notice.textContent=activity||teacher?'':'No announcements or agenda posted for this date.';
+      ready=true;form.inert=false;
+    }catch(error){
+      if(request===version)notice.textContent=error.message;
+    }
+  }
+  async function update(task){
+    if(busy||!ready)return;
+    busy=true;section.disabled=day.disabled=true;form.inert=true;
+    notice.textContent='';
+    try{await task();}catch(error){notice.textContent=error.message;}
+    finally{busy=false;section.disabled=day.disabled=false;form.inert=!ready;}
+  }
+  if(teacher){
+    function syncClasses(){
+      const previous=section.value;
+      section.replaceChildren(...[...classes.options].filter(option=>option.value&&!/^(all|a:all)$/.test(option.value))
+        .map(option=>new Option(option.textContent,option.value)));
+      if([...section.options].some(option=>option.value===previous))section.value=previous;
+      else if([...section.options].some(option=>option.value===classes.value))section.value=classes.value;
+      if(previous!==section.value&&!busy)void load();
+    }
+    syncClasses();
+    new MutationObserver(syncClasses).observe(classes,{childList:true,subtree:true});
+    form.className='daily-fields';
+    form.append(field('Title',title),field('Announcement or agenda',prompt),
+      field('Attachments · up to 10 files, 50 MB each',files),list,save,remove);
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      void update(async()=>{
+        const removed=new Set([...list.querySelectorAll('input:checked')].map(option=>option.value));
+        const assets=(current?.assets||[]).filter(asset=>!removed.has(asset.path));
+        const chosen=[...files.files];
+        if(assets.length+chosen.length>10)throw Error('Choose up to 10 attachments for this post.');
+        if(chosen.some(file=>!file.size||file.size>50*1024*1024))throw Error('Each attachment must be between 1 byte and 50 MB.');
+        if(!title.value.trim()||(!prompt.value.trim()&&!assets.length&&!chosen.length))
+          throw Error('Add a title and enter agenda text or attach a file.');
+        for(const [index,file] of chosen.entries()){
+          const key=currentScope()+'/'+day.value;
+          const previous=uploaded.get(file);
+          if(previous?.key===key){assets.push(previous.asset);continue;}
+          notice.textContent='Uploading file '+(index+1)+' of '+chosen.length+'…';
+          const upload=await send('upload',{name:file.name,size:file.size});
+          const response=await fetch(upload.url,{method:'PUT',body:file.slice(0,file.size,upload.asset.type),
+            signal:AbortSignal.timeout(180000)});
+          if(!response.ok)throw Error('The upload did not finish for '+file.name+'. Try posting again.');
+          uploaded.set(file,{key,asset:upload.asset});
+          assets.push(upload.asset);
+        }
+        await send('publish',{title:title.value,prompt:prompt.value,assets});
+        await load();
+        if(ready)notice.textContent='Posted to the selected class for '+day.value+'.';
+      });
+    });
+    section.addEventListener('change',()=>void load());
+    body.append(field('Class',section),field('Post date',day),form,notice,
+      button('Refresh agenda',()=>{if(!busy)void load();}));
+    mount.append(panel);
+  }else{
+    day.max=localDay();
+    body.append(field('Agenda date',day),post,list,notice,button('Refresh agenda',()=>void load()));
+    anchor.before(panel);
+    panel.open=true;
+    const refresh=()=>{
+      const visible=eligible()&&!document.documentElement.hasAttribute('data-bellwork-first');
+      if(panel.hidden===!visible)return;
+      panel.hidden=!visible;
+      void load();
+    };
+    panel.hidden=true;
+    refresh();
+    document.addEventListener('classroom-student-session',refresh);
+    document.addEventListener('classroom-bellwork-gate',refresh);
+    setInterval(refresh,3000);
+  }
+  day.addEventListener('change',()=>void load());
+  panel.addEventListener('toggle',()=>{if(panel.open&&!panel.hidden&&!busy)void load();});
+}
+
 window.initTeacherDailyWork=options=>{
   if(!options.classes||!options.mount)return;
   for(const [kind,label] of definitions)teacherPanel({kind,label,options});
   guidedNotes(options);
+  agenda(options);
 };
 
 function studentPanel({kind,label,scope,headers,anchor,eligible}){
   const video=kind==='video',{panel,body}=shell(kind,label,false);
   const day=input('date',{value:localDay(),max:localDay()});
+  const dateField=field('Activity date',day);
   const title=el('h3'),standard=el('p'),notice=msg(),start=button('Start activity',()=>void change('start'));
   const content=el('div'),prompt=el('p'),pace=el('p'),media=el('div'),form=el('form');
   pace.hidden=true;pace.className='daily-countdown';
@@ -558,11 +709,54 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
   const videoStatus=msg();
   questions.append(question,answers,field(video?'Explain your answer (optional)':'Explain your answer',explanation),submit);
   form.append(questions);content.append(pace,prompt,media,play,videoStatus,form);
-  body.append(field('Activity date',day),title,standard,notice,start,content);anchor.before(panel);
+  body.append(dateField,title,standard,notice,start,content);anchor.before(panel);
   panel.hidden=true;
   let state,request=0,busy=false,polling=false,departing=false,left=false,mediaFor='',signature='',
     player=null,loadingMedia=false,mediaFailed=false,wanted=false,gate=null,appliedStart=false,pausedByPolicy=false,finished=false,needsTap=false,reachable=false,questionObject=null;
   let lastDraft='',draftTimer,draftSending=false;
+  const bellwork=kind==='bellwork';
+  const dialog=bellwork?el('dialog'):null;
+  const modalTitle=bellwork?el('h2','Bellwork'):null;
+  const checkNotice=bellwork?msg():null;
+  const retry=bellwork?button('Retry Bellwork check',()=>void load(true)):null;
+  const panelSlot=bellwork?document.createComment('Bellwork position'):null;
+  let checkedDay='',sessionKey='',checkedAt=0;
+  if(dialog){
+    dialog.className='bellwork-first';
+    modalTitle.id='bellwork-first-title';
+    modalTitle.tabIndex=-1;
+    dialog.setAttribute('aria-labelledby',modalTitle.id);
+    dialog.addEventListener('cancel',event=>event.preventDefault());
+    dialog.append(modalTitle,checkNotice,retry);
+    panel.before(panelSlot,dialog);
+  }
+  function setGate(mode){
+    if(!dialog)return;
+    const required=mode==='required';
+    dateField.hidden=required;
+    panel.firstElementChild.hidden=required;
+    if(required){
+      if(!dialog.contains(panel))dialog.append(panel);
+      panel.open=true;
+    }else if(dialog.contains(panel)){
+      panelSlot.after(panel);
+      panel.open=false;
+    }
+    checkNotice.textContent=mode==='checking'?'Checking for today’s Bellwork…':
+      mode==='error'?'Could not check today’s Bellwork. Try again.':'';
+    checkNotice.hidden=required;
+    retry.hidden=mode!=='error';
+    const wasOpen=dialog.open;
+    if(mode&&!wasOpen)dialog.showModal();
+    if(!mode&&wasOpen)dialog.close();
+    const root=document.documentElement;
+    if(root.hasAttribute('data-bellwork-first')!==Boolean(mode)){
+      root.toggleAttribute('data-bellwork-first',Boolean(mode));
+      document.dispatchEvent(new Event('classroom-bellwork-gate'));
+    }
+    if(mode&&!wasOpen)modalTitle.focus();
+    if(required&&document.activeElement===modalTitle&&!start.hidden)start.focus();
+  }
   const frozen=()=>Boolean(state?.response?.frozen||state?.activity?.paused||left);
   const active=()=>Boolean(reachable&&state?.response&&!state.response.submitted_at&&!frozen());
   const canPlay=()=>active()&&video&&wanted&&gate===null&&panel.open&&!document.hidden&&!finished;
@@ -693,24 +887,58 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
     panel.hidden=!eligible();
     if(panel.hidden){
       if(state){state=null;resetMedia();}
+      if(bellwork&&sessionKey){
+        request++;polling=false;checkedDay='';sessionKey='';setGate('');
+      }
       return;
     }
-    if(!panel.open||polling&&!force)return;
+    const today=localDay();
+    if(bellwork){
+      const identity=headers().Authorization||'';
+      if(sessionKey!==identity||checkedDay&&checkedDay!==today){
+        request++;polling=false;checkedDay='';sessionKey=identity;
+        state=null;signature='';lastDraft='';resetMedia();
+        day.value=today;
+      }
+      day.max=today;
+    }
+    if(polling&&!force||!bellwork&&!panel.open)return;
+    if(bellwork&&!force&&!panel.open&&!dialog.open&&checkedDay===today&&Date.now()-checkedAt<12000)return;
     const version=++request;
     polling=true;
+    if(bellwork&&checkedDay!==today)setGate('checking');
     try{
-      const data=await run('status');
+      let data;
+      if(bellwork){
+        const todaysWork=await api(scope,'status',kind,today,headers);
+        if(version!==request)return;
+        checkedDay=today;checkedAt=Date.now();
+        const required=Boolean(todaysWork.activity&&!todaysWork.response?.submitted_at);
+        if(required)day.value=today;
+        if(day.value===today)data=todaysWork;
+        if(!required&&dialog.contains(panel))apply(todaysWork);
+        if(!required)setGate('');
+        if(required){
+          apply(todaysWork);
+          setGate('required');
+          return;
+        }
+      }
+      if(panel.open)apply(data||await run('status'));
+    }catch(error){
+      if(version===request){
+        reachable=false;pausedByPolicy=wanted;player?.pause();content.hidden=true;
+        if(bellwork&&(dialog.open||checkedDay!==today))setGate('error');
+        notice.textContent=error.message;
+      }
+    }finally{if(version===request)polling=false;}
+    function apply(data){
       if(version!==request)return;
       if(state?.activity?.id!==data.activity?.id){resetMedia();signature='';lastDraft='';}
       else if(video&&gate!==null&&data.response?.next>gate){gate=null;videoStatus.textContent='';}
       state=data;reachable=true;
       paint();
-    }catch(error){
-      if(version===request){
-        reachable=false;pausedByPolicy=wanted;player?.pause();content.hidden=true;
-        notice.textContent=error.message;
-      }
-    }finally{if(version===request)polling=false;}
+    }
   }
   async function change(action,data={}){
     if(!state?.activity||busy||!eligible())return false;
@@ -777,7 +1005,14 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
     else void load(true).then(resume);
   });
   day.addEventListener('change',()=>{request++;polling=false;state=null;resetMedia();void load(true);});
-  panel.addEventListener('toggle',()=>{if(panel.open)void load(true).then(resume);else player?.pause();});
+  panel.addEventListener('toggle',()=>{
+    if(panel.open&&!dialog?.open)void load(true).then(resume);
+    else if(!panel.open)player?.pause();
+  });
+  if(bellwork){
+    document.addEventListener('classroom-student-session',()=>void load(true));
+    window.addEventListener('online',()=>void load(true));
+  }
   setInterval(()=>{if(!document.hidden)void load();},3000);
   if(video)setInterval(checkTime,180);
   void load();
@@ -786,6 +1021,7 @@ window.initStudentDailyWork=options=>{
   if(!options.anchor||!options.scope)return;
   for(const [kind,label] of definitions)studentPanel({kind,label,...options});
   guidedNotes(options);
+  agenda(options);
 };
 
 const algebraAnchor=document.getElementById('student-tests');

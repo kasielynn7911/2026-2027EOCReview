@@ -92,16 +92,66 @@ async function findItem(db:any,packet:string,number:unknown){
   return (await packetItems(db,packet)).find(item=>item.number===number);
 }
 
+
+async function agendaRequest({db,read,reply,scope,action,body,forTeacher}:any){
+  const fail=(status:number,message:string)=>reply(status,{error:message});
+  if(!(forTeacher?["daily_status","daily_upload","daily_publish","daily_delete","daily_media"]:["daily_status","daily_media"]).includes(action))
+    return fail(400,"Choose an announcement or agenda action.");
+  const {day}=body;
+  const category="agenda-"+day;
+  const pathFor=scope.replace(":","-")+"/"+category+"/";
+  const storage=db.storage.from("classroom-agenda-files");
+  const table=()=>db.from("classroom_agenda");
+  const selected=()=>table().select("title,prompt,assets").eq("scope",scope).eq("day",day).maybeSingle();
+  if(action==="daily_upload"){
+    const name=text(body.name,160).replace(/[\u0000-\u001f\u007f]/g,"");
+    const size=Number(body.size);
+    if(!name||!Number.isInteger(size)||size<1||size>50*1024*1024)
+      return fail(400,"Choose a nonempty attachment up to 50 MB.");
+    const extension=name.split(".").at(-1)?.toLowerCase()||"";
+    const type=Object.hasOwn(videoTypes,extension)?videoTypes[extension]:genericType;
+    const path=pathFor+crypto.randomUUID()+"."+(type===genericType?"bin":extension);
+    const signed=read(await storage.createSignedUploadUrl(path));
+    return reply(200,{url:signed.signedUrl,asset:{path,name,type}});
+  }
+  if(action==="daily_publish"){
+    const title=text(body.title,120),prompt=text(body.prompt,12000);
+    if(!title||!Array.isArray(body.assets)||body.assets.length>10||(!prompt&&!body.assets.length))
+      return fail(400,"Add a title and agenda text or attach up to 10 files.");
+    const assets=body.assets.map((file:any)=>{
+      const video=/\.(mp4|webm)$/.test(file?.path||"");
+      return assetInfo(file,scope,category,video);
+    });
+    if(assets.some((asset:any)=>!asset?.name)||new Set(assets.map((asset:any)=>asset.path)).size!==assets.length||
+      !(await Promise.all(assets.map((asset:any)=>storedAsset(storage,asset.path)))).every(Boolean))
+      return fail(400,"One or more attachments did not finish uploading. Try again.");
+    read(await table().upsert({scope,day,title,prompt,assets}));
+    return reply(200,{saved:true});
+  }
+  if(action==="daily_delete"){
+    read(await table().delete().eq("scope",scope).eq("day",day));
+    return reply(200,{removed:true});
+  }
+  const activity=read(await selected());
+  if(action==="daily_status")return reply(200,{activity});
+  const file=activity?.assets.find((asset:any)=>asset.path===body.path);
+  if(!file)return fail(404,"That agenda attachment is unavailable.");
+  const preview=body.preview===true&&Object.values(videoTypes).includes(file.type);
+  const signed=read(await storage.createSignedUrl(file.path,3600,preview?undefined:{download:file.name}));
+  return reply(200,{url:signed.signedUrl});
+}
+
 export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,person}:any){
   const fail=(status:number,message:string)=>reply(status,{error:message});
   if(!(forTeacher?teacherActions:studentActions).has(action))return fail(400,"Choose an activity action.");
   const {kind,day}=body;
-  if(!["bellwork","exit-ticket","video","guided-notes"].includes(kind)||typeof day!=="string"||
+  if(!["bellwork","exit-ticket","video","guided-notes","agenda"].includes(kind)||typeof day!=="string"||
     !/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||
     new Date(day+"T00:00:00Z").toISOString().slice(0,10)!==day)return fail(400,"Choose an activity and date.");
   if(!forTeacher&&day>today())return reply(200,{activity:null,response:null});
 
   const isVideo=kind==="video";
+  if(kind==="agenda")return await agendaRequest({db,read,reply,scope,action,body,forTeacher});
   const notes=kind==="guided-notes";
   if(notes&&!(forTeacher?["daily_status","daily_upload","daily_publish","daily_delete","daily_media"]:["daily_status","daily_media"]).includes(action))
     return fail(400,"Choose a Guided Notes action.");

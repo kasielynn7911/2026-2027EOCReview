@@ -62,6 +62,7 @@
     remember(sessionKey,value);
     items.clear();
     pending=value?.account?.id ? stored(sessionKey+':pending:'+value.account.id)||{} : {};
+    document.dispatchEvent(new Event('classroom-student-session'));
   }
   async function load() {
     if(!session?.token)return;

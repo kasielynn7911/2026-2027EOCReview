@@ -24,3 +24,13 @@
 .dashboard-neon .dashboard-tools>#teacher-exit-ticket>summary{background:#ffb47c;color:#3a2515}
 .dashboard-neon .dashboard-tools>#teacher-video>summary{background:#99d8ff;color:#122b44}
 .daily-countdown{font-size:1.15rem;font-weight:750;font-variant-numeric:tabular-nums}
+.dashboard-neon .dashboard-tools>#teacher-agenda>summary{background:#f770df;color:#35102d}
+#teacher-agenda .daily-fields>label:has(textarea,input[type=file]),#teacher-agenda ul{grid-column:1/-1}
+#teacher-agenda li,#student-agenda li{margin:.45rem 0;overflow-wrap:anywhere}
+.agenda-text{white-space:pre-wrap;overflow-wrap:anywhere}
+#student-agenda video,#teacher-agenda video{display:block;width:100%;max-width:52rem;max-height:60vh;margin:.55rem 0}
+.bellwork-first{width:min(46rem,calc(100% - 1.5rem));max-height:calc(100% - 1.5rem);box-sizing:border-box;overflow:auto;border:2px solid #7050ac;border-radius:1rem;background:#fff;color:#252139;padding:clamp(.85rem,3vw,1.6rem)}
+.bellwork-first::backdrop{background:#181425e0}
+.bellwork-first h2{margin:0 0 .55rem}
+.bellwork-first .daily-work{margin:0}
+.bellwork-first [hidden]{display:none!important}
