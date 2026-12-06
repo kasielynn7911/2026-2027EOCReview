@@ -5,7 +5,12 @@
 .quick-body{min-width:0}
 .quick-body [hidden]{display:none!important}
 .quick-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem;margin:.65rem 0}
-.quick-form label:first-child{grid-column:1/-1}
+.quick-question-list,.quick-form>.quick-actions{grid-column:1/-1}
+.quick-question-list{display:grid;gap:.75rem}
+.quick-question-list fieldset{display:grid;min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.6rem;border:1px solid #c5bfd2;border-radius:.65rem;padding:.7rem}
+.quick-question-list legend{font-weight:800}
+.quick-question-list label:first-of-type{grid-column:1/-1}
+.quick-question-list button{align-self:end;justify-self:start}
 .quick-form label,.quick-body>label{display:grid;gap:.25rem}
 .quick-form :is(input,select,textarea),.quick-body>label select{width:100%;min-width:0;padding:.45rem;border-radius:.45rem;border:1px solid #aaa}
 .quick-stage{background:#202333;color:#fff;border-radius:.7rem;padding:clamp(.75rem,2vw,1.5rem);margin:.65rem 0;box-shadow:0 4px 16px #1516272b}

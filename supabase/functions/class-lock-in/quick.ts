@@ -7,16 +7,24 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
   const fail=(status:number,error:string)=>reply(status,{error});
   const command=action.slice("quick_".length);
   if(!room.test(scope))return fail(400,"Choose a specific block.");
-  if(!(forTeacher?["status","post","start","close"]:["status","join","answer"]).includes(command))
+  if(!(forTeacher?["status","post","start","close","next","end_set"]:["status","join","answer"]).includes(command))
     return fail(403,"This action isn't available for your role.");
   if(!["status","post"].includes(command)&&!uuid.test(body.id||""))return fail(400,"Choose a round.");
   let data:Record<string,unknown>={};
   if(command==="post"){
-    const question=clean(body.question,1600),choices=Array.isArray(body.choices)?body.choices.map((c:unknown)=>clean(c,400)):[];
-    if(!question||choices.length!==4||choices.some((c:string)=>!c)||new Set(choices).size!==4||!letter(body.answer)||
+    const questions=body.questions??[body];
+    if(!Array.isArray(questions)||questions.length<1||questions.length>20||
       !Number.isInteger(body.seconds)||body.seconds<10||body.seconds>59)
-      return fail(400,"Enter a question, four different choices, an answer, and a timer from 10 to 59 seconds.");
-    data={question,choices,answer:body.answer,seconds:body.seconds};
+      return fail(400,"Add 1 to 20 questions and set the timer from 10 to 59 seconds.");
+    const checked=questions.map(q=>({
+      question:clean(q?.question,1600),
+      choices:Array.isArray(q?.choices)?q.choices.map((c:unknown)=>clean(c,400)):[],
+      answer:q?.answer
+    }));
+    if(checked.some(q=>!q.question||q.choices.length!==4||q.choices.some((c:string)=>!c)||
+      new Set(q.choices).size!==4||!letter(q.answer)))
+      return fail(400,"Each question needs four different choices and one correct answer.");
+    data={questions:checked,seconds:body.seconds};
   }else if(command==="answer"){
     if(!letter(body.choice))return fail(400,"Choose an answer.");
     data={choice:body.choice};

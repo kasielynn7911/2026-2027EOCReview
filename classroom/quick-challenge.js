@@ -47,16 +47,44 @@
     const scope=()=>teacher?'a:'+section.value:studentScope;
     const api=(action,data={})=>call(scope(),'quick_'+action,{teacher,...data},headers());
     const form=el('form');form.className='quick-form';
-    const question=Object.assign(el('textarea'),{required:true,maxLength:1600,rows:3});
-    const answers=Array.from({length:4},()=>Object.assign(el('input'),{required:true,maxLength:400}));
-    const key=el('select');key.required=true;
-    key.append(new Option('Choose the correct answer',''),...answers.map((_,i)=>new Option(letter(i),String(i))));
+    const questionList=el('div');questionList.className='quick-question-list';
+    const editors=[];
     const seconds=Object.assign(el('input'),{type:'number',min:10,max:59,value:25,required:true});
-    const post=Object.assign(el('button','Post to this block'),{type:'submit'});
-    form.append(field('Question',question),...answers.map((a,i)=>field('Choice '+letter(i),a)),field('Correct answer',key),
-      field('Countdown in seconds',seconds),post);
+    const add=button('Add another question',()=>addQuestion(true));
+    const post=Object.assign(el('button','Post questions to this block'),{type:'submit'});
+    function updateEditors(){
+      const multiple=editors.length>1;
+      for(const [index,editor] of editors.entries()){
+        editor.legend.textContent='Question '+(index+1);
+        editor.remove.hidden=!multiple;
+        editor.remove.setAttribute('aria-label','Remove question '+(index+1));
+      }
+      add.disabled=editors.length>=20;
+    }
+    function addQuestion(focus=false){
+      if(editors.length>=20)return;
+      const group=el('fieldset'),legend=el('legend');
+      const prompt=Object.assign(el('textarea'),{required:true,maxLength:1600,rows:3});
+      const answers=Array.from({length:4},()=>Object.assign(el('input'),{required:true,maxLength:400}));
+      const key=el('select');key.required=true;
+      key.append(new Option('Choose the correct answer',''),...answers.map((_,i)=>new Option(letter(i),String(i))));
+      const remove=button('Remove question',()=>{
+        if(editors.length<2)return;
+        const index=editors.findIndex(editor=>editor.group===group);
+        editors.splice(index,1);group.remove();updateEditors();
+        (editors[index]?.prompt||editors.at(-1)?.prompt)?.focus();
+      });
+      group.append(legend,field('Question text',prompt),...answers.map((a,i)=>field('Choice '+letter(i),a)),
+        field('Correct answer',key),remove);
+      editors.push({group,legend,prompt,answers,key,remove});
+      questionList.append(group);updateEditors();
+      if(focus)prompt.focus();
+    }
+    const formActions=el('div');formActions.className='quick-actions';
+    formActions.append(add,post);
+    form.append(questionList,field('Seconds per question',seconds),formActions);
     if(teacher){
-      body.prepend(field('Class',section),form);
+      body.prepend(field('Class',section),form);addQuestion();
       function classesChanged(){
         const available=[...classes.options].filter(option=>blocks.includes(option.value));
         const desired=section.value||classes.value;
@@ -70,17 +98,23 @@
       };
       form.onsubmit=event=>{
         event.preventDefault();
-        if(key.value==='')return;
-        void change('post',{question:question.value,choices:answers.map(answer=>answer.value),
-          answer:Number(key.value),seconds:Number(seconds.value)});
+        if(editors.some(editor=>editor.key.value===''))return;
+        const questions=editors.map(({prompt,answers,key})=>({
+          question:prompt.value,choices:answers.map(answer=>answer.value),answer:Number(key.value)
+        }));
+        void change('post',{questions,seconds:Number(seconds.value)});
       };
     }
-    const join=button('Join this round',()=>void change('join'));
+    const join=button('Join Quick Challenge',()=>void change('join'));
     const start=button('Start countdown',()=>void change('start'));
     const close=button('End round and reveal',()=>void change('close'));
+    const next=button('Next question',()=>void change('next'));
+    const endSet=button('End question set',()=>{
+      if(window.confirm('End this set and keep the results for completed questions?'))void change('end_set');
+    });
     const options=Array.from({length:4},(_,i)=>button('',()=>void change('answer',{choice:i})));
     optionList.append(...options);
-    actions.append(join,start,close);
+    actions.append(join,start,close,next,endSet);
     function updateClock(){
       const visible=state.phase==='live'||state.phase==='arming';
       clock.hidden=!visible;
@@ -116,7 +150,7 @@
     }
     function paint(){
       const phase=state.phase,waiting=phase==='waiting',live=phase==='live',arming=phase==='arming',reveal=phase==='reveal';
-      form.hidden=!teacher||waiting||live||arming;
+      form.hidden=!teacher||waiting||live||arming||state.canAdvance===true;
       stage.hidden=phase==='idle';
       if(phase==='idle'&&!teacher)notice.textContent='No Quick Challenge posted for this block.';
       prompt.textContent=state.question||'';
@@ -124,6 +158,7 @@
         arming?'Get ready':reveal?(state.distribution?.length?'Answer revealed':'This round has ended.'):
         state.yourChoice!=null?'Answer locked. Waiting for the reveal.':
         !teacher&&!state.youJoined?'This round already started. Join the next one.':'Lock in your answer';
+      if(state.questionCount>1)stateLabel.textContent='Question '+state.questionNumber+' of '+state.questionCount+' · '+stateLabel.textContent;
       if(teacher)stateLabel.textContent+=' · '+(state.joined||0)+' joined · '+(state.locked||0)+' locked';
       const showChoices=Boolean(state.choices);
       optionList.hidden=!showChoices;
@@ -139,7 +174,10 @@
       start.hidden=!teacher||!waiting;start.disabled=working||!state.joined;
       close.hidden=!teacher||!(waiting||arming||live);
       close.textContent=waiting?'Close waiting room':'End round and reveal';
+      next.hidden=endSet.hidden=!teacher||!state.canAdvance;
+      next.disabled=endSet.disabled=working;
       close.disabled=working;join.disabled=working;post.disabled=working;
+      questionList.inert=working;add.disabled=working||editors.length>=20;seconds.disabled=working;
       const signature=JSON.stringify([phase,state.id,state.distribution,state.standings,state.rank,state.yourChoice]);
       if(signature!==previous){previous=signature;renderResults();}
       updateClock();
