@@ -81,6 +81,36 @@ function teacherPanel({kind,label,options}){
   }
   const prompt=Object.assign(el('textarea'),{maxLength:2500,rows:3,placeholder:useLibrary?'Enter the question number students should answer or add directions.':''});
   const file=input('file',video?{accept:'.mp4,.webm'}:{});
+  const posted=el('select');
+  const fileState=el('p');
+  let removeAttachment=false;
+  function showAttachment(){
+    const name=file.files[0]?.name||(!removeAttachment&&current?.asset?.name);
+    fileState.textContent=name?(file.files[0]?'Selected: ':'Saved attachment: ')+name:'';
+    clearAttachment.hidden=!(file.files[0]||!removeAttachment&&current?.asset?.path);
+  }
+  const clearAttachment=button('Remove attachment',()=>{
+    if(file.files[0])file.value='';
+    else removeAttachment=true;
+    stopPreview();showAttachment();
+  });
+  let listVersion=0;
+  async function listPosts(){
+    if(!panel.open||!signedIn()||!section.value||!day.value)return;
+    const version=++listVersion;
+    posted.replaceChildren(new Option('Loading posts…',''));
+    try{
+      const {posts}=await api(scopeFor(section.value),'list',kind,day.value,headers,{teacher:true});
+      if(version!==listVersion)return;
+      posted.replaceChildren(new Option(posts.length?'Choose a saved post':'No saved posts for this class',''),
+        ...posts.map(post=>new Option(post.day+' · '+post.title,post.day)));
+      posted.value=day.value;
+      if(!posted.value)posted.selectedIndex=0;
+    }catch(error){if(version===listVersion)posted.replaceChildren(new Option(error.message,''));}
+  }
+  posted.addEventListener('change',()=>{
+    if(posted.value){day.value=posted.value;day.dispatchEvent(new Event('change'));}
+  });
   const packetMenu=el('select');
   const packets=new Map();
   const emptyPacket=new Option('Choose a standard','');
@@ -166,7 +196,12 @@ function teacherPanel({kind,label,options}){
     stopPreview();
   });
   file.addEventListener('change',()=>{
-    if(file.files[0]){selectedPacket='';selectedQuestion=null;packetMenu.value='';key.value='';applyQuestion();void loadItems();stopPreview();}
+    if(!file.files[0])return;
+    if(selectedPacket){
+      selectedPacket='';selectedQuestion=null;packetMenu.value='';key.value='';applyQuestion();void loadItems();
+    }
+    stopPreview();showAttachment();
+    if(!video)previewBtn.click();
   });
   function checkpoint(data={}){
     const group=el('fieldset'),row=el('div');row.className='daily-checkpoint';
@@ -203,7 +238,7 @@ function teacherPanel({kind,label,options}){
       const {youtubeId}=await videoTools();const id=youtubeId(youtube.value);
       if(!id)throw Error('Enter a valid YouTube video link.');
       source={youtube:id};
-    }else if(current)source=await api(scope,'media',kind,date,headers,{teacher:true,id:current.id});
+    }else if(current&&!removeAttachment)source=await api(scope,'media',kind,date,headers,{teacher:true,id:current.id});
     if(!source)throw Error(video?'Choose a video first.':'Choose an attachment first.');
     if(source.pdf){previewObject=questionUrl(source.pdf);source.url=previewObject;}
     preview.hidden=false;
@@ -212,13 +247,14 @@ function teacherPanel({kind,label,options}){
       previewPlayer=await createLessonPlayer(preview,source,{teacher:true,onError:message=>{notice.textContent=message;}});
     }else mediaLabel(preview,source);
   }));
-  grid.append(field('Class',section),field('Activity date',day),field('Title',title),field('Standard',standard),standards,
+  grid.append(field('Class',section),field('Activity date',day),field('Saved posts in this class',posted),field('Title',title),field('Standard',standard),standards,
     field(video?'Directions (optional)':'Question or directions',prompt),
     ...(video?[field('YouTube link (or upload a video)',youtube)]:[]),
     ...(useLibrary?[field('Question bank standard',packetMenu),itemField]:[]),
     ...(!video?[field(kind==='bellwork'?'Bellwork countdown':'Exit ticket countdown',pacing)]:[]),
     field(video?'Upload MP4 or WebM, up to 50 MB':'Upload a photo, PDF, or other file (up to 15 MB)',file),
     focusLabel,previewBtn);
+  if(!video)grid.append(fileState,clearAttachment);
   if(video){
     checkpoint();
     grid.append(markers,button('Add checkpoint',()=>{if(checkpoints.length<20)checkpoint();}));
@@ -232,7 +268,7 @@ function teacherPanel({kind,label,options}){
   function fill(activity){
     current=activity;title.value=activity?.title||label;
     standard.value=activity?.standard||'';prompt.value=activity?.prompt||'';focus.checked=activity?.focus??true;
-    file.value='';selectedPacket=activity?.asset?.packet||'';selectedQuestion=activity?.asset?.number??null;
+    file.value='';removeAttachment=false;showAttachment();selectedPacket=activity?.asset?.packet||'';selectedQuestion=activity?.asset?.number??null;
     packetMenu.value=selectedPacket;stopPreview();
     pacing.value=activity?.time_limit_seconds?String(activity.time_limit_seconds/60)
       :kind==='exit-ticket'?'3':activity?'':'6';
@@ -262,7 +298,11 @@ function teacherPanel({kind,label,options}){
     const summary=JSON.stringify([activity?.id,activity?.title,activity?.focus,activity?.paused,activity?.archived_at,responses]);
     if(summary===liveSignature)return;
     liveSignature=summary;
-    if(!activity){live.replaceChildren(el('p','Nothing posted on this date.'));return;}
+    if(!activity){
+      const unavailable=button('Delete '+label,()=>{});unavailable.disabled=true;
+      live.replaceChildren(el('p','Nothing posted on this date. Choose a saved post above to manage it.'),unavailable);
+      return;
+    }
     live.replaceChildren(el('h3',activity.title+' · Responses'));
     if(activity.archived_at)live.append(el('p','Archived activity'));
     else live.append(control(activity.focus?'Turn Focus off':'Turn Focus on','focus',{value:!activity.focus}),
@@ -271,7 +311,7 @@ function teacherPanel({kind,label,options}){
       live.append(button('Delete '+label,()=>void perform(async(scope,date)=>{
         if(!window.confirm('Delete this '+label+' for the selected class and date?'))return;
         await api(scope,'delete',kind,date,headers,{teacher:true,id:activity.id});
-        await load(true);
+        await load(true);void listPosts();
         notice.textContent=label+' deleted.';
       })));
     }
@@ -335,7 +375,7 @@ function teacherPanel({kind,label,options}){
     const {asset,url}=await api(scope,'upload',kind,date,headers,{teacher:true,name:attachment.name,size:attachment.size});
     const data=attachment.type===asset.type?attachment:attachment.slice(0,attachment.size,asset.type);
     const response=await fetch(url,{method:'PUT',body:data,signal:AbortSignal.timeout(120000)});
-    if(!response.ok)throw Error('The upload did not finish. Choose the file and try again.');
+    if(!response.ok)throw Error('The upload did not finish (HTTP '+response.status+'). Choose the file and try again.');
     return asset;
   }
   form.addEventListener('submit',event=>{
@@ -362,16 +402,16 @@ function teacherPanel({kind,label,options}){
         if(selectedPacket&&!selectedQuestion&&!(current?.asset?.packet===selectedPacket&&!current?.asset?.number))
           throw Error('Choose one question from the selected standard.');
         payload.asset=selectedPacket?{packet:selectedPacket,number:selectedQuestion}:await upload(scope,date)
-          ||(current?.asset?.packet?null:current?.asset)||null;
+          ||(removeAttachment||current?.asset?.packet?null:current?.asset)||null;
         if(selectedPacket&&!selectedQuestion&&!prompt.value.trim())throw Error('Enter the question number or directions students should follow in the packet.');
       }
       await api(scope,'publish',kind,date,headers,payload);
       notice.textContent='Posted to the selected class for '+date+'.';
-      await load(true);
+      await load(true);void listPosts();
     });
   });
-  for(const menu of [section,day])menu.addEventListener('change',()=>{void load(true);void loadPackets();});
-  panel.addEventListener('toggle',()=>{if(panel.open){void load(true);void loadPackets();}else stopPreview();});
+  for(const menu of [section,day])menu.addEventListener('change',()=>{void load(true);void loadPackets();void listPosts();});
+  panel.addEventListener('toggle',()=>{if(panel.open){void load(true);void loadPackets();void listPosts();}else stopPreview();});
   setInterval(()=>{if(!document.hidden)void load();},5000);
   fill(null);
 }

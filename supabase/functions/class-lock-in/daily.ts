@@ -23,7 +23,7 @@ const today=()=>{
 };
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
 const answerIndex=(value:unknown):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
-const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_delete","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item","daily_lock_answer"]);
+const teacherActions=new Set(["daily_status","daily_list","daily_upload","daily_publish","daily_delete","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item","daily_lock_answer"]);
 const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video","daily_draft"]);
 const checks="classroom_daily_checks", responses="classroom_daily_responses";
 
@@ -165,6 +165,11 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
     if(!plan)return fail(400,isVideo?"Add a valid YouTube link or upload a video and complete the checkpoint questions.":"Enter a standard, question or uploaded file, four different choices, and the correct answer.");
     const id=read(await db.rpc("classroom_daily_publish",{p_scope:scope,p_kind:kind,p_day:day,p_content:plan}));
     return id?reply(200,{id}):fail(409,"Students have already started this activity. Choose another date to post a new one.");
+  }
+  if(action==="daily_list"){
+    const posts=read(await db.from(checks).select("day,title")
+      .eq("scope",scope).eq("kind",kind).is("archived_at",null).order("day",{ascending:false}).limit(100));
+    return reply(200,{posts});
   }
   const activity=read(await db.from(checks).select("*").eq("scope",scope).eq("kind",kind).eq("day",day).maybeSingle());
   if(!activity||(!forTeacher&&activity.archived_at)){
