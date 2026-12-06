@@ -77,7 +77,9 @@ async function dailyPlan(db:any,scope:string,kind:string,body:any){
   const asset=packet?{packet:packet.id,type:"application/pdf",name:packet.name}:assetInfo(body.asset,scope,kind,false);
   if(body.asset&&!packet&&(!asset||!("path" in asset)||!await storedAsset(db.storage.from("daily-check-files"),asset.path)))return null;
   if(!options||!answerIndex(body.answer,options.length)||(!prompt&&!asset))return null;
-  return {title,standard,prompt,choices:options,answer:body.answer,asset,focus:body.focus,timeLimitSeconds};
+  const secondAnswer=body.secondAnswer??null;
+  if(secondAnswer!==null&&(!answerIndex(secondAnswer,options.length)||secondAnswer===body.answer))return null;
+  return {title,standard,prompt,choices:options,answer:body.answer,secondAnswer,asset,focus:body.focus,timeLimitSeconds};
 }
 
 type PacketItem={number:number;answer:number;summary:string;pages:number[]};
@@ -177,21 +179,21 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   }
   const status=async()=>{
     if(forTeacher){
-      const classResponses=read(await db.from(responses).select("student,name,frozen,choice,explanation,checkpoint_answers,submitted_at,draft_version,locked_by_teacher")
+      const classResponses=read(await db.from(responses).select("student,name,frozen,choice,second_choice,explanation,checkpoint_answers,submitted_at,draft_version,locked_by_teacher")
         .eq("activity",activity.id).order("name").limit(300));
       return reply(200,{activity,responses:classResponses});
     }
-    const response=read(await db.from(responses).select("frozen,revision,submitted_at,checkpoint_answers,started_at,choice,explanation,locked_by_teacher")
+    const response=read(await db.from(responses).select("frozen,revision,submitted_at,checkpoint_answers,started_at,choice,second_choice,explanation,locked_by_teacher")
       .eq("activity",activity.id).eq("student",person.id).maybeSingle());
     const current=response&&!response.frozen&&!response.submitted_at&&!activity.paused;
     const next=response?.checkpoint_answers?.length||0;
     return reply(200,{
       activity:{id:activity.id,title:activity.title,standard:activity.standard,focus:activity.focus,paused:activity.paused,
-        singleQuestion:Boolean(activity.asset?.number),timeLimitSeconds:activity.time_limit_seconds,
+        selectTwo:activity.second_answer!=null,singleQuestion:Boolean(activity.asset?.number),timeLimitSeconds:activity.time_limit_seconds,
         hasMedia:Boolean(activity.video||activity.asset),mediaKind:activity.video?.youtube?"youtube":activity.video?.file?"video":activity.asset?.type,
         checkpoints:current&&isVideo?activity.checkpoints.map(({time,prompt,choices}:any)=>({time,prompt,choices})):[],
         prompt:current?activity.prompt:"",choices:current?activity.choices:[]},
-      response:response?{frozen:response.frozen,revision:response.revision,submitted_at:response.submitted_at,startedAt:response.started_at,choice:response.choice,explanation:response.explanation,lockedByTeacher:response.locked_by_teacher,next}:null
+      response:response?{frozen:response.frozen,revision:response.revision,submitted_at:response.submitted_at,startedAt:response.started_at,choice:response.choice,secondChoice:response.second_choice,explanation:response.explanation,lockedByTeacher:response.locked_by_teacher,next}:null
     });
   };
   if(action==="daily_status")return await status();
@@ -225,6 +227,12 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   if(command==="away"&&(!Number.isInteger(body.revision)||body.revision<0))return fail(400,"Refresh the activity.");
   if(command==="lock_answer"&&(!Number.isInteger(body.draftVersion)||body.draftVersion<1))return fail(400,"Choose a saved student answer.");
   if(command==="draft"&&body.choice!==null&&!answerIndex(body.choice,activity.choices.length))return fail(400,"Choose a valid answer.");
+  const secondChoice=body.secondChoice??null;
+  if((command==="draft"||command==="submit")&&(
+    (secondChoice!==null&&(activity.second_answer==null||!answerIndex(secondChoice,activity.choices.length)||
+       body.choice==null||secondChoice===body.choice))||
+    (command==="submit"&&activity.second_answer!=null&&secondChoice===null)))
+    return fail(400,"Select exactly two choices for this question.");
   const explanation=text(body.explanation,4000);
   if(command==="submit"&&(!answerIndex(body.choice,activity.choices.length)||!explanation))return fail(400,"Choose an answer and explain your reasoning.");
   if(command==="checkpoint"&&(!answerIndex(body.choice)||!Number.isInteger(body.index)||body.index<0))
@@ -232,7 +240,7 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   const ok=read(await db.rpc("classroom_daily_event",{
     p_scope:scope,p_kind:kind,p_day:day,p_activity:activity.id,p_action:command,
     p_student:forTeacher?(body.player||null):person.id,p_name:person?.name||null,
-    p_data:{value:body.value,revision:body.revision,choice:body.choice,explanation,index:body.index,draftVersion:body.draftVersion}
+    p_data:{value:body.value,revision:body.revision,choice:body.choice,secondChoice,explanation,index:body.index,draftVersion:body.draftVersion}
   }));
   if(!ok&&command==="lock_answer")return fail(409,"The student's saved answer changed. Review the latest draft and try again.");
   return ok?reply(200,{ok:true}):fail(409,"Your work is paused, frozen, or the activity changed. Check the status and try again.");

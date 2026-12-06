@@ -126,7 +126,7 @@ function teacherPanel({kind,label,options}){
   const focus=input('checkbox',{checked:true});
   const focusLabel=field('Enable Lockstep Focus when posted',focus);
   focusLabel.className='daily-choice';
-  const answers=[],choiceArea=el('div'),key=answerMenu(),youtube=input('url',{placeholder:'https://www.youtube.com/watch?v=…'});
+  const answers=[],choiceArea=el('div'),key=answerMenu(),secondKey=el('select'),youtube=input('url',{placeholder:'https://www.youtube.com/watch?v=…'});
   const preview=el('div');preview.className=video?'daily-preview daily-player':'daily-preview';preview.hidden=true;
   const markers=el('div');markers.className='daily-wide';
   const save=el('button','Post '+(video?'video lesson':kind==='bellwork'?'bellwork':'exit ticket'));save.type='submit';
@@ -138,29 +138,34 @@ function teacherPanel({kind,label,options}){
     drawChoices(key.value);
     answers.at(-1).focus();
   });
-  function drawChoices(selected=''){
+  function drawChoices(selected='',second=secondKey.value){
     key.replaceChildren(new Option('Choose the correct answer',''),
       ...answers.map((_,i)=>new Option(letter(i),String(i))));
     key.value=selected;
+    secondKey.replaceChildren(new Option('One correct choice only',''),
+      ...answers.map((_,i)=>new Option(letter(i),String(i))));
+    secondKey.value=second;
+    secondKey.disabled=Boolean(selectedQuestion);
     choiceArea.replaceChildren(...answers.map((choice,i)=>{
       const row=el('div');
       choice.readOnly=Boolean(selectedQuestion);
       const remove=button('Delete choice '+letter(i),()=>{
-        const previous=key.value;
+        const shift=value=>value===''||Number(value)===i?'':String(Number(value)-(Number(value)>i?1:0));
+        const first=shift(key.value),second=shift(secondKey.value);
         answers.splice(i,1);
-        drawChoices(previous===''||Number(previous)===i?'':String(Number(previous)-(Number(previous)>i?1:0)));
+        drawChoices(first,second);
       });
       remove.disabled=answers.length<=2||Boolean(selectedQuestion);
       row.append(field('Choice '+letter(i),choice),remove);
       return row;
     }));
-    choiceArea.append(addChoice,field('Correct choice',key));
+    choiceArea.append(addChoice,field('Correct choice',key),field('Second correct choice (optional)',secondKey));
     addChoice.disabled=answers.length>=8||Boolean(selectedQuestion);
     key.disabled=Boolean(selectedQuestion);
   }
-  function setChoices(values,selected=''){
+  function setChoices(values,selected='',second=''){
     answers.splice(0,answers.length,...values.map(value=>input('text',{required:true,maxLength:500,value})));
-    drawChoices(selected);
+    drawChoices(selected,second);
   }
   function selectClass(){
     const list=[...classes.options].filter(item=>item.value&&!['0','all'].includes(item.value));
@@ -305,7 +310,7 @@ function teacherPanel({kind,label,options}){
       checkpoints.length=0;markers.replaceChildren();
       for(const q of activity?.checkpoints?.length?activity.checkpoints:[{}])checkpoint(q);
     }else{
-      setChoices(activity?.choices||['A','B','C','D'],Number.isInteger(activity?.answer)?String(activity.answer):'');
+      setChoices(activity?.choices||['A','B','C','D'],Number.isInteger(activity?.answer)?String(activity.answer):'',activity?.second_answer==null?'':String(activity.second_answer));
     }
   }
   function control(text,action,data){
@@ -350,7 +355,7 @@ function teacherPanel({kind,label,options}){
       const row=rows.insertRow(),status=el('td',student.locked_by_teacher?'Locked by teacher':student.submitted_at?'Submitted':student.frozen?'Frozen':'Working');
       if(!student.submitted_at&&!activity.archived_at)status.append(control(student.frozen?'Unfreeze student':'Freeze student',
         'freeze',{value:!student.frozen,player:student.student}));
-      if(!video&&!student.submitted_at&&!activity.archived_at&&Number.isInteger(student.choice))
+      if(!video&&!student.submitted_at&&!activity.archived_at&&Number.isInteger(student.choice)&&(activity.second_answer==null||student.second_choice!=null))
         status.append(control('Lock in answer','lock_answer',{player:student.student,draftVersion:student.draft_version}));
       const evidence=el('td');
       if(video){
@@ -360,10 +365,14 @@ function teacherPanel({kind,label,options}){
             (q.correct?' (correct)':' (incorrect)')+(q.explanation?'\n'+q.explanation:'')));
         }
       }else if(Number.isInteger(student.choice)){
-        evidence.textContent=(student.submitted_at?'':'Draft · ')+letter(student.choice)+
-          (activity.choices[student.choice]===letter(student.choice)?'':'. '+activity.choices[student.choice])+
-          (student.submitted_at?(student.choice===activity.answer?' (correct)':' (incorrect)'):'')+
-          (student.explanation?'\n'+student.explanation:'');
+        const picked=[student.choice,student.second_choice].filter(Number.isInteger).sort((a,b)=>a-b);
+        const correct=[activity.answer,activity.second_answer].filter(Number.isInteger).sort((a,b)=>a-b);
+        const matches=picked.length===correct.length&&picked.every((index,i)=>index===correct[i]);
+        evidence.textContent=(student.submitted_at?'':'Draft · ')+picked.map(index=>{
+          const value=activity.choices[index];
+          return value===letter(index)?letter(index):letter(index)+'. '+value;
+        }).join(' / ')+(student.submitted_at?(matches?' (correct)':' (incorrect)'):'')+
+          (student.explanation?' · '+student.explanation:'');
       }
       row.append(el('td',student.name),status,evidence);
     }
@@ -422,6 +431,8 @@ function teacherPanel({kind,label,options}){
         payload.video=id?{youtube:id}:{file:asset};payload.checkpoints=markerList;
       }else{
         payload.choices=answers.map(option=>option.value);payload.answer=Number(key.value);
+        payload.secondAnswer=secondKey.value===''?null:Number(secondKey.value);
+        if(payload.secondAnswer===payload.answer)throw Error('Choose two different correct choices.');
         if(!video)payload.timeLimitSeconds=pacing.value?Number(pacing.value)*60:null;
         if(selectedPacket&&!selectedQuestion&&!(current?.asset?.packet===selectedPacket&&!current?.asset?.number))
           throw Error('Choose one question from the selected standard.');
@@ -566,19 +577,20 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
   function setFields(choices,text){
     const next=JSON.stringify([state?.activity?.id,gate,choices,text]);
     if(next===signature)return;
-    signature=next;form.reset();question.textContent=text;
+    signature=next;form.reset();const multi=!video&&state.activity.selectTwo;
+    question.textContent=multi?'Select two answers':text;
     answers.replaceChildren(...choices.map((answer,index)=>{
-      const option=input('radio',{name:'choice',value:index,required:true});
+      const option=input(multi?'checkbox':'radio',{name:'choice',value:index,required:!multi});
       const label=el('label',state?.activity?.singleQuestion?letter(index):letter(index)+'. '+answer);
       label.className='daily-choice';label.prepend(option);
       return label;
     }));
     if(!video&&state?.response){
       const saved=state.response;
-      const option=[...answers.querySelectorAll('input')].find(item=>Number(item.value)===saved.choice);
-      if(option)option.checked=true;
+      for(const option of answers.querySelectorAll('input'))
+        option.checked=[saved.choice,saved.secondChoice].includes(Number(option.value));
       explanation.value=saved.explanation||'';
-      lastDraft=JSON.stringify([saved.choice??null,explanation.value.trim()]);
+      lastDraft=JSON.stringify([saved.choice??null,saved.secondChoice??null,explanation.value.trim()]);
     }
   }
   function showCheckpoint(index){
@@ -714,9 +726,10 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
   async function saveDraft(){
     if(video||!active()||busy||draftSending)return;
     const id=state.activity.id;
-    const choice=form.querySelector('input[name="choice"]:checked');
-    const draft={choice:choice?Number(choice.value):null,explanation:explanation.value.trim()};
-    const signature=JSON.stringify([draft.choice,draft.explanation]);
+    const picked=[...form.querySelectorAll('input[name="choice"]:checked')].map(option=>Number(option.value));
+    if(picked.length>2)return;
+    const draft={choice:picked[0]??null,secondChoice:picked[1]??null,explanation:explanation.value.trim()};
+    const signature=JSON.stringify([draft.choice,draft.secondChoice,draft.explanation]);
     if(signature===lastDraft)return;
     draftSending=true;
     try{
@@ -739,10 +752,12 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
   form.addEventListener('submit',event=>{
     event.preventDefault();
     if(!active()||busy||video&&gate===null)return;
-    const data=new FormData(form),choice=data.get('choice');
-    if(choice===null)return;
+    const data=new FormData(form),picked=data.getAll('choice').map(Number);
+    if(picked.length!==(state.activity.selectTwo?2:1)){
+      notice.textContent=state.activity.selectTwo?'Select exactly two choices.':'Select one choice.';return;
+    }
     if(!video&&!data.get('explanation').trim()){notice.textContent='Explain your answer before submitting.';return;}
-    const answer={choice:Number(choice),explanation:data.get('explanation')};
+    const answer={choice:picked[0],secondChoice:picked[1]??null,explanation:data.get('explanation')};
     void change(video?'checkpoint':'submit',video?{...answer,index:gate}:answer).then(saved=>{
       if(saved&&video){
         gate=null;videoStatus.textContent='';paint();resume();
