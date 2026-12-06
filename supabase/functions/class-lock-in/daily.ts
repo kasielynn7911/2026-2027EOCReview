@@ -23,8 +23,8 @@ const today=()=>{
 };
 const text=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
 const answerIndex=(value:unknown):value is number=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
-const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item"]);
-const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video"]);
+const teacherActions=new Set(["daily_status","daily_upload","daily_publish","daily_focus","daily_freeze","daily_pause","daily_media","daily_catalog","daily_packet","daily_items","daily_item","daily_lock_answer"]);
+const studentActions=new Set(["daily_status","daily_start","daily_submit","daily_away","daily_media","daily_checkpoint","daily_finish_video","daily_draft"]);
 const checks="classroom_daily_checks", responses="classroom_daily_responses";
 
 function assetInfo(value:any,scope:string,kind:string,isVideo:boolean) {
@@ -147,11 +147,11 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   }
   const status=async()=>{
     if(forTeacher){
-      const classResponses=read(await db.from(responses).select("student,name,frozen,choice,explanation,checkpoint_answers,submitted_at")
+      const classResponses=read(await db.from(responses).select("student,name,frozen,choice,explanation,checkpoint_answers,submitted_at,draft_version,locked_by_teacher")
         .eq("activity",activity.id).order("name").limit(300));
       return reply(200,{activity,responses:classResponses});
     }
-    const response=read(await db.from(responses).select("frozen,revision,submitted_at,checkpoint_answers,started_at")
+    const response=read(await db.from(responses).select("frozen,revision,submitted_at,checkpoint_answers,started_at,choice,explanation,locked_by_teacher")
       .eq("activity",activity.id).eq("student",person.id).maybeSingle());
     const current=response&&!response.frozen&&!response.submitted_at&&!activity.paused;
     const next=response?.checkpoint_answers?.length||0;
@@ -161,7 +161,7 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
         hasMedia:Boolean(activity.video||activity.asset),mediaKind:activity.video?.youtube?"youtube":activity.video?.file?"video":activity.asset?.type,
         checkpoints:current&&isVideo?activity.checkpoints.map(({time,prompt,choices}:any)=>({time,prompt,choices})):[],
         prompt:current?activity.prompt:"",choices:current?activity.choices:[]},
-      response:response?{frozen:response.frozen,revision:response.revision,submitted_at:response.submitted_at,startedAt:response.started_at,next}:null
+      response:response?{frozen:response.frozen,revision:response.revision,submitted_at:response.submitted_at,startedAt:response.started_at,choice:response.choice,explanation:response.explanation,lockedByTeacher:response.locked_by_teacher,next}:null
     });
   };
   if(action==="daily_status")return await status();
@@ -185,8 +185,10 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   }
   const command=action.slice(6);
   if(["focus","pause","freeze"].includes(command)&&typeof body.value!=="boolean")return fail(400,"Choose a Lockstep control.");
-  if(command==="freeze"&&!uuid.test(body.player||""))return fail(400,"Choose a student to freeze.");
+  if(["freeze","lock_answer"].includes(command)&&!uuid.test(body.player||""))return fail(400,"Choose a student to freeze.");
   if(command==="away"&&(!Number.isInteger(body.revision)||body.revision<0))return fail(400,"Refresh the activity.");
+  if(command==="lock_answer"&&(!Number.isInteger(body.draftVersion)||body.draftVersion<1))return fail(400,"Choose a saved student answer.");
+  if(command==="draft"&&body.choice!==null&&!answerIndex(body.choice))return fail(400,"Choose a valid answer.");
   const explanation=text(body.explanation,4000);
   if(command==="submit"&&(!answerIndex(body.choice)||!explanation))return fail(400,"Choose an answer and explain your reasoning.");
   if(command==="checkpoint"&&(!answerIndex(body.choice)||!Number.isInteger(body.index)||body.index<0))
@@ -194,7 +196,8 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   const ok=read(await db.rpc("classroom_daily_event",{
     p_scope:scope,p_kind:kind,p_day:day,p_activity:activity.id,p_action:command,
     p_student:forTeacher?(body.player||null):person.id,p_name:person?.name||null,
-    p_data:{value:body.value,revision:body.revision,choice:body.choice,explanation,index:body.index}
+    p_data:{value:body.value,revision:body.revision,choice:body.choice,explanation,index:body.index,draftVersion:body.draftVersion}
   }));
+  if(!ok&&command==="lock_answer")return fail(409,"The student's saved answer changed. Review the latest draft and try again.");
   return ok?reply(200,{ok:true}):fail(409,"Your work is paused, frozen, or the activity changed. Check the status and try again.");
 }

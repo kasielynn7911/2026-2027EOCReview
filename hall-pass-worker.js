@@ -1,18 +1,19 @@
 'use strict';
-const validTargets=['teacher.html','wright.html','biology/teacher.html'];
+const validPaths=['teacher.html','wright.html','biology/teacher.html'];
+const validTargets=['teacher-hall-pass','dashboard','dashboard-tests','dashboard-results'];
 self.addEventListener('push',event=>{
-  let path='teacher.html';
-  try{
-    const requested=event.data?.json().path;
-    if(validTargets.includes(requested))path=requested;
-  }catch{}
-  event.waitUntil(self.registration.showNotification('Hall Pass',{
-    body:'A student joined the waitlist.',
-    data:{url:new URL(path,self.registration.scope).href}
-  }));
+  let data={};
+  try{data=event.data?.json()||{};}catch{}
+  const path=validPaths.includes(data.path)?data.path:'teacher.html';
+  const target=validTargets.includes(data.target)?data.target:'teacher-hall-pass';
+  const url=new URL(path,self.registration.scope);
+  url.hash=target;
+  const title=typeof data.title==='string'?data.title.slice(0,80):'Hall Pass';
+  const body=typeof data.body==='string'?data.body.slice(0,200):'A student joined the waitlist.';
+  event.waitUntil(self.registration.showNotification(title,{body,data:{url:url.href}}));
 });
 self.addEventListener('notificationclick',event=>{
-  const url=event.notification.data.url+'#teacher-hall-pass';
+  const url=event.notification.data.url;
   event.notification.close();
   event.waitUntil((async()=>{
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});

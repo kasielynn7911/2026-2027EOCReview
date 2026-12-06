@@ -1,5 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.1";
 import webPush from "npm:web-push@3.6.7";
+import {notificationRequest} from "./notifications.ts";
 
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const headers={
@@ -141,7 +142,10 @@ async function pushWaitlist(scope:string,delegated:boolean){
   const list=take(await db.from(subscriptions).select("teacher_hash,endpoint,subscription,owner_device").eq("scope",scope).gt("expires_at",now()).limit(40));
   if(!list.length)return;
   const key=await pushKeys();
+  const managed=new Set(!isBio(scope)?take(await db.from("owner_notification_devices").select("endpoint")
+    .in("endpoint",list.map((device:any)=>device.endpoint))).map((row:any)=>row.endpoint):[]);
   await Promise.all(list.map(async (device:any)=>{
+    if(managed.has(device.endpoint))return;
     const teacher=device.owner_device&&!isBio(scope)?{owner:true}:await teacherFor(scope,device.teacher_hash);
     if(!teacher||!teacher.owner&&!delegated){
       await db.from(subscriptions).delete().eq("scope",scope).eq("endpoint",device.endpoint);
@@ -165,6 +169,8 @@ Deno.serve(async req=>{
   try{
     const body=await req.json();
     const {scope,action}=body;
+    if(typeof action==="string"&&action.startsWith("notify_"))
+      return await notificationRequest({db,body,request:req,action,digest,take,ok,fail,pushKeys,validSubscription,webPush,teacherFor});
     if(typeof scope!=="string"||!(/^a:(1|3|4|5)$/.test(scope)||isBio(scope)&&uuidPattern.test(scope.slice(2))))return fail("Choose a class.");
     const teacherAction=["teacher","save","approve","remove","push_key","subscribe","unsubscribe"].includes(action);
     if(!teacherAction&&!["student","request","cancel","return"].includes(action))return fail("Choose a Hall Pass action.");

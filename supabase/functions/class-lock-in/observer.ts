@@ -9,7 +9,10 @@ export async function observerRequest({db,request,body,action,hash,read,reply}:a
   const now=new Date();
   if(action==="observer_view"){
     if(!validKey.test(body.key||""))return fail(404,"This administrator link is unavailable.");
-    const report=read(await db.rpc("classroom_observer_report",{p_hash:await hash(body.key)}));
+    const key_hash=await hash(body.key);
+    const report=read(await db.rpc("classroom_observer_report",{p_hash:key_hash}));
+    if(report)read(await db.from(links).update({first_viewed_at:now.toISOString()})
+      .eq("key_hash",key_hash).is("first_viewed_at",null).is("revoked_at",null).gt("expires_at",now.toISOString()));
     return report?reply(200,report):fail(404,"This administrator link expired or was revoked.");
   }
   if(!["observer_list","observer_create","observer_revoke"].includes(action))return fail(400,"Choose an administrator sharing action.");

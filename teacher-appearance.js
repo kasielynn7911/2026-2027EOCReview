@@ -3,7 +3,8 @@
 
   const storageKey = document.body.dataset.appearanceKey || 'tomcat-ms-young-appearance-v1';
   const defaults = {
-    accent: '#49216d', secondary: '#087c84', background: '#f6f4fa',
+    accent: '#49216d', secondary: '#087c84', background: '#f6f4fa', textColor: '#241c35',
+    textOverride: false, fontBold: false, fontItalic: false,
     pattern: 'none', headerPattern: 'none', headerDotColor: '#ffffff', font: 'system-ui', zoom: '100', image: '', fontFile: '',
   };
   const fontGroups = {
@@ -18,7 +19,8 @@
   };
   const installedPresets = ['Arial', 'Verdana', 'Georgia', 'Trebuchet MS'];
   const menuFonts = Object.values(fontGroups).flat();
-  const colors = ['accent', 'secondary', 'background', 'headerDotColor'];
+  const colors = ['accent', 'secondary', 'background', 'headerDotColor', 'textColor'];
+  const toggles = { textOverride: 'data-teacher-text-override', fontBold: 'data-teacher-font-bold', fontItalic: 'data-teacher-font-italic' };
   const form = document.querySelector('#appearance-form');
   const fields = form.elements;
   const status = document.querySelector('#appearance-status');
@@ -53,6 +55,10 @@
   function apply() {
     root.dataset.teacherPattern = settings.pattern;
     root.dataset.teacherHeaderPattern = settings.headerPattern;
+    for (const [name, attribute] of Object.entries(toggles)) {
+      fields[name].checked = settings[name];
+      root.toggleAttribute(attribute, settings[name]);
+    }
     for (const name of colors) {
       root.style.setProperty('--teacher-' + name, settings[name]);
       fields[name].value = settings[name];
@@ -88,6 +94,7 @@
 
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    for (const name of Object.keys(toggles)) settings[name] = saved[name] === true;
     for (const name of colors) if (hex.test(saved[name] || '')) settings[name] = saved[name];
     for (const name of ['pattern', 'headerPattern', 'zoom']) {
       if (Array.from(fields[name].options).some(option => option.value === saved[name])) settings[name] = saved[name];
@@ -151,6 +158,7 @@
     try {
       const next = { ...settings };
       for (const name of [...colors, 'pattern', 'headerPattern', 'zoom']) next[name] = fields[name].value.trim() || defaults[name];
+      for (const name of Object.keys(toggles)) next[name] = fields[name].checked;
       const choice = fields.fontChoice.value;
       if (choice !== 'uploaded') next.font = choice === 'custom' ? fields.font.value.trim() || defaults.font : choice;
       next.uploaded = choice === 'uploaded';

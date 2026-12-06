@@ -270,9 +270,11 @@ function teacherPanel({kind,label,options}){
     const table=el('table'),head=table.createTHead().insertRow(),rows=table.createTBody();
     head.append(...['Student','Status','Answer and explanation'].map(text=>el('th',text)));
     for(const student of responses){
-      const row=rows.insertRow(),status=el('td',student.submitted_at?'Submitted':student.frozen?'Frozen':'Working');
+      const row=rows.insertRow(),status=el('td',student.locked_by_teacher?'Locked by teacher':student.submitted_at?'Submitted':student.frozen?'Frozen':'Working');
       if(!student.submitted_at&&!activity.archived_at)status.append(control(student.frozen?'Unfreeze student':'Freeze student',
         'freeze',{value:!student.frozen,player:student.student}));
+      if(!video&&!student.submitted_at&&!activity.archived_at&&Number.isInteger(student.choice))
+        status.append(control('Lock in answer','lock_answer',{player:student.student,draftVersion:student.draft_version}));
       const evidence=el('td');
       if(video){
         for(const [i,q] of (student.checkpoint_answers||[]).entries()){
@@ -280,9 +282,11 @@ function teacherPanel({kind,label,options}){
           evidence.append(el('p',duration(item.time)+' · '+letter(q.choice)+'. '+item.choices[q.choice]+
             (q.correct?' (correct)':' (incorrect)')+(q.explanation?'\n'+q.explanation:'')));
         }
-      }else if(student.submitted_at){
-        evidence.textContent=letter(student.choice)+'. '+activity.choices[student.choice]+
-          (student.choice===activity.answer?' (correct)':' (incorrect)')+'\n'+student.explanation;
+      }else if(Number.isInteger(student.choice)){
+        evidence.textContent=(student.submitted_at?'':'Draft · ')+letter(student.choice)+
+          (activity.choices[student.choice]===letter(student.choice)?'':'. '+activity.choices[student.choice])+
+          (student.submitted_at?(student.choice===activity.answer?' (correct)':' (incorrect)'):'')+
+          (student.explanation?'\n'+student.explanation:'');
       }
       row.append(el('td',student.name),status,evidence);
     }
@@ -383,6 +387,7 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
   panel.hidden=true;
   let state,request=0,busy=false,polling=false,departing=false,left=false,mediaFor='',signature='',
     player=null,loadingMedia=false,mediaFailed=false,wanted=false,gate=null,appliedStart=false,pausedByPolicy=false,finished=false,needsTap=false,reachable=false,questionObject=null;
+  let lastDraft='',draftTimer,draftSending=false;
   const frozen=()=>Boolean(state?.response?.frozen||state?.activity?.paused||left);
   const active=()=>Boolean(reachable&&state?.response&&!state.response.submitted_at&&!frozen());
   const canPlay=()=>active()&&video&&wanted&&gate===null&&panel.open&&!document.hidden&&!finished;
@@ -404,6 +409,13 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
       label.className='daily-choice';label.prepend(option);
       return label;
     }));
+    if(!video&&state?.response){
+      const saved=state.response;
+      const option=[...answers.querySelectorAll('input')].find(item=>Number(item.value)===saved.choice);
+      if(option)option.checked=true;
+      explanation.value=saved.explanation||'';
+      lastDraft=JSON.stringify([saved.choice??null,explanation.value.trim()]);
+    }
   }
   function showCheckpoint(index){
     const item=state.activity.checkpoints[index];
@@ -480,7 +492,7 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
     const blocked=frozen(), done=Boolean(response?.submitted_at);
     start.hidden=!activity||Boolean(response)||blocked;start.disabled=busy;
     content.hidden=!activity||!response||done||blocked;
-    const policyMessage=!activity?'Nothing posted for this date.':done?'Submitted. Your teacher can review your work.':
+    const policyMessage=!activity?'Nothing posted for this date.':response?.lockedByTeacher?'Your teacher locked in your answer.':done?'Submitted. Your teacher can review your work.':
       left?'Checking your Lockstep status…':response?.frozen?'Your work is frozen. Ask your teacher to unfreeze it.':
       activity.paused?'Your teacher paused this activity.':'';
     if(policyMessage||!mediaFailed)notice.textContent=policyMessage;
@@ -513,7 +525,7 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
     try{
       const data=await run('status');
       if(version!==request)return;
-      if(state?.activity?.id!==data.activity?.id){resetMedia();signature='';}
+      if(state?.activity?.id!==data.activity?.id){resetMedia();signature='';lastDraft='';}
       else if(video&&gate!==null&&data.response?.next>gate){gate=null;videoStatus.textContent='';}
       state=data;reachable=true;
       paint();
@@ -534,6 +546,31 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
       return true;
     }catch(error){await load(true);notice.textContent=error.message;return false;}
     finally{busy=false;questions.disabled=!active();start.disabled=false;}
+  }
+  async function saveDraft(){
+    if(video||!active()||busy||draftSending)return;
+    const id=state.activity.id;
+    const choice=form.querySelector('input[name="choice"]:checked');
+    const draft={choice:choice?Number(choice.value):null,explanation:explanation.value.trim()};
+    const signature=JSON.stringify([draft.choice,draft.explanation]);
+    if(signature===lastDraft)return;
+    draftSending=true;
+    try{
+      await run('draft',{id,...draft});
+      if(id===state?.activity?.id)lastDraft=signature;
+    }catch(error){
+      if(id===state?.activity?.id&&active())notice.textContent=error.message;
+      return;
+    }finally{draftSending=false;}
+    if(id===state?.activity?.id)void saveDraft();
+  }
+  if(!video){
+    answers.addEventListener('change',()=>void saveDraft());
+    explanation.addEventListener('input',()=>{
+      clearTimeout(draftTimer);
+      draftTimer=setTimeout(saveDraft,550);
+    });
+    explanation.addEventListener('change',()=>void saveDraft());
   }
   form.addEventListener('submit',event=>{
     event.preventDefault();

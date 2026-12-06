@@ -26,7 +26,7 @@ input{width:min(100%,600px)}button{background:#49216d;color:white;cursor:pointer
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:11px;border-bottom:1px solid #eee}th{background:#ece3f5;position:sticky;top:0}
 .table-wrap{overflow:auto;max-height:58vh}code{font-size:13px} .pill{background:#e5f3f4;border-radius:99px;padding:4px 9px}
 a{color:#09646c}#access{max-width:700px}
-dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style><link rel="stylesheet" href="./teacher-appearance.css?v=4"><link rel="stylesheet" href="./classroom/teacher-grades.css?v=3">
+dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style><link rel="stylesheet" href="./teacher-appearance.css?v=5"><link rel="stylesheet" href="./classroom/teacher-grades.css?v=3">
 </head>
 <body data-appearance-key="tomcat-mr-wright-appearance-v1"><header><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Mr. Wright’s Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div><img id="dashboard-banner" alt="" hidden><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="standards-summary-shortcut" type="button" data-open-standards aria-controls="standards-summary">Standards summary</button> <button id="teacher-grades-shortcut" type="button" data-open-teacher-grades aria-controls="teacher-grades" hidden>Grades</button></header>
 <main>
@@ -54,6 +54,12 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
         <option value="none">Solid</option><option value="dots">Dots</option><option value="grid">Grid</option><option value="diagonal">Diagonal lines</option>
         <option value="checkerboard">Checkerboard</option><option value="waves">Waves</option><option value="topographic">Topographic</option><option value="stripes">Stripes</option>
       </select></div>
+      <div><label><input name="textOverride" type="checkbox"> Use one font color across the dashboard</label>
+        <label for="teacher-textColor">Dashboard font color</label>
+        <input id="teacher-textColor" type="color" value="#241c35">
+        <input name="textColor" aria-label="Dashboard font hex color" value="#241c35" pattern="#[0-9a-fA-F]{6}" required></div>
+      <div><label><input name="fontBold" type="checkbox"> Bold dashboard text</label>
+        <label><input name="fontItalic" type="checkbox"> Italic dashboard text</label></div>
       <div><label for="teacher-font-choice">Dashboard font</label><select id="teacher-font-choice" name="fontChoice">
         <option value="system-ui">System default</option>
       </select>
@@ -146,7 +152,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <script src="./classroom/class-lock-in.js?v=3"></script>
 <script src="./classroom/class-lock-in-drafts.js?v=1"></script>
 <script src="./classroom/class-lock-in-teacher.js?v=5"></script>
-<link rel="stylesheet" href="./classroom/daily-work.css?v=3"><script src="./classroom/daily-work.js?v=5"></script>
+<link rel="stylesheet" href="./classroom/daily-work.css?v=3"><script src="./classroom/daily-work.js?v=6"></script>
 <script src="./classroom/teacher-builder.js?v=7"></script>
 <link rel="stylesheet" href="./classroom/dashboard-hub.css?v=3">
 <script src="./classroom/hall-pass.js?v=3"></script>
@@ -156,7 +162,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <script src="./classroom/tn-standards.js?v=1"></script>
 <script src="./classroom/dashboard-hub.js?v=4"></script>
 <script src="./classroom/teacher-settings.js?v=2"></script>
-<script defer src="./teacher-appearance.js?v=4"></script>
+<script defer src="./teacher-appearance.js?v=5"></script>
 <script src="./classroom/teacher-focus.js?v=2"></script>
 <script src="./classroom/game-cards.js?v=10"></script>
 <script src="./classroom/teacher-makeup.js"></script>

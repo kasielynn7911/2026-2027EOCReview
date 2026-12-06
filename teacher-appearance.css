@@ -49,3 +49,13 @@ header .dashboard-heading { display: flex; align-items: center; justify-content:
     color-mix(in srgb,var(--header-pattern-ink) 20%,transparent) 0 75%,transparent 0);
   background-size:28px 28px
 }
+
+:root[data-teacher-text-override] body,
+:root[data-teacher-text-override] body * { color: var(--teacher-textColor) !important; }
+:root[data-teacher-text-override] body svg text { fill: var(--teacher-textColor) !important; }
+:root[data-teacher-text-override] body ::placeholder { color: var(--teacher-textColor); }
+:root[data-teacher-font-bold] body,
+:root[data-teacher-font-bold] body * { font-weight: 700 !important; }
+:root[data-teacher-font-italic] body,
+:root[data-teacher-font-italic] body * { font-style: italic !important; }
+.appearance-grid label:has(input[type=checkbox]) { display: block; }
