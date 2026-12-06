@@ -1,0 +1,182 @@
+'use strict';
+(() => {
+  const {el,button,field,letter,call}=window.ClassLockIn;
+  const blocks=['1','3','4','5'];
+  const points=(options,active)=>{
+    options.forEach((choice,index)=>choice.classList.toggle('quick-right',active===index));
+  };
+  function chart(distribution,correct){
+    const figure=el('figure');
+    figure.className='quick-chart';
+    figure.append(el('figcaption','Answers by choice'));
+    const bars=el('ul');
+    const peak=Math.max(1,...distribution);
+    for(const [index,count] of distribution.entries()){
+      const item=el('li');item.className='quick-bar';
+      item.classList.toggle('quick-right',index===correct);
+      const track=el('div');track.className='quick-bar-track';track.setAttribute('aria-hidden','true');
+      const fill=el('span');fill.style.height=(100*count/peak)+'%';track.append(fill);
+      const countLabel=el('strong',String(count));
+      const option=el('span',letter(index));option.className='quick-bar-choice';
+      if(index===correct)option.setAttribute('aria-label',letter(index)+' · Correct answer');
+      item.append(countLabel,track,option);bars.append(item);
+    }
+    figure.append(bars);return figure;
+  }
+  function mount({host,classes,eligible,headers,studentScope}){
+    const teacher=Boolean(classes);
+    const panel=el('details');panel.className='panel quick-challenge';
+    panel.id=teacher?'teacher-quick-challenge':'student-quick-challenge';
+    const summary=el('summary');const mark=el('span','05');mark.className='quick-mark';mark.setAttribute('aria-hidden','true');
+    summary.append(mark,el('strong','Quick Challenge'));
+    const body=el('div');body.className='dashboard-tool-content quick-body';
+    const section=el('select'),notice=el('p');notice.setAttribute('role','status');
+    const stage=el('section'),bar=el('div'),stateLabel=el('p'),clock=el('time');
+    stage.className='quick-stage';bar.className='quick-top';clock.className='quick-clock';
+    clock.setAttribute('role','timer');clock.setAttribute('aria-label','Seconds remaining');
+    bar.append(stateLabel,clock);
+    const prompt=el('h3'),optionList=el('div');optionList.className='quick-options';
+    const actions=el('div');actions.className='quick-actions';
+    const results=el('div');
+    stage.append(bar,prompt,optionList,actions);body.append(notice,stage,results);panel.append(summary,body);
+    if(teacher)host.append(panel);else host.before(panel);
+
+    let state={phase:'idle'},working=false,polling=false,request=0,target=0,previous='',previousSecond=null;
+    const scope=()=>teacher?'a:'+section.value:studentScope;
+    const api=(action,data={})=>call(scope(),'quick_'+action,{teacher,...data},headers());
+    const form=el('form');form.className='quick-form';
+    const question=Object.assign(el('textarea'),{required:true,maxLength:1600,rows:3});
+    const answers=Array.from({length:4},()=>Object.assign(el('input'),{required:true,maxLength:400}));
+    const key=el('select');key.required=true;
+    key.append(new Option('Choose the correct answer',''),...answers.map((_,i)=>new Option(letter(i),String(i))));
+    const seconds=Object.assign(el('input'),{type:'number',min:10,max:59,value:25,required:true});
+    const post=Object.assign(el('button','Post to this block'),{type:'submit'});
+    form.append(field('Question',question),...answers.map((a,i)=>field('Choice '+letter(i),a)),field('Correct answer',key),
+      field('Countdown in seconds',seconds),post);
+    if(teacher){
+      body.prepend(field('Class',section),form);
+      function classesChanged(){
+        const available=[...classes.options].filter(option=>blocks.includes(option.value));
+        const desired=section.value||classes.value;
+        section.replaceChildren(...available.map(option=>new Option(option.textContent,option.value)));
+        if(available.some(option=>option.value===desired))section.value=desired;
+      }
+      classesChanged();
+      new MutationObserver(classesChanged).observe(classes,{childList:true,subtree:true});
+      section.onchange=()=>{
+        request++;polling=false;state={phase:'idle'};previous='';notice.textContent='';paint();void load();
+      };
+      form.onsubmit=event=>{
+        event.preventDefault();
+        if(key.value==='')return;
+        void change('post',{question:question.value,choices:answers.map(answer=>answer.value),
+          answer:Number(key.value),seconds:Number(seconds.value)});
+      };
+    }
+    const join=button('Join this round',()=>void change('join'));
+    const start=button('Start countdown',()=>void change('start'));
+    const close=button('End round and reveal',()=>void change('close'));
+    const options=Array.from({length:4},(_,i)=>button('',()=>void change('answer',{choice:i})));
+    optionList.append(...options);
+    actions.append(join,start,close);
+    function updateClock(){
+      const visible=state.phase==='live'||state.phase==='arming';
+      clock.hidden=!visible;
+      if(!visible){previousSecond=null;return;}
+      const value=Math.max(0,Math.ceil((target-performance.now())/1000));
+      if(value!==previousSecond){
+        clock.textContent=String(value).padStart(2,'0');
+        clock.dataset.final=state.phase==='live'&&value>0&&value<=5?String(value):'';
+        previousSecond=value;
+        if(value===0)void load();
+      }
+      if(value===0&&!teacher)options.forEach(choice=>{choice.disabled=true;});
+    }
+    function renderResults(){
+      results.replaceChildren();
+      if(state.phase!=='reveal'||!state.distribution?.length)return;
+      results.append(chart(state.distribution,state.correctChoice));
+      if(!teacher){
+        if(state.rank)results.append(el('p','Your finish: #'+state.rank+' among correct answers.'));
+        else if(state.youJoined)results.append(el('p',state.yourChoice==null?'No answer was locked in.':'Your answer: '+letter(state.yourChoice)+'.'));
+        return;
+      }
+      results.append(el('h3','Private student results'));
+      const table=el('table'),row=table.createTHead().insertRow(),records=table.createTBody();
+      for(const title of ['Student','Answer','Result','Time'])row.append(el('th',title));
+      for(const player of state.standings){
+        const entry=records.insertRow();
+        const status=player.choice==null?'No answer':player.correct?'Correct':'Incorrect';
+        for(const value of [player.name,player.choice==null?'—':letter(player.choice),status,
+          player.timeMs==null?'—':(player.timeMs/1000).toFixed(2)+' s'])entry.append(el('td',value));
+      }
+      results.append(table);
+    }
+    function paint(){
+      const phase=state.phase,waiting=phase==='waiting',live=phase==='live',arming=phase==='arming',reveal=phase==='reveal';
+      form.hidden=!teacher||waiting||live||arming;
+      stage.hidden=phase==='idle';
+      if(phase==='idle'&&!teacher)notice.textContent='No Quick Challenge posted for this block.';
+      prompt.textContent=state.question||'';
+      stateLabel.textContent=waiting?(state.youJoined?'You’re in. Waiting for your teacher.':'Waiting for students to join.'):
+        arming?'Get ready':reveal?(state.distribution?.length?'Answer revealed':'This round has ended.'):
+        state.yourChoice!=null?'Answer locked. Waiting for the reveal.':
+        !teacher&&!state.youJoined?'This round already started. Join the next one.':'Lock in your answer';
+      if(teacher)stateLabel.textContent+=' · '+(state.joined||0)+' joined · '+(state.locked||0)+' locked';
+      const showChoices=Boolean(state.choices);
+      optionList.hidden=!showChoices;
+      for(const [i,choice] of options.entries()){
+        const canChoose=!teacher&&live&&state.youJoined&&state.yourChoice==null&&!working;
+        const text=showChoices?letter(i)+'. '+state.choices[i]:'';
+        if(choice.textContent!==text)choice.textContent=text;
+        choice.disabled=!canChoose;
+        choice.classList.toggle('quick-picked',!teacher&&state.yourChoice===i);
+      }
+      points(options,reveal?state.correctChoice:null);
+      join.hidden=teacher||!waiting||state.youJoined;
+      start.hidden=!teacher||!waiting;start.disabled=working||!state.joined;
+      close.hidden=!teacher||!(waiting||arming||live);
+      close.textContent=waiting?'Close waiting room':'End round and reveal';
+      close.disabled=working;join.disabled=working;post.disabled=working;
+      const signature=JSON.stringify([phase,state.id,state.distribution,state.standings,state.rank,state.yourChoice]);
+      if(signature!==previous){previous=signature;renderResults();}
+      updateClock();
+    }
+    function receive(data,startTime){
+      state=data;
+      target=performance.now()+Math.max(0,(Number(data.remainingMs)||0)-(performance.now()-startTime)/2);
+      paint();
+    }
+    async function load(){
+      if(!teacher)panel.hidden=!eligible();
+      if(!panel.open||!eligible()||!scope()||(teacher&&!section.value)||polling||working)return;
+      const sequence=++request,time=performance.now();polling=true;
+      try{const server=await api('status');if(sequence===request)receive(server,time);}
+      catch(error){if(sequence===request)notice.textContent=error.message;}
+      finally{if(sequence===request)polling=false;}
+    }
+    async function change(action,data={}){
+      if(working||!eligible())return;
+      working=true;polling=false;const sequence=++request;
+      const time=performance.now();
+      const id=state.id;
+      if(teacher)section.disabled=true;
+      notice.textContent='';paint();
+      try{
+        const server=await api(action,{id,...data});
+        if(sequence===request)receive(server,time);
+      }catch(error){if(sequence===request)notice.textContent=error.message;}
+      finally{working=false;if(teacher)section.disabled=false;paint();}
+    }
+    panel.addEventListener('toggle',()=>{if(panel.open)void load();});
+    setInterval(()=>{if(!document.hidden)void load();},1000);
+    setInterval(()=>{if(panel.open&&!document.hidden)updateClock();},100);
+    if(!teacher)panel.hidden=!eligible();
+    paint();
+  }
+  window.mountTeacherQuickChallenge=mount;
+  const anchor=document.getElementById('student-tests');
+  const block=new URLSearchParams(location.search).get('block'),account=window.tomcatStudent;
+  if(anchor&&account&&blocks.includes(block))void account.ready.then(()=>mount({host:anchor,studentScope:'a:'+block,
+    eligible:()=>Boolean(account.account()),headers:()=>account.sessionHeaders()||{}}));
+})();

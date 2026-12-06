@@ -1,5 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.1";
 import {dailyRequest} from "./daily.ts";
+import {quickRequest} from "./quick.ts";
 import {observerRequest} from "./observer.ts";
 
 const db=createClient(Deno.env.get("SUPABASE_URL")||"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"");
@@ -15,7 +16,7 @@ const hash=async (v:string)=>Array.from(new Uint8Array(await crypto.subtle.diges
   b=>b.toString(16).padStart(2,"0")).join("");
 function read({data,error}:any){if(error)throw error;return data;}
 
-async function teacher(req:Request,scope:string){
+async function teacher(req:Request,scope:string,ownerOnly=false){
   const bio=scope.startsWith("b:");
   const credential=bio?req.headers.get("authorization")?.replace(/^Bearer /i,"")||"":req.headers.get("x-teacher-browser")||"";
   if(!token.test(credential))return false;
@@ -24,7 +25,7 @@ async function teacher(req:Request,scope:string){
       .eq("token_hash",digest).gt("expires_at",now).maybeSingle()));
   const row=read(await db.from("tomcat_eoc_teacher_browser_access").select("focus_owner,focus_delegate")
     .eq("token_hash",digest).eq("kind","browser").gt("expires_at",now).maybeSingle());
-  return Boolean(row?.focus_owner||row?.focus_delegate);
+  return Boolean(row?.focus_owner||(!ownerOnly&&row?.focus_delegate));
 }
 
 async function student(req:Request,scope:string){
@@ -188,6 +189,15 @@ Deno.serve(async request=>{
     if(scope==="a:all"&&(!forTeacher||![...draftActions,"save_group","draft_feedback"].includes(action)))return error(400,"Choose one class to teach.");
     if(action==="save_group"&&scope!=="a:all")return error(400,"Choose All classes (except TCT).");
     let person=null;
+    if(typeof action==="string"&&action.startsWith("quick_")){
+      if(forTeacher){
+        if(!await teacher(request,scope,true))return error(403,"Sign in as Ms. Young to manage Quick Challenge.");
+      }else{
+        person=await student(request,scope);
+        if(!person)return error(401,"Sign in to your class dashboard.");
+      }
+      return await quickRequest({db,read,reply,scope,action,body,forTeacher,person});
+    }
     if(typeof action==="string"&&action.startsWith("daily_")){
       if(forTeacher){
         if(!await teacher(request,scope))return error(401,"Sign in to the teacher dashboard.");
