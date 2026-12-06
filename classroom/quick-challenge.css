@@ -46,3 +46,10 @@
 .quick-bar.quick-right .quick-bar-choice{font-weight:900}
 .quick-body table{width:100%;text-align:left}
 .quick-body td,.quick-body th{padding:.35rem .5rem}
+
+.quick-history{margin:.75rem 0;padding:.65rem;border:1px solid #c5bfd2;border-radius:.6rem}
+.quick-history>summary{cursor:pointer;font-weight:800}
+.quick-history select{width:100%;min-width:0}
+.quick-history-choices{list-style:none;padding:0;display:grid;gap:.35rem}
+.quick-history-choices li{padding:.4rem .65rem;border-radius:.35rem}
+.quick-history-choices .quick-right{background:#c7fd44;color:#192309;font-weight:800}

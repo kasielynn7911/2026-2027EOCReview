@@ -7,9 +7,34 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
   const fail=(status:number,error:string)=>reply(status,{error});
   const command=action.slice("quick_".length);
   if(!room.test(scope))return fail(400,"Choose a specific block.");
-  if(!(forTeacher?["status","post","start","close","next","end_set"]:["status","join","answer"]).includes(command))
+  if(!(forTeacher?["status","post","start","close","next","end_set","history","review"]:["status","join","answer"]).includes(command))
     return fail(403,"This action isn't available for your role.");
-  if(!["status","post"].includes(command)&&!uuid.test(body.id||""))return fail(400,"Choose a round.");
+  if(!["status","post","history"].includes(command)&&!uuid.test(body.id||""))return fail(400,"Choose a round.");
+  if(command==="history"||command==="review"){
+    const completed=db.from("quick_challenge_rounds")
+      .select("id,question,choices,answer,question_number,starts_at,created_at")
+      .eq("scope",scope)
+      .or("phase.eq.reveal,and(phase.eq.live,deadline.lte."+new Date().toISOString()+")");
+    if(command==="history"){
+      const offset=body.offset??0;
+      if(!Number.isSafeInteger(offset)||offset<0)return fail(400,"Choose a results page.");
+      const rounds=read(await completed.order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+24));
+      return reply(200,{rounds:rounds.map((r:any)=>({id:r.id,question:r.question,
+        questionNumber:r.question_number,createdAt:r.created_at})),hasMore:rounds.length===25});
+    }
+    const round=read(await completed.eq("id",body.id).maybeSingle());
+    if(!round)return fail(404,"That completed question is unavailable for this block.");
+    const distribution=[0,0,0,0];
+    const rows=read(await db.from("quick_challenge_players").select("name,choice,locked_at")
+      .eq("round_id",round.id).limit(300));
+    const standings=rows.map((r:any)=>{
+      if(letter(r.choice))distribution[r.choice]++;
+      return {name:r.name,choice:r.choice,correct:r.choice===round.answer,
+        timeMs:r.locked_at&&round.starts_at?Date.parse(r.locked_at)-Date.parse(round.starts_at):null};
+    }).sort((a:any,b:any)=>Number(b.correct)-Number(a.correct)||(a.timeMs??Infinity)-(b.timeMs??Infinity)||
+      a.name.localeCompare(b.name));
+    return reply(200,{phase:"reveal",question:round.question,choices:round.choices,correctChoice:round.answer,distribution,standings});
+  }
   let data:Record<string,unknown>={};
   if(command==="post"){
     const questions=body.questions??[body];

@@ -46,6 +46,59 @@
     let state={phase:'idle'},working=false,polling=false,request=0,target=0,previous='',previousSecond=null;
     const scope=()=>teacher?'a:'+section.value:studentScope;
     const api=(action,data={})=>call(scope(),'quick_'+action,{teacher,...data},headers());
+    const collapse=button('Close Quick Challenge',()=>{
+      panel.open=false;summary.focus();summary.scrollIntoView({block:'nearest'});
+    });
+    const past=el('details');past.className='quick-history';
+    const pastMenu=el('select'),pastNotice=el('p'),pastView=el('div');
+    pastNotice.setAttribute('role','status');
+    const older=button('Load older questions',()=>void loadHistory(true));
+    older.hidden=true;
+    past.append(el('summary','Past questions'),field('Completed question',pastMenu),older,pastNotice,pastView);
+    if(teacher)body.append(past);
+    body.append(collapse);
+    let pastVersion=0,historyOffset=0;
+    async function loadHistory(append=false){
+      if(!teacher||!past.open||!eligible()||!section.value)return;
+      const sequence=++pastVersion;
+      if(!append){
+        historyOffset=0;pastView.replaceChildren();pastMenu.replaceChildren(new Option('Choose a question',''));
+      }
+      older.disabled=true;pastNotice.textContent='Loading completed questions…';
+      try{
+        const data=await api('history',{offset:historyOffset});
+        if(sequence!==pastVersion)return;
+        const format=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'America/Chicago'});
+        for(const round of data.rounds){
+          const caption=round.question.replace(/\s+/g,' ').trim();
+          const label=format.format(new Date(round.createdAt))+' · Q'+round.questionNumber+' · '+caption.slice(0,90);
+          pastMenu.append(new Option(label,round.id));
+        }
+        historyOffset+=data.rounds.length;
+        older.hidden=!data.hasMore;
+        pastNotice.textContent=historyOffset?'':'No completed questions for this block yet.';
+      }catch(error){if(sequence===pastVersion)pastNotice.textContent=error.message;}
+      finally{older.disabled=false;}
+    }
+    past.addEventListener('toggle',()=>{if(past.open)void loadHistory();});
+    pastMenu.addEventListener('change',async()=>{
+      const id=pastMenu.value;
+      pastView.replaceChildren();pastNotice.textContent='';
+      if(!id)return;
+      const version=pastVersion;
+      try{
+        const data=await api('review',{id});
+        if(version!==pastVersion||id!==pastMenu.value)return;
+        const options=el('ol');options.className='quick-history-choices';
+        for(const [i,choice] of data.choices.entries()){
+          const row=el('li',letter(i)+'. '+choice+(i===data.correctChoice?' · Correct answer':''));
+          if(i===data.correctChoice)row.className='quick-right';
+          options.append(row);
+        }
+        pastView.append(el('h3',data.question),options);
+        renderResults(pastView,data);
+      }catch(error){if(version===pastVersion&&id===pastMenu.value)pastNotice.textContent=error.message;}
+    });
     const form=el('form');form.className='quick-form';
     const questionList=el('div');questionList.className='quick-question-list';
     const editors=[];
@@ -94,7 +147,7 @@
       classesChanged();
       new MutationObserver(classesChanged).observe(classes,{childList:true,subtree:true});
       section.onchange=()=>{
-        request++;polling=false;state={phase:'idle'};previous='';notice.textContent='';paint();void load();
+        request++;pastVersion++;polling=false;state={phase:'idle'};previous='';notice.textContent='';paint();void load();void loadHistory();
       };
       form.onsubmit=event=>{
         event.preventDefault();
@@ -128,25 +181,24 @@
       }
       if(value===0&&!teacher)options.forEach(choice=>{choice.disabled=true;});
     }
-    function renderResults(){
-      results.replaceChildren();
-      if(state.phase!=='reveal'||!state.distribution?.length)return;
-      results.append(chart(state.distribution,state.correctChoice));
+    function renderResults(target,data){
+      if(data.phase!=='reveal'||!data.distribution?.length)return;
+      target.append(chart(data.distribution,data.correctChoice));
       if(!teacher){
-        if(state.rank)results.append(el('p','Your finish: #'+state.rank+' among correct answers.'));
-        else if(state.youJoined)results.append(el('p',state.yourChoice==null?'No answer was locked in.':'Your answer: '+letter(state.yourChoice)+'.'));
+        if(data.rank)target.append(el('p','Your finish: #'+data.rank+' among correct answers.'));
+        else if(data.youJoined)target.append(el('p',data.yourChoice==null?'No answer was locked in.':'Your answer: '+letter(data.yourChoice)+'.'));
         return;
       }
-      results.append(el('h3','Private student results'));
+      target.append(el('h3','Private student results'));
       const table=el('table'),row=table.createTHead().insertRow(),records=table.createTBody();
       for(const title of ['Student','Answer','Result','Time'])row.append(el('th',title));
-      for(const player of state.standings){
+      for(const player of data.standings){
         const entry=records.insertRow();
         const status=player.choice==null?'No answer':player.correct?'Correct':'Incorrect';
         for(const value of [player.name,player.choice==null?'—':letter(player.choice),status,
           player.timeMs==null?'—':(player.timeMs/1000).toFixed(2)+' s'])entry.append(el('td',value));
       }
-      results.append(table);
+      target.append(table);
     }
     function paint(){
       const phase=state.phase,waiting=phase==='waiting',live=phase==='live',arming=phase==='arming',reveal=phase==='reveal';
@@ -179,11 +231,13 @@
       close.disabled=working;join.disabled=working;post.disabled=working;
       questionList.inert=working;add.disabled=working||editors.length>=20;seconds.disabled=working;
       const signature=JSON.stringify([phase,state.id,state.distribution,state.standings,state.rank,state.yourChoice]);
-      if(signature!==previous){previous=signature;renderResults();}
+      if(signature!==previous){previous=signature;results.replaceChildren();renderResults(results,state);}
       updateClock();
     }
     function receive(data,startTime){
+      const completed=data.phase==='reveal'&&(state.phase!=='reveal'||state.id!==data.id);
       state=data;
+      if(completed&&past.open)void loadHistory();
       target=performance.now()+Math.max(0,(Number(data.remainingMs)||0)-(performance.now()-startTime)/2);
       paint();
     }
@@ -208,7 +262,7 @@
       }catch(error){if(sequence===request)notice.textContent=error.message;}
       finally{working=false;if(teacher)section.disabled=false;paint();}
     }
-    panel.addEventListener('toggle',()=>{if(panel.open)void load();});
+    panel.addEventListener('toggle',()=>{if(panel.open){void load();if(past.open)void loadHistory();}});
     setInterval(()=>{if(!document.hidden)void load();},1000);
     setInterval(()=>{if(panel.open&&!document.hidden)updateClock();},100);
     if(!teacher)panel.hidden=!eligible();
