@@ -10,6 +10,7 @@
 .dashboard-neon .dashboard-tools>#teacher-lesson>summary{background:#ff6dc7;color:#2d1231}
 .dashboard-neon .dashboard-tools>#teacher-game-builder>summary{background:#63f5e3;color:#073830}
 .dashboard-neon .dashboard-tools>#teacher-hall-pass>summary{background:#f3ff6b;color:#292c0c}
+.dashboard-neon .dashboard-tools>#teacher-guided-notes>summary{background:#ff8278;color:#301318}
 .dashboard-tool-content{padding:.85rem 1rem}
 .dashboard-destination{display:flex;gap:.85rem;align-items:center;min-height:6rem;font-weight:650;text-decoration:none}
 .dashboard-destination >span,.dashboard-destination strong,.dashboard-destination span span{display:block}
