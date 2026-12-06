@@ -40,10 +40,21 @@
     const prompt=el('h3'),optionList=el('div');optionList.className='quick-options';
     const actions=el('div');actions.className='quick-actions';
     const results=el('div');
-    stage.append(bar,prompt,optionList,actions);body.append(notice,stage,results);panel.append(summary,body);
+    const explain=el('form'),explanation=el('textarea'),explainClock=el('time');
+    const submitExplanation=Object.assign(el('button','Submit explanation'),{type:'submit'});
+    explanation.required=true;explanation.maxLength=2000;explanation.rows=4;
+    explainClock.setAttribute('role','timer');
+    explainClock.setAttribute('aria-label','Seconds left to explain');
+    explain.append(field('Explain how you got your answer',explanation),explainClock,submitExplanation);
+    explain.onsubmit=event=>{
+      event.preventDefault();
+      const reasoning=explanation.value.trim();
+      if(reasoning&&performance.now()<explainTarget)void change('explain',{reasoning});
+    };
+    stage.append(bar,prompt,optionList,actions,explain);body.append(notice,stage,results);panel.append(summary,body);
     if(teacher)host.append(panel);else host.before(panel);
 
-    let state={phase:'idle'},working=false,polling=false,request=0,target=0,previous='',previousSecond=null;
+    let state={phase:'idle'},working=false,polling=false,request=0,target=0,explainTarget=0,previous='',previousSecond=null;
     const scope=()=>teacher?'a:'+section.value:studentScope;
     const api=(action,data={})=>call(scope(),'quick_'+action,{teacher,...data},headers());
     const collapse=button('Close Quick Challenge',()=>{
@@ -169,7 +180,14 @@
     optionList.append(...options);
     actions.append(join,start,close,next,endSet);
     function updateClock(){
-      const visible=state.phase==='live'||state.phase==='arming';
+      const explainSeconds=Math.max(0,Math.ceil((explainTarget-performance.now())/1000));
+      if(!explain.hidden){
+        const label=explainSeconds+' seconds to explain';
+        if(explainClock.textContent!==label)explainClock.textContent=label;
+        explanation.readOnly=working||explainSeconds===0;
+        submitExplanation.disabled=explanation.readOnly;
+      }
+      const visible=state.phase==='live'||state.phase==='arming'||(teacher&&state.phase==='reasoning');
       clock.hidden=!visible;
       if(!visible){previousSecond=null;return;}
       const value=Math.max(0,Math.ceil((target-performance.now())/1000));
@@ -191,24 +209,27 @@
       }
       target.append(el('h3','Private student results'));
       const table=el('table'),row=table.createTHead().insertRow(),records=table.createTBody();
-      for(const title of ['Student','Answer','Result','Time'])row.append(el('th',title));
+      for(const title of ['Student','Answer','Result','Time','Explanation'])row.append(el('th',title));
       for(const player of data.standings){
         const entry=records.insertRow();
         const status=player.choice==null?'No answer':player.correct?'Correct':'Incorrect';
         for(const value of [player.name,player.choice==null?'—':letter(player.choice),status,
-          player.timeMs==null?'—':(player.timeMs/1000).toFixed(2)+' s'])entry.append(el('td',value));
+          player.timeMs==null?'—':(player.timeMs/1000).toFixed(2)+' s',player.reasoning??'—'])entry.append(el('td',value));
       }
       target.append(table);
     }
     function paint(){
       const phase=state.phase,waiting=phase==='waiting',live=phase==='live',arming=phase==='arming',reveal=phase==='reveal';
-      form.hidden=!teacher||waiting||live||arming||state.canAdvance===true;
+      form.hidden=!teacher||waiting||live||arming||phase==='reasoning'||state.canAdvance===true;
       stage.hidden=phase==='idle';
       if(phase==='idle'&&!teacher)notice.textContent='No Quick Challenge posted for this block.';
       prompt.textContent=state.question||'';
       stateLabel.textContent=waiting?(state.youJoined?'You’re in. Waiting for your teacher.':'Waiting for students to join.'):
         arming?'Get ready':reveal?(state.distribution?.length?'Answer revealed':'This round has ended.'):
+        state.reasoningSubmitted?'Explanation submitted. Waiting for the reveal.':
+        !teacher&&state.yourChoice!=null&&state.reasoningRemainingMs>0?'Answer locked. Explain your reasoning below.':
         state.yourChoice!=null?'Answer locked. Waiting for the reveal.':
+        phase==='reasoning'?'Waiting for explanations':
         !teacher&&!state.youJoined?'This round already started. Join the next one.':'Lock in your answer';
       if(state.questionCount>1)stateLabel.textContent='Question '+state.questionNumber+' of '+state.questionCount+' · '+stateLabel.textContent;
       if(teacher)stateLabel.textContent+=' · '+(state.joined||0)+' joined · '+(state.locked||0)+' locked';
@@ -225,7 +246,8 @@
       join.hidden=teacher||!waiting||state.youJoined;
       start.hidden=!teacher||!waiting;start.disabled=working||!state.joined;
       close.hidden=!teacher||!(waiting||arming||live);
-      close.textContent=waiting?'Close waiting room':'End round and reveal';
+      close.textContent=waiting?'Close waiting room':'Close answer choices';
+      explain.hidden=teacher||!(live||phase==='reasoning')||!(state.reasoningRemainingMs>0);
       next.hidden=endSet.hidden=!teacher||!state.canAdvance;
       next.disabled=endSet.disabled=working;
       close.disabled=working;join.disabled=working;post.disabled=working;
@@ -236,7 +258,9 @@
     }
     function receive(data,startTime){
       const completed=data.phase==='reveal'&&(state.phase!=='reveal'||state.id!==data.id);
+      if(state.id!==data.id)explanation.value='';
       state=data;
+      explainTarget=performance.now()+Math.max(0,(Number(data.reasoningRemainingMs)||0)-(performance.now()-startTime)/2);
       if(completed&&past.open)void loadHistory();
       target=performance.now()+Math.max(0,(Number(data.remainingMs)||0)-(performance.now()-startTime)/2);
       paint();
