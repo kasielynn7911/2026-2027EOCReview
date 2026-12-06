@@ -1,3 +1,4 @@
+import {printReport} from './print-report.mjs';
 import {homeworkPlayback} from './homework-playback.mjs?v=1';
 import {homeworkReview} from './homework-review.mjs?v=1';
 import {algebraWorkReview} from './algebra-work-review.mjs?v=2';
@@ -198,7 +199,22 @@ function tctReportView(data,onMatch) {
     const link=node('a');link.href=url;link.download='TCT-'+data.from+'-through-'+data.to+'.csv';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
-  root.prepend(exportButton);
+  const print=Object.assign(node('button','Print TCT grades and extra credit'),{type:'button'});
+  print.onclick=()=>{
+    const page=node('article');
+    page.append(node('h1','TCT grades and extra credit'),node('p',range+' · '+(data.closed?'Completed period':'In progress — provisional')));
+    if(data.testsIncomplete)page.append(node('p','Some test scores were unavailable. Extra credit is pending.'));
+    const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+    for(const label of ['Student','TCT score','Extra credit','Regular class'])head.append(node('th',label));
+    for(const person of data.students){
+      const row=body.insertRow();
+      const points=person.points==null?'—':person.points+' percentage points';
+      for(const value of [person.name,display(person.fraction),points,person.target?'Block '+person.target.scope.slice(2):'Needs match'])row.append(node('td',value));
+    }
+    page.append(table);
+    printReport(page,'TCT grades and extra credit');
+  };
+  root.prepend(print,exportButton);
   return root;
 }
 export function initTeacherGrades({anchor,container,classes,scopeFor,headers,signedIn,showAlgebraReview=false}){

@@ -7,6 +7,7 @@
     results:{title:'Live Results & Session Summaries',caption:'Scores, strengths, and standards to practice',tone:'mint'},
     makeup:{title:'Make-up work',caption:'Upload files and assign them from your class rosters',tone:'peach'},
     standards:{title:'TN Standards & DOK',caption:'Find grades 9–12 standards and plan tasks by DOK',tone:'teal'},
+    conferences:{title:'Parent Teacher Conference',caption:'Print an individual student summary',tone:'hotpink'},
     tests:{title:'Tests',caption:'Open tests and follow student answers',tone:'orange'},
     activity:{title:'Student Activity',caption:'See active work and open student responses',tone:'lavender'}
   };
@@ -51,6 +52,7 @@
       a.append(copy);
       tools.append(a);
     }
+    if(!document.getElementById('conference-workspace'))tools.querySelector('[data-tone="hotpink"]')?.remove();
     const more=el('button','More dashboard tools');
     more.type='button';
     more.className='secondary dashboard-more';
@@ -75,6 +77,7 @@
 
     const gameShelf=activityShelf?.block?.closest('section');
     const routes={
+      conferences:[document.getElementById('conference-workspace')],
       games:[gameShelf,document.getElementById('game-controls-live'),activityShelf?.controls],
       results:[activityShelf?.block?.closest('label'),document.querySelector('.review-dashboard')],
       makeup:[activityShelf?.makeup],

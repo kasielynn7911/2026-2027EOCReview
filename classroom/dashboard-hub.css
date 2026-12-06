@@ -53,3 +53,9 @@
 .dashboard-tools>details#teacher-lesson{padding:0;margin:0}
 
 .dashboard-tools:not(:has(>details[open])){grid-auto-rows:1fr}
+
+.dashboard-neon .dashboard-destination[data-tone=hotpink]{background:#ff8ad6;color:#28102e}
+#conference-workspace{--conference-accent:#ff72bb;border-top:.4rem solid var(--conference-accent);padding:1rem}
+.conference-controls{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}
+.conference-controls label{display:grid;gap:.25rem}
+.conference-report h1{font-size:1.5rem;border-bottom:.25rem solid var(--conference-accent);padding-bottom:.35rem}

@@ -123,6 +123,44 @@ Deno.serve(async request=>{
       return error(400,"Choose a class.");
     const role=await teacher(request,scope);
     if(!role)return error(401,"Sign in to the teacher dashboard to view grades.");
+    if(action==="conference_roster"||action==="conference_report"){
+      if(role!==2||!scope.startsWith("a:"))return error(403,"Open the owner dashboard to view conference reports.");
+      const roster=await activeRoster(scope);
+      if(action==="conference_roster")return reply(200,{roster:roster.map((person:any)=>({
+        id:person.id,label:person.name+(roster.filter((p:any)=>p.name===person.name).length>1&&person.username?" · "+person.username:"")
+      })).sort((a:any,b:any)=>a.label.localeCompare(b.label))});
+      const person=roster.find((row:any)=>row.id===body.student);
+      if(!person)return error(404,"Choose a student on this class roster.");
+      if(!validDate(from)||!validDate(to)||from>to||Date.parse(to)-Date.parse(from)>6*86400000)
+        return error(400,"Choose a valid seven-day reporting window.");
+      const end=new Date(Date.parse(to)+2*86400000).toISOString();
+      const [grades,rawVisits]=await Promise.all([
+        recordsFor(request,scope,from,to),
+        db.from("classroom_hall_pass_visits").select("destination,left_at,returned_at")
+          .eq("scope",scope).eq("student",person.id).gte("left_at",from+"T00:00:00Z")
+          .lt("left_at",end).order("left_at",{ascending:false}).then(read)
+      ]);
+      const visits=rawVisits.filter((visit:any)=>{
+        const date=day(visit.left_at);
+        return date>=from&&date<=to;
+      });
+      const normalize=(name:unknown)=>String(name??"").normalize("NFC").trim().toLowerCase();
+      const personName=normalize(person.name);
+      const unique=roster.filter((row:any)=>normalize(row.name)===personName).length===1;
+      const records=grades.records.filter((row:any)=>row.student===person.id||(!row.student&&unique&&normalize(row.name)===personName));
+      const scores:Record<string,{earned:number,possible:number}>={};
+      const participation=new Set<string>();
+      for(const row of records){
+        if(row.category==="participation")participation.add(row.day);
+        else if(["assessment","classwork","bellwork","homework"].includes(row.category)&&Number(row.possible)>0){
+          const score=scores[row.category]??={earned:0,possible:0};
+          score.earned+=Number(row.earned);
+          score.possible+=Number(row.possible);
+        }
+      }
+      return reply(200,{name:person.name,from,to,scores,activities:records.length,participationDates:[...participation].sort(),
+        visits:visits.slice(0,8),visitCount:visits.length,testsIncomplete:grades.testsIncomplete});
+    }
     if(action==="tct_report"||action==="tct_match"){
       if(role!==2||scope!=="a:5")return error(403,"Open the owner dashboard to manage TCT extra credit.");
       if(action==="tct_report"){

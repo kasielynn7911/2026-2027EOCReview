@@ -148,13 +148,13 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <link rel="stylesheet" href="./classroom/daily-work.css?v=3"><script src="./classroom/daily-work.js?v=9"></script>
 <link rel="stylesheet" href="./classroom/quick-challenge.css?v=8"><script src="./classroom/quick-challenge.js?v=8"></script>
 <script src="./classroom/teacher-builder.js?v=7"></script>
-<link rel="stylesheet" href="./classroom/dashboard-hub.css?v=6">
+<link rel="stylesheet" href="./classroom/dashboard-hub.css?v=10">
 <script src="./classroom/hall-pass.js?v=3"></script>
 <link rel="stylesheet" href="./classroom/rosters.css?v=1">
 <script src="./classroom/rosters.js?v=5"></script>
 <link rel="stylesheet" href="./classroom/tn-standards.css?v=1">
 <script src="./classroom/tn-standards.js?v=1"></script>
-<script src="./classroom/dashboard-hub.js?v=5"></script>
+<script src="./classroom/dashboard-hub.js?v=10"></script>
 <script src="./classroom/observer.js?v=1"></script>
 <script src="./classroom/notification-settings.js?v=1"></script>
 <script src="./classroom/teacher-settings.js?v=4"></script>
@@ -474,7 +474,7 @@ window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credentia
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
 const rosterTools=window.mountClassroomRoster({classes:activityShelf.block,scopeFor:value=>'a:'+value,
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),rosterMount:$('#dashboard-tools'),makeupMount:activityShelf.makeup});
-void import('./classroom/teacher-grades.mjs?v=10').then(({initTeacherGrades})=>initTeacherGrades({
+void import('./classroom/teacher-grades.mjs?v=11').then(({initTeacherGrades})=>initTeacherGrades({
   showAlgebraReview:true,
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:rosterTools.classes,container:rosterTools.grades,
   scopeFor:value=>'a:'+value,anchor:$('#dashboard-extra-anchor')
@@ -508,7 +508,11 @@ window.initTeacherDailyWork({classes:activityShelf.block,scopeFor:value=>'a:'+va
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),mount:$('#dashboard-tools')});
 window.mountTeacherQuickChallenge?.({classes:activityShelf.block,host:$('#dashboard-tools'),
   headers:teacherHeaders,eligible:()=>Boolean(credential())});
+const conference=document.createElement('section');
+conference.id='conference-workspace';
+$('#app').append(conference);
 window.organizeTeacherDashboard({activityShelf});
+void import('./classroom/conference.mjs?v=1').then(({mountConference})=>mountConference({host:conference,headers:teacherHeaders}));
 window.initTeacherSettings?.({openHallPass:hallPass.openSettings,
   adminSharing:window.makeAdministratorSharing?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())}),
   notifications:window.makeNotificationSettings?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})});
