@@ -66,3 +66,7 @@ html body .quick-challenge .quick-body button:not(.quick-options button){
 .quick-math .quick-actions label:first-of-type{grid-column:auto}
 .quick-math .quick-actions button{align-self:end;margin:0}
 .quick-math p{margin:.5rem 0 0}
+
+.quick-editor-choices{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.75rem}
+.quick-form .quick-key-choice{display:flex;align-items:center;gap:.4rem}
+.quick-form .quick-key-choice input{width:auto}

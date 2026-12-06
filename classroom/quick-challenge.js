@@ -1,25 +1,29 @@
 'use strict';
 (() => {
-  const {el,button,field,letter,call}=window.ClassLockIn;
+  const {el,button,field,call}=window.ClassLockIn;
   const thumbnail=new URL('thumbnails/quick-challenge.webp',document.currentScript.src).href;
   const blocks=['1','3','4','5'];
+  const letter=index=>'ABCDEFGH'[index];
+  const keyOf=data=>data.correctChoices??(data.correctChoice==null?[]:[data.correctChoice]);
+  const choicesOf=(choices,choice)=>choices??(choice==null?[]:[choice]);
   const points=(options,active)=>{
-    options.forEach((choice,index)=>choice.classList.toggle('quick-right',active===index));
+    options.forEach((choice,index)=>choice.classList.toggle('quick-right',active.includes(index)));
   };
   function chart(distribution,correct){
     const figure=el('figure');
     figure.className='quick-chart';
     figure.append(el('figcaption','Answers by choice'));
     const bars=el('ul');
+    bars.style.gridTemplateColumns='repeat('+distribution.length+',minmax(0,1fr))';
     const peak=Math.max(1,...distribution);
     for(const [index,count] of distribution.entries()){
       const item=el('li');item.className='quick-bar';
-      item.classList.toggle('quick-right',index===correct);
+      item.classList.toggle('quick-right',correct.includes(index));
       const track=el('div');track.className='quick-bar-track';track.setAttribute('aria-hidden','true');
       const fill=el('span');fill.style.height=(100*count/peak)+'%';track.append(fill);
       const countLabel=el('strong',String(count));
       const option=el('span',letter(index));option.className='quick-bar-choice';
-      if(index===correct)option.setAttribute('aria-label',letter(index)+' · Correct answer');
+      if(correct.includes(index))option.setAttribute('aria-label',letter(index)+' · Correct answer');
       item.append(countLabel,track,option);bars.append(item);
     }
     figure.append(bars);return figure;
@@ -111,8 +115,8 @@
         if(version!==pastVersion||id!==pastMenu.value)return;
         const options=el('ol');options.className='quick-history-choices';
         for(const [i,choice] of data.choices.entries()){
-          const row=el('li',letter(i)+'. '+choice+(i===data.correctChoice?' · Correct answer':''));
-          if(i===data.correctChoice)row.className='quick-right';
+          const row=el('li',letter(i)+'. '+choice+(keyOf(data).includes(i)?' · Correct answer':''));
+          if(keyOf(data).includes(i))row.className='quick-right';
           options.append(row);
         }
         pastView.append(el('h3',data.question),options);
@@ -179,18 +183,47 @@
       if(editors.length>=20)return;
       const group=el('fieldset'),legend=el('legend');
       const prompt=Object.assign(el('textarea'),{required:true,maxLength:1600,rows:3});
-      const answers=Array.from({length:4},()=>Object.assign(el('input'),{required:true,maxLength:400}));
-      const key=el('select');key.required=true;
-      key.append(new Option('Choose the correct answer',''),...answers.map((_,i)=>new Option(letter(i),String(i))));
+      const rows=[],choices=el('div'),palette=el('div');
+      choices.className='quick-editor-choices';palette.className='quick-editor-choices';
+      const addChoice=button('Add answer choice',()=>appendChoice(true));
+      function redraw(){
+        for(const [i,row] of rows.entries()){
+          row.name.textContent='Choice '+letter(i);
+          row.correctLabel.textContent='Choice '+letter(i)+' is correct';
+          row.remove.disabled=rows.length<=2;
+          row.remove.setAttribute('aria-label','Delete choice '+letter(i));
+        }
+        addChoice.disabled=rows.length>=8;
+        palette.replaceChildren(mathSymbols(prompt,rows.map(row=>row.answer)));
+      }
+      function appendChoice(focus=false){
+        if(rows.length>=8)return;
+        const answer=Object.assign(el('input'),{required:true,maxLength:400});
+        const correct=Object.assign(el('input'),{type:'checkbox'});
+        const name=el('span'),correctLabel=el('span'),wrapper=el('div');
+        const answerField=el('label'),checkField=el('label');
+        answerField.append(name,answer);checkField.append(correct,correctLabel);
+        checkField.className='quick-key-choice';
+        const remove=button('Delete choice',()=>{
+          if(rows.length<=2)return;
+          const index=rows.findIndex(row=>row.wrapper===wrapper);
+          rows.splice(index,1);wrapper.remove();redraw();
+          rows[Math.min(index,rows.length-1)].answer.focus();
+        });
+        rows.push({answer,correct,name,correctLabel,wrapper,remove});
+        wrapper.append(answerField,checkField,remove);choices.append(wrapper);
+        if(focus){redraw();answer.focus();}
+      }
+      for(let i=0;i<4;i++)appendChoice();
+      redraw();
       const remove=button('Remove question',()=>{
         if(editors.length<2)return;
         const index=editors.findIndex(editor=>editor.group===group);
         editors.splice(index,1);group.remove();updateEditors();
         (editors[index]?.prompt||editors.at(-1)?.prompt)?.focus();
       });
-      group.append(legend,field('Question text',prompt),...answers.map((a,i)=>field('Choice '+letter(i),a)),
-        field('Correct answer',key),mathSymbols(prompt,answers),remove);
-      editors.push({group,legend,prompt,answers,key,remove});
+      group.append(legend,field('Question text',prompt),choices,addChoice,palette,remove);
+      editors.push({group,legend,prompt,rows,remove});
       questionList.append(group);updateEditors();
       if(focus)prompt.focus();
     }
@@ -212,10 +245,13 @@
       };
       form.onsubmit=event=>{
         event.preventDefault();
-        if(editors.some(editor=>editor.key.value===''))return;
-        const questions=editors.map(({prompt,answers,key})=>({
-          question:prompt.value,choices:answers.map(answer=>answer.value),answer:Number(key.value)
+        const questions=editors.map(({prompt,rows})=>({
+          question:prompt.value,choices:rows.map(row=>row.answer.value),
+          answers:rows.flatMap((row,i)=>row.correct.checked?[i]:[])
         }));
+        if(questions.some(q=>!q.answers.length)){
+          notice.textContent='Mark at least one correct choice for each question.';return;
+        }
         void change('post',{questions,seconds:Number(seconds.value)});
       };
     }
@@ -226,9 +262,15 @@
     const endSet=button('End question set',()=>{
       if(window.confirm('End this set and keep the results for completed questions?'))void change('end_set');
     });
-    const options=Array.from({length:4},(_,i)=>button('',()=>void change('answer',{choice:i})));
+    const picked=new Set();
+    const options=Array.from({length:8},(_,i)=>button('',()=>{
+      if(!state.multiSelect){void change('answer',{choice:i});return;}
+      if(picked.has(i))picked.delete(i);else picked.add(i);
+      paint();
+    }));
+    const lockChoices=button('Lock in selected answers',()=>void change('answer',{choices:[...picked]}));
     optionList.append(...options);
-    actions.append(join,start,close,next,endSet);
+    actions.append(join,start,close,next,endSet,lockChoices);
     function updateClock(){
       const explainSeconds=Math.max(0,Math.ceil((explainTarget-performance.now())/1000));
       if(!explain.hidden){
@@ -247,14 +289,14 @@
         previousSecond=value;
         if(value===0)void load();
       }
-      if(value===0&&!teacher)options.forEach(choice=>{choice.disabled=true;});
+      if(value===0&&!teacher){options.forEach(choice=>{choice.disabled=true;});lockChoices.disabled=true;}
     }
     function renderResults(target,data){
       if(data.phase!=='reveal'||!data.distribution?.length)return;
-      target.append(chart(data.distribution,data.correctChoice));
+      target.append(chart(data.distribution,keyOf(data)));
       if(!teacher){
         if(data.rank)target.append(el('p','Your finish: #'+data.rank+' among correct answers.'));
-        else if(data.youJoined)target.append(el('p',data.yourChoice==null?'No answer was locked in.':'Your answer: '+letter(data.yourChoice)+'.'));
+        else if(data.youJoined)target.append(el('p',data.yourChoice==null?'No answer was locked in.':'Your answer: '+choicesOf(data.yourChoices,data.yourChoice).map(letter).join(', ')+'.'));
         return;
       }
       target.append(el('h3','Private student results'));
@@ -263,7 +305,7 @@
       for(const player of data.standings){
         const entry=records.insertRow();
         const status=player.choice==null?'No answer':player.correct?'Correct':'Incorrect';
-        for(const value of [player.name,player.choice==null?'—':letter(player.choice),status,
+        for(const value of [player.name,player.choice==null?'—':choicesOf(player.choices,player.choice).map(letter).join(', '),status,
           player.timeMs==null?'—':(player.timeMs/1000).toFixed(2)+' s',player.reasoning??'—'])entry.append(el('td',value));
       }
       target.append(table);
@@ -280,19 +322,25 @@
         !teacher&&state.yourChoice!=null&&state.reasoningRemainingMs>0?'Answer locked. Explain your reasoning below.':
         state.yourChoice!=null?'Answer locked. Waiting for the reveal.':
         phase==='reasoning'?'Waiting for explanations':
-        !teacher&&!state.youJoined?'This round already started. Join the next one.':'Lock in your answer';
+        !teacher&&!state.youJoined?'This round already started. Join the next one.':state.multiSelect?'Select all correct choices, then lock them in.':'Lock in your answer';
       if(state.questionCount>1)stateLabel.textContent='Question '+state.questionNumber+' of '+state.questionCount+' · '+stateLabel.textContent;
       if(teacher)stateLabel.textContent+=' · '+(state.joined||0)+' joined · '+(state.locked||0)+' locked';
       const showChoices=Boolean(state.choices);
       optionList.hidden=!showChoices;
+      const canChoose=!teacher&&live&&state.youJoined&&state.yourChoice==null&&!working;
+      const active=state.yourChoice!=null?choicesOf(state.yourChoices,state.yourChoice):[...picked];
+      lockChoices.hidden=teacher||!live||!state.multiSelect||!state.youJoined||state.yourChoice!=null;
+      lockChoices.disabled=!canChoose||!picked.size;
       for(const [i,choice] of options.entries()){
-        const canChoose=!teacher&&live&&state.youJoined&&state.yourChoice==null&&!working;
-        const text=showChoices?letter(i)+'. '+state.choices[i]:'';
+        choice.hidden=i>=(state.choices?.length??0);
+        const text=choice.hidden?'':letter(i)+'. '+state.choices[i];
         if(choice.textContent!==text)choice.textContent=text;
         choice.disabled=!canChoose;
-        choice.classList.toggle('quick-picked',!teacher&&state.yourChoice===i);
+        choice.classList.toggle('quick-picked',!teacher&&active.includes(i));
+        if(!teacher&&state.multiSelect)choice.setAttribute('aria-pressed',String(active.includes(i)));
+        else choice.removeAttribute('aria-pressed');
       }
-      points(options,reveal?state.correctChoice:null);
+      points(options,reveal?keyOf(state):[]);
       join.hidden=teacher||!waiting||state.youJoined;
       start.hidden=!teacher||!waiting;start.disabled=working||!state.joined;
       close.hidden=!teacher||!(waiting||arming||live);
@@ -308,7 +356,7 @@
     }
     function receive(data,startTime){
       const completed=data.phase==='reveal'&&(state.phase!=='reveal'||state.id!==data.id);
-      if(state.id!==data.id)explanation.value='';
+      if(state.id!==data.id){explanation.value='';picked.clear();}
       state=data;
       explainTarget=performance.now()+Math.max(0,(Number(data.reasoningRemainingMs)||0)-(performance.now()-startTime)/2);
       if(completed&&past.open)void loadHistory();

@@ -1,6 +1,10 @@
 const room=/^a:[1345]$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const letter=(value:unknown)=>Number.isInteger(value)&&Number(value)>=0&&Number(value)<4;
+function selections(value:unknown,limit:number):number[]|null {
+  if(!Array.isArray(value)||value.length<1||value.length>limit||new Set(value).size!==value.length
+    ||value.some(i=>!Number.isInteger(i)||i<0||i>=limit))return null;
+  return [...value].sort((a,b)=>a-b);
+}
 const clean=(text:unknown,limit:number)=>typeof text==="string"?text.trim().slice(0,limit):"";
 
 export async function quickRequest({db,scope,action,body,forTeacher,person,read,reply}:any){
@@ -13,7 +17,7 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
   if(command==="history"||command==="review"){
     const now=new Date().toISOString();
     const completed=db.from("quick_challenge_rounds")
-      .select("id,question,choices,answer,question_number,starts_at,created_at")
+      .select("id,question,choices,answer,answer_set,question_number,starts_at,created_at")
       .eq("scope",scope)
       .or("phase.eq.reveal,and(phase.eq.live,deadline.lte."+now+",or(reasoning_until.is.null,reasoning_until.lte."+now+"))");
     if(command==="history"){
@@ -25,16 +29,18 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
     }
     const round=read(await completed.eq("id",body.id).maybeSingle());
     if(!round)return fail(404,"That completed question is unavailable for this block.");
-    const distribution=[0,0,0,0];
-    const rows=read(await db.from("quick_challenge_players").select("name,choice,locked_at,reasoning")
+    const correctChoices=round.answer_set??[round.answer];
+    const distribution=round.choices.map(()=>0);
+    const rows=read(await db.from("quick_challenge_players").select("name,choice,choice_set,locked_at,reasoning")
       .eq("round_id",round.id).limit(300));
     const standings=rows.map((r:any)=>{
-      if(letter(r.choice))distribution[r.choice]++;
-      return {name:r.name,choice:r.choice,reasoning:r.reasoning,correct:r.choice===round.answer,
+      const choices=r.choice_set??(r.choice===null?[]:[r.choice]);
+      for(const index of choices)distribution[index]++;
+      return {name:r.name,choice:r.choice,choices,reasoning:r.reasoning,correct:choices.length===correctChoices.length&&choices.every((v:number,i:number)=>v===correctChoices[i]),
         timeMs:r.locked_at&&round.starts_at?Date.parse(r.locked_at)-Date.parse(round.starts_at):null};
     }).sort((a:any,b:any)=>Number(b.correct)-Number(a.correct)||(a.timeMs??Infinity)-(b.timeMs??Infinity)||
       a.name.localeCompare(b.name));
-    return reply(200,{phase:"reveal",question:round.question,choices:round.choices,correctChoice:round.answer,distribution,standings});
+    return reply(200,{phase:"reveal",question:round.question,choices:round.choices,correctChoice:round.answer,correctChoices,distribution,standings});
   }
   let data:Record<string,unknown>={};
   if(command==="post"){
@@ -42,18 +48,19 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
     if(!Array.isArray(questions)||questions.length<1||questions.length>20||
       !Number.isInteger(body.seconds)||body.seconds<10||body.seconds>59)
       return fail(400,"Add 1 to 20 questions and set the timer from 10 to 59 seconds.");
-    const checked=questions.map(q=>({
-      question:clean(q?.question,1600),
-      choices:Array.isArray(q?.choices)?q.choices.map((c:unknown)=>clean(c,400)):[],
-      answer:q?.answer
-    }));
-    if(checked.some(q=>!q.question||q.choices.length!==4||q.choices.some((c:string)=>!c)||
-      new Set(q.choices).size!==4||!letter(q.answer)))
-      return fail(400,"Each question needs four different choices and one correct answer.");
+    const checked=questions.map(q=>{
+      const choices=Array.isArray(q?.choices)?q.choices.map((c:unknown)=>clean(c,400)):[];
+      const answers=selections(q?.answers??[q?.answer],choices.length);
+      return {question:clean(q?.question,1600),choices,answers,answer:answers?.[0]};
+    });
+    if(checked.some(q=>!q.question||q.choices.length<2||q.choices.length>8||q.choices.some((c:string)=>!c)||
+      new Set(q.choices).size!==q.choices.length||!q.answers))
+      return fail(400,"Each question needs 2 to 8 different choices and at least one correct answer.");
     data={questions:checked,seconds:body.seconds};
   }else if(command==="answer"){
-    if(!letter(body.choice))return fail(400,"Choose an answer.");
-    data={choice:body.choice};
+    const choices=selections(body.choices??[body.choice],8);
+    if(!choices)return fail(400,"Choose a valid answer.");
+    data={choices};
   }
   else if(command==="explain"){
     const reasoning=typeof body.reasoning==="string"?body.reasoning.trim():"";
