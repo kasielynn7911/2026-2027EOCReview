@@ -376,9 +376,96 @@ function teacherPanel({kind,label,options}){
   fill(null);
 }
 
+function guidedNotes({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible}){
+  const teacher=Boolean(classes),kind='guided-notes',{panel,body}=shell(kind,'Guided Notes',teacher);
+  const section=el('select'),day=input('date',{required:true,value:localDay()});
+  const form=el('form'),title=input('text',{required:true,maxLength:120});
+  const prompt=Object.assign(el('textarea'),{rows:6,maxLength:12000});
+  const file=input('file'),attachment=el('p'),notice=msg(),preview=el('div');
+  preview.className='daily-preview';
+  const save=Object.assign(el('button','Save Guided Notes'),{type:'submit'});
+  const removeFile=input('checkbox');
+  const remove=button('Delete Guided Notes',()=>void run(async(send)=>{
+    if(!window.confirm('Delete the guided notes for this class and date?'))return;
+    await send('delete');await load();notice.textContent='Guided notes deleted.';
+  }));
+  const currentScope=()=>teacher?scopeFor(section.value):scope;
+  const send=(action,payload={})=>api(currentScope(),action,kind,day.value,headers,{teacher,...payload});
+  let current=null,version=0,busy=false;
+  async function run(task){
+    if(busy)return;
+    busy=true;section.disabled=day.disabled=save.disabled=remove.disabled=true;
+    notice.textContent='';
+    try{await task(send);}catch(error){notice.textContent=error.message;}
+    finally{busy=false;section.disabled=day.disabled=save.disabled=remove.disabled=false;}
+  }
+  async function load(){
+    if(!panel.open||!day.value||(teacher?(!signedIn()||!section.value):!eligible()))return;
+    const request=++version;
+    preview.replaceChildren();current=null;form.inert=true;
+    try{
+      const {activity}=await send('status');
+      if(request!==version)return;
+      current=activity;
+      if(teacher){
+        title.value=activity?.title||'';prompt.value=activity?.prompt||'';file.value='';removeFile.checked=false;
+        attachment.textContent=activity?.asset?'Saved attachment: '+activity.asset.name:'';
+        remove.hidden=!activity;
+      }else if(activity){
+        const text=el('p',activity.prompt);text.style.whiteSpace='pre-wrap';
+        preview.append(el('h3',activity.title),text);
+      }else preview.append(el('p','No Guided Notes posted for this date.'));
+      if(activity?.asset){
+        const source=await send('media');
+        if(request===version){const media=el('div');media.className='daily-preview';mediaLabel(media,source);preview.append(media);}
+      }
+    }catch(error){if(request===version)notice.textContent=error.message;}
+    finally{if(request===version)form.inert=false;}
+  }
+  if(teacher){
+    function sync(){
+      const previous=section.value;
+      section.replaceChildren(...[...classes.options].filter(o=>o.value&&!/^(all|a:all)$/.test(o.value)).map(o=>new Option(o.textContent,o.value)));
+      if([...section.options].some(o=>o.value===previous))section.value=previous;
+      else if([...section.options].some(o=>o.value===classes.value))section.value=classes.value;
+    }
+    sync();new MutationObserver(sync).observe(classes,{childList:true,subtree:true});
+    form.className='daily-fields';
+    form.append(field('Title',title),field('Guided notes or directions',prompt),field('Upload a photo or PDF (up to 15 MB)',file),
+      attachment,field('Remove saved attachment',removeFile),save,remove);
+    form.onsubmit=event=>{
+      event.preventDefault();
+      void run(async(send)=>{
+        let asset=removeFile.checked?null:current?.asset||null;
+        const chosen=file.files[0];
+        if(chosen){
+          const upload=await send('upload',{name:chosen.name,size:chosen.size});
+          const response=await fetch(upload.url,{method:'PUT',body:chosen.slice(0,chosen.size,upload.asset.type),signal:AbortSignal.timeout(120000)});
+          if(!response.ok)throw Error('The file upload did not finish.');
+          asset=upload.asset;
+        }
+        await send('publish',{title:title.value,prompt:prompt.value,asset});
+        await load();notice.textContent='Guided notes saved to the selected class.';
+      });
+    };
+    section.addEventListener('change',()=>void load());
+    body.append(field('Class',section),field('Notes date',day),form,notice,preview);
+    mount.append(panel);
+  }else{
+    day.max=localDay();
+    body.append(field('Notes date',day),notice,preview);
+    anchor.before(panel);
+    const refresh=()=>{panel.hidden=!eligible();};
+    refresh();setInterval(refresh,3000);
+  }
+  day.addEventListener('change',()=>void load());
+  panel.addEventListener('toggle',()=>{if(panel.open)void load();});
+}
+
 window.initTeacherDailyWork=options=>{
   if(!options.classes||!options.mount)return;
   for(const [kind,label] of definitions)teacherPanel({kind,label,options});
+  guidedNotes(options);
 };
 
 function studentPanel({kind,label,scope,headers,anchor,eligible}){
@@ -619,6 +706,7 @@ function studentPanel({kind,label,scope,headers,anchor,eligible}){
 window.initStudentDailyWork=options=>{
   if(!options.anchor||!options.scope)return;
   for(const [kind,label] of definitions)studentPanel({kind,label,...options});
+  guidedNotes(options);
 };
 
 const algebraAnchor=document.getElementById('student-tests');

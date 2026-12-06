@@ -94,12 +94,15 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
   const fail=(status:number,message:string)=>reply(status,{error:message});
   if(!(forTeacher?teacherActions:studentActions).has(action))return fail(400,"Choose an activity action.");
   const {kind,day}=body;
-  if(!["bellwork","exit-ticket","video"].includes(kind)||typeof day!=="string"||
+  if(!["bellwork","exit-ticket","video","guided-notes"].includes(kind)||typeof day!=="string"||
     !/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||
     new Date(day+"T00:00:00Z").toISOString().slice(0,10)!==day)return fail(400,"Choose an activity and date.");
   if(!forTeacher&&day>today())return reply(200,{activity:null,response:null});
 
   const isVideo=kind==="video";
+  const notes=kind==="guided-notes";
+  if(notes&&!(forTeacher?["daily_status","daily_upload","daily_publish","daily_delete","daily_media"]:["daily_status","daily_media"]).includes(action))
+    return fail(400,"Choose a Guided Notes action.");
   const packetMedia=async(packet:{id:string,name:string},teacher:boolean)=>{
     const path=packet.id+(teacher?"-teacher.pdf":"-student.pdf");
     const result=read(await db.storage.from("daily-a1-packets").createSignedUrl(path,3600));
@@ -134,6 +137,28 @@ export async function dailyRequest({db,read,reply,scope,action,body,forTeacher,p
     const path=scope.replace(":","-")+"/"+kind+"/"+crypto.randomUUID()+"."+(type===genericType?"bin":extension);
     const signed=read(await storage.createSignedUploadUrl(path));
     return reply(200,{url:signed.signedUrl,asset:{path,name,type}});
+  }
+  if(notes){
+    const table=()=>db.from("classroom_guided_notes");
+    const selected=()=>table().select("title,prompt,asset").eq("scope",scope).eq("day",day).maybeSingle();
+    if(action==="daily_status")return reply(200,{activity:read(await selected())});
+    if(action==="daily_publish"){
+      const title=text(body.title,120),prompt=text(body.prompt,12000);
+      const asset=assetInfo(body.asset,scope,kind,false);
+      if(!title||(!prompt&&!asset)||body.asset&&(!asset||!await storedAsset(storage,asset.path)))
+        return fail(400,"Add a title and enter notes or attach a file.");
+      read(await table().upsert({scope,day,title,prompt,asset}));
+      return reply(200,{saved:true});
+    }
+    if(action==="daily_delete"){
+      read(await table().delete().eq("scope",scope).eq("day",day));
+      return reply(200,{removed:true});
+    }
+    const file=read(await selected())?.asset;
+    if(!file)return fail(404,"No attachment is available for this date.");
+    const download=downloadTypes.has(file.type);
+    const signed=read(await storage.createSignedUrl(file.path,3600,download?{download:file.name}:undefined));
+    return reply(200,{url:signed.signedUrl,type:file.type,name:file.name,download});
   }
   if(action==="daily_publish"){
     const plan=await dailyPlan(db,scope,kind,body);
