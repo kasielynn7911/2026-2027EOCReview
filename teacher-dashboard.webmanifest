@@ -9,12 +9,12 @@
   "background_color": "#f6f4fa",
   "icons": [
     {
-      "src": "./classroom/icons/teacher-dashboard-192.png",
+      "src": "./classroom/icons/teacher-dashboard-bright-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "./classroom/icons/teacher-dashboard-512.png",
+      "src": "./classroom/icons/teacher-dashboard-bright-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
