@@ -185,6 +185,7 @@ window.initTeacherStudentAccounts = ({headers, signedIn, fixedBlock}) => {
   }
 };
 </script>
+<link rel="stylesheet" href="./classroom/lesson-neon-tiles-v1.css">
 </head>
 <body data-appearance-key="tomcat-mr-wright-appearance-v1"><header><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Mr. Wright’s Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div><img id="dashboard-banner" alt="" hidden><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="standards-summary-shortcut" type="button" data-open-standards aria-controls="standards-summary">Standards summary</button> <button id="teacher-grades-shortcut" type="button" data-open-teacher-grades aria-controls="teacher-grades" hidden>Grades</button></header>
 <main>
@@ -246,7 +247,7 @@ window.initTeacherStudentAccounts = ({headers, signedIn, fixedBlock}) => {
 <p id="login-error" class="error" role="alert"></p>
 </section>
 <section id="app" hidden>
-<div id="dashboard-tools" class="dashboard-tools" aria-label="Classroom tools"></div>
+<div id="dashboard-tools" class="dashboard-tools" aria-label="Classroom tools"><details id="teacher-independent-lesson" data-dashboard-colored style="--dashboard-tile-color:#87ffdc;--dashboard-tile-ink:#162e2a"><summary><strong>Student Lesson</strong></summary><div class="dashboard-tool-content"><p>See each class’s submissions, scores, and times.</p><label>Class <select data-student-lesson-class><option value="1">Block 1</option><option value="3" selected>Block 3</option><option value="4">Block 4</option><option value="5">TCT</option></select></label> <button type="button" data-student-lesson-refresh>Refresh submissions</button><p role="status" data-student-lesson-status></p><div data-student-lesson-results></div></div></details></div>
 <section class="panel" aria-labelledby="coverage-links">
   <h2 id="coverage-links">Wednesday, Dec 2 · Class links</h2>
   <div class="table-wrap"><table>
@@ -683,6 +684,45 @@ window.mountTennesseeStandards(document.getElementById('app'));
 window.initTeacherDailyWork({classes:activityShelf.block,scopeFor:value=>'a:'+value,
   headers:teacherHeaders,signedIn:()=>Boolean(credential()),mount:$('#dashboard-tools')});
 window.organizeTeacherDashboard({activityShelf});
+(()=>{
+ const tile=document.getElementById('teacher-independent-lesson'), anchor=document.getElementById('teacher-lesson');
+ const tools=document.getElementById('dashboard-tools'),app=document.getElementById('app');
+ if(!tile||!app||!tools)return;
+ if(anchor?.parentElement===tools)anchor.after(tile);
+ const header=document.querySelector('.dashboard-header-actions');
+ const jump=document.createElement('button');jump.type='button';jump.id='student-lesson-shortcut';
+ jump.textContent='Student Lesson';jump.style.background='#87ffdc';jump.style.color='#162e2a';
+ header?.append(jump);jump.hidden=app.hidden;
+ new MutationObserver(()=>{jump.hidden=app.hidden}).observe(app,{attributes:true,attributeFilter:['hidden']});
+ const select=tile.querySelector('[data-student-lesson-class]'),refresh=tile.querySelector('[data-student-lesson-refresh]');
+ const status=tile.querySelector('[data-student-lesson-status]'),results=tile.querySelector('[data-student-lesson-results]');
+ let request=0;
+ async function load(){
+  if(!credential()){status.textContent='Sign in to view submissions.';return;}
+  const requestId=++request;refresh.disabled=true;status.textContent='Checking submissions…';results.replaceChildren();
+  try{
+   const response=await fetch('https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/class-lock-in',{
+    method:'POST',cache:'no-store',headers:teacherHeaders(),signal:AbortSignal.timeout(12000),
+    body:JSON.stringify({scope:'a:'+select.value,action:'student_lesson_results',teacher:true})});
+   const data=await response.json();if(requestId!==request)return;
+   if(!response.ok)throw Error(data.error||'Could not load submissions.');
+   if(!data.lesson){status.textContent='No Student Lesson is assigned.';return;}
+   status.textContent=data.lesson.title+' · '+data.rows.length+' submitted';
+   const list=document.createElement('ul');
+   for(const row of data.rows){const li=document.createElement('li');li.textContent=row.name+' · '+row.correct+'/'+row.total+' · '+new Date(row.submitted_at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});list.append(li);}
+   results.append(list);
+  }catch(error){if(requestId===request)status.textContent=error.message;}
+  finally{if(requestId===request)refresh.disabled=false;}
+ }
+ tile.addEventListener('toggle',()=>{if(tile.open)void load();});
+ refresh.addEventListener('click',load);select.addEventListener('change',load);
+ jump.addEventListener('click',()=>{
+  if(app.hidden)return;
+  if(tile.open)void load();else tile.open=true;
+  requestAnimationFrame(()=>{tile.scrollIntoView({block:'start'});tile.querySelector('summary').focus({preventScroll:true});});
+ });
+})();
+
 void import('./classroom/semester-time.mjs?v=2').then(({mountSemesterTime})=>mountSemesterTime({
   host:$('#dashboard-tools'),headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:activityShelf.block
 }));
