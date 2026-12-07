@@ -148,13 +148,13 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <link rel="stylesheet" href="./classroom/daily-work.css?v=4"><script src="./classroom/daily-work.js?v=13"></script>
 <link rel="stylesheet" href="./classroom/quick-challenge.css?v=8"><script src="./classroom/quick-challenge.js?v=9"></script>
 <script src="./classroom/teacher-builder.js?v=8"></script>
-<link rel="stylesheet" href="./classroom/dashboard-hub.css?v=11">
+<link rel="stylesheet" href="./classroom/dashboard-hub.css?v=13">
 <script src="./classroom/hall-pass.js?v=4"></script>
 <link rel="stylesheet" href="./classroom/rosters.css?v=1">
 <script src="./classroom/rosters.js?v=6"></script>
 <link rel="stylesheet" href="./classroom/tn-standards.css?v=1">
 <script src="./classroom/tn-standards.js?v=1"></script>
-<script src="./classroom/dashboard-hub.js?v=10"></script>
+<script src="./classroom/dashboard-hub.js?v=11"></script>
 <script src="./classroom/observer.js?v=1"></script>
 <script src="./classroom/notification-settings.js?v=1"></script>
 <script src="./classroom/teacher-settings.js?v=4"></script>
@@ -515,7 +515,7 @@ window.organizeTeacherDashboard({activityShelf});
 void import('./classroom/semester-time.mjs?v=2').then(({mountSemesterTime})=>mountSemesterTime({
   host:$('#dashboard-tools'),headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:activityShelf.block
 }));
-void import('./classroom/conference.mjs?v=4').then(({mountConference})=>mountConference({host:conference,headers:teacherHeaders}));
+void import('./classroom/conference.mjs?v=4').then(({mountConference})=>mountConference({host:conference,headers:teacherHeaders,visible:()=>conference.closest('details').open}));
 window.initTeacherSettings?.({openHallPass:hallPass.openSettings,
   adminSharing:window.makeAdministratorSharing?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())}),
   notifications:window.makeNotificationSettings?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})});

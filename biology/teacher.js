@@ -66,7 +66,13 @@
     conferences.append(el('summary','Parent Teacher Conference'),report);tools.append(conferences);
     void import('../classroom/conference.mjs?v=4').then(({mountConference})=>
       mountConference({host:report,visible:()=>conferences.open,...toolsOptions})).catch(showError);
-    const makeup=el('section');makeup.className='panel';makeup.append(el('h2','Make-up work'));tools.after(makeup);
+    const makeupPanel=el('details'),makeup=el('div');
+    makeupPanel.id='teacher-makeup';makeupPanel.className='panel';makeup.className='dashboard-tool-content';
+    makeupPanel.append(el('summary','Make-up work'),makeup);tools.append(makeupPanel);
+    makeupPanel.addEventListener('toggle',()=>{
+      const upload=makeup.querySelector('#teacher-makeup-upload');
+      if(makeupPanel.open&&upload)upload.open=true;
+    });
     const rosters=window.mountClassroomRoster({headers:()=>({Authorization:'Bearer '+authorization.get()}),
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,rosterMount:tools,makeupMount:makeup});
     void import('../classroom/teacher-grades.mjs?v=11').then(({initTeacherGrades})=>initTeacherGrades({
@@ -82,8 +88,11 @@
     for(const tool of tools.querySelectorAll('details'))tool.addEventListener('toggle',()=>{
       if(tool.open)for(const other of tools.querySelectorAll(':scope > details[open]'))if(other!==tool)other.open=false;
     });
+    const appearance=el('div');
+    tools.after(appearance);
+    window.mountDashboardBoxColors({tools,settings:appearance});
     const standardsPanel=window.mountTennesseeStandards(app);
-    makeup.after(standardsPanel);
+    appearance.after(standardsPanel);
     app.hidden=false;
     $('teacher-lesson-shortcut').hidden=false;
     const gradesShortcut=$('teacher-grades-shortcut');

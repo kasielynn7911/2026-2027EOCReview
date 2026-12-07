@@ -1,7 +1,7 @@
 .dashboard-tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:.85rem;margin:0 0 1rem;align-items:stretch}
-.dashboard-tools>details,.dashboard-destination{min-width:0;border:1px solid #aab3c7;border-radius:.85rem;background:#fff;color:#241c35;box-shadow:0 3px 10px #27203512}
+.dashboard-tools>details{min-width:0;border:1px solid #aab3c7;border-radius:.85rem;background:#fff;color:#241c35;box-shadow:0 3px 10px #27203512}
 .dashboard-tools>details{padding:0;margin:0;overflow:hidden}
-.dashboard-tools>details>summary,.dashboard-destination{min-height:6rem;padding:.8rem 1.1rem;box-sizing:border-box}
+.dashboard-tools>details>summary{min-height:6rem;padding:.8rem 1.1rem;box-sizing:border-box}
 .dashboard-tools>details:not([open])>summary{height:100%}
 .dashboard-tools>details[open]{grid-column:1/-1;order:1}
 .dashboard-tools>details>summary{align-content:center;font-size:1.05rem;font-weight:800;cursor:pointer;list-style-position:inside;background:#e7edf8;color:#201835}
@@ -12,23 +12,12 @@
 .dashboard-neon .dashboard-tools>#teacher-hall-pass>summary{background:#f3ff6b;color:#292c0c}
 .dashboard-neon .dashboard-tools>#teacher-guided-notes>summary{background:#ff8278;color:#301318}
 .dashboard-tool-content{padding:.85rem 1rem}
-.dashboard-destination{display:flex;gap:.85rem;align-items:center;min-height:6rem;font-weight:650;text-decoration:none}
-.dashboard-destination >span,.dashboard-destination strong,.dashboard-destination span span{display:block}
-.dashboard-destination span span{font-size:.86rem;font-weight:500;margin-top:.3rem}
-.dashboard-destination img,.dashboard-tools .daily-cover{
+.dashboard-tool-cover,.dashboard-tools .daily-cover{
   display:block;flex:0 0 4.5rem;width:4.5rem;max-width:30%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.45rem
 }
-.dashboard-neon .dashboard-destination[data-tone=blue]{background:#84caff}
-.dashboard-neon .dashboard-destination[data-tone=mint]{background:#a2fca5}
-.dashboard-neon .dashboard-destination[data-tone=orange]{background:#ffc078}
-.dashboard-neon .dashboard-destination[data-tone=lavender]{background:#e4beff}
-.dashboard-focus-page>h2{margin:.7rem 0}
-.dashboard-focus-page>.review-dashboard,.dashboard-focus-page>.teacher-tests{max-width:none}
-.dashboard-focus-page>a{display:inline-block;color:var(--dashboard-link,#145b61);border-bottom:0;padding:.35rem 0}
+.dashboard-tool-cover{display:inline-block;vertical-align:middle;margin-inline:.35rem .7rem}
 .dashboard-home-nav .dashboard-more{margin:0 0 1rem}
-.dashboard-organized:not([data-show-more])>:not(.dashboard-tools,.dashboard-home-nav,.dashboard-focus-page),
-.dashboard-organized:not([data-focus-view])>[data-dashboard-page-only],
-.dashboard-organized[data-focus-view]>:not(.dashboard-focus-page){display:none!important}
+.dashboard-organized:not([data-show-more])>:not(.dashboard-tools,.dashboard-home-nav){display:none!important}
 .dashboard-organized [hidden],.hall-pass [hidden]{display:none!important}
 .hall-pass{border:1px solid #bbaf8a;border-radius:.85rem;background:#fff;color:#272042;overflow:hidden;margin:.75rem 0}
 .hall-pass>summary{padding:.8rem 1rem;background:#fae8c2;color:#292516;font-weight:800;cursor:pointer}
@@ -41,7 +30,7 @@
 .hall-pass-content select,.hall-pass-content input:not([type=checkbox]){display:block;max-width:100%;margin:.15rem 0 .4rem}
 .hall-pass-content input[type=checkbox]{margin-left:.5rem}
 .dashboard-neon .dashboard-tools{grid-template-columns:repeat(5,minmax(0,1fr))}
-.dashboard-tools>details>summary,.dashboard-destination{overflow-wrap:anywhere}
+.dashboard-tools>details>summary{overflow-wrap:anywhere}
 .dashboard-tools>.quick-challenge>summary::before{content:"▸"}
 .dashboard-tools>.quick-challenge[open]>summary::before{content:"▾"}
 @media(max-width:1199px){
@@ -54,14 +43,15 @@
 
 .dashboard-tools:not(:has(>details[open])){grid-auto-rows:1fr}
 
-.dashboard-neon .dashboard-destination[data-tone=hotpink]{background:#ff8ad6;color:#28102e}
-#conference-workspace{--conference-accent:#ff72bb;border-top:.4rem solid var(--conference-accent);padding:1rem}
+.dashboard-neon .dashboard-tools>#teacher-conference>summary{background:#ff8ad6;color:#28102e}
+#conference-workspace{--conference-accent:#ff72bb}
+.dashboard-neon .dashboard-tools>#teacher-makeup>summary{background:#ffd2a7;color:#3c2315}
 .conference-controls{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}
 .conference-controls label{display:grid;gap:.25rem}
 .conference-report h1{font-size:1.5rem;border-bottom:.25rem solid var(--conference-accent);padding-bottom:.35rem}
 
-@media(min-width:1200px){.dashboard-neon .dashboard-tools:has(>[data-tone=hotpink]){grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(min-width:721px) and (max-width:1199px){.dashboard-neon .dashboard-tools:has(>[data-tone=hotpink]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1200px){.dashboard-neon .dashboard-tools:has(>#teacher-conference){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:721px) and (max-width:1199px){.dashboard-neon .dashboard-tools:has(>#teacher-conference){grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .dashboard-neon .dashboard-tools>#teacher-semester-time>summary { background:#7ef7ce; color:#11352e; }
 #teacher-semester-time table { width:100%; border-collapse:collapse; }
@@ -72,3 +62,14 @@
 #teacher-conference .conference-report h1 { border-top:4px solid var(--conference-accent,#ff72bb); padding-top:.5rem; }
 #teacher-conference .conference-report table { width:100%; border-collapse:collapse; }
 #teacher-conference .conference-report :is(td,th) { border-bottom:1px solid #bbb; padding:.4rem; text-align:left; }
+
+
+.dashboard-tools>details[data-dashboard-colored]>summary{
+  background:var(--dashboard-tile-color)!important;
+  color:var(--dashboard-tile-ink)!important;
+}
+.dashboard-tools>details[data-dashboard-colored]>summary *{color:var(--dashboard-tile-ink)!important}
+.dashboard-box-color-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem}
+.dashboard-box-color-options>div{display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+.dashboard-box-color-options label{display:flex;align-items:center;gap:.35rem}
+.dashboard-box-color-options input[type=color]{width:2.35rem;min-width:2.35rem;min-height:2rem;padding:.1rem}
