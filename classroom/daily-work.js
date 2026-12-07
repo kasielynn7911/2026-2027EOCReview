@@ -574,6 +574,50 @@ function guidedNotes({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligi
   panel.addEventListener('toggle',()=>{if(panel.open)void load();});
 }
 
+const agendaFocusOpen='──── Lesson focus ────';
+const agendaFocusClose='──── End lesson focus ────';
+const agendaFocusKeys=[['standards','Standards'],['objectives','Objectives'],['vocab','Vocabulary']];
+const emptyAgendaFocus=()=>({standards:'',objectives:'',vocab:''});
+function normalizeAgendaFocus(value){
+  return Object.fromEntries(agendaFocusKeys.map(([key])=>[key,typeof value?.[key]==='string'?value[key].trim().slice(0,2800):'']));
+}
+function hasAgendaFocus(value){return agendaFocusKeys.some(([key])=>Boolean(value[key]));}
+function serializeAgendaFocus(text,value){
+  const focus=normalizeAgendaFocus(value);
+  if(!hasAgendaFocus(focus))return String(text||'').trim();
+  // Text is kept readable on an older classroom page with no separate Lesson Focus box.
+  const escape=value=>value.split('\n').map(line=>line.startsWith('  ')||agendaFocusKeys.some(([,label])=>line===label+':')||
+    line===agendaFocusOpen||line===agendaFocusClose?'  '+line:line).join('\n');
+  const content=agendaFocusKeys.map(([key,label])=>label+':\n'+escape(focus[key])).join('\n');
+  return [String(text||'').trim(),agendaFocusOpen+'\n'+content+'\n'+agendaFocusClose].filter(Boolean).join('\n\n');
+}
+function deserializeAgendaFocus(input){
+  const text=String(input||''), last='\n'+agendaFocusClose;
+  if(!text.endsWith(last))return {text,focus:null};
+  const begin=text.lastIndexOf(agendaFocusOpen+'\n');
+  if(begin<0)return {text,focus:null};
+  const block=text.slice(begin+agendaFocusOpen.length+1,-last.length), values=emptyAgendaFocus();
+  const lines=block.split('\n');
+  let index=-1;
+  for(const line of lines){
+    const i=agendaFocusKeys.findIndex(([,label])=>line===label+':');
+    if(i===index+1&&i>=0){index=i;continue;}
+    if(index<0)return {text,focus:null};
+    values[agendaFocusKeys[index][0]]+=(values[agendaFocusKeys[index][0]]?'\n':'')+
+      (line.startsWith('  ')?line.slice(2):line);
+  }
+  if(index!==agendaFocusKeys.length-1)return {text,focus:null};
+  return {text:text.slice(0,begin).trimEnd(),focus:normalizeAgendaFocus(values)};
+}
+function renderAgendaFocus(focus){
+  const box=el('section');box.className='lesson-focus-display';
+  box.append(el('h4','Lesson Focus'));
+  for(const [key,label] of agendaFocusKeys)if(focus[key]){
+    box.append(el('h5',label),el('p',focus[key]));
+  }
+  return box;
+}
+
 function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible}){
   const teacher=Boolean(classes),{panel,body}=shell('agenda','Announcements & Agenda',teacher);
   const section=el('select'),day=input('date',{required:true,value:localDay()});
@@ -591,6 +635,57 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
   const send=(action,payload={},target=currentScope())=>api(target,action,'agenda',day.value,headers,{teacher,...payload});
   let current=null,version=0,busy=false,ready=false;
   const uploaded=new WeakMap();
+  const focusBox=el('fieldset'),focusFields=emptyAgendaFocus(),focusStatus=msg();
+  const includeFocus=input('checkbox');
+  focusBox.className='lesson-focus-editor';
+  focusBox.append(el('legend','Lesson Focus'),el('p','Edit the student-facing standards, objectives, and vocabulary before posting. Your announcement and attachments stay separate.'),
+    field('Include this box when I post',includeFocus));
+  let focusRevision=0;
+  const localKey=()=>location.pathname+':agenda-lesson-focus:'+day.value;
+  function readFocus(){
+    return normalizeAgendaFocus(Object.fromEntries(agendaFocusKeys.map(([key])=>[key,focusFields[key].value])));
+  }
+  function fillFocus(value){
+    const clean=normalizeAgendaFocus(value);
+    for(const [key] of agendaFocusKeys)focusFields[key].value=clean[key];
+    includeFocus.checked=hasAgendaFocus(clean);
+  }
+  async function suggestFocus(request,{force=false}={}){
+    if(!teacher||!ready||request!==version)return;
+    const tagged=++focusRevision, date=day.value;
+    try{
+      const stored=!force?JSON.parse(localStorage.getItem(localKey())||'null'):null;
+      const provider=window.loadAgendaMasterFocus;
+      if(force&&!provider){focusStatus.textContent='No master planner is connected to this dashboard. Enter and remember your own focus for this date.';return;}
+      const found=stored||await provider?.(date);
+      if(request!==version||day.value!==date||tagged!==focusRevision)return;
+      if(found&&hasAgendaFocus(normalizeAgendaFocus(found))){
+        fillFocus(found);focusStatus.textContent=stored?'Filled from your remembered focus for this date.':'Filled from your Master Lesson Plan. You can edit before posting.';
+      }else if(force)focusStatus.textContent='No saved lesson focus for this date. You can enter it here.';
+    }catch{if(request===version&&tagged===focusRevision)focusStatus.textContent='Could not load the saved lesson focus. You can enter it here.';}
+  }
+  if(teacher){
+    for(const [key,label] of agendaFocusKeys){
+      const area=Object.assign(el('textarea'),{rows:key==='standards'?2:4,maxLength:2800});
+      focusFields[key]=area;
+      area.addEventListener('input',()=>{focusRevision++;includeFocus.checked=hasAgendaFocus(readFocus());focusStatus.textContent=''});
+      focusBox.append(field(label,area));
+    }
+    includeFocus.addEventListener('change',()=>{focusRevision++;});
+    const copyButtons=el('div');copyButtons.className='lesson-focus-actions';
+    if(!/(?:wright\.html|\/biology\/)/i.test(location.pathname)){
+      copyButtons.append(button('Use Master Lesson Plan',()=>void suggestFocus(version,{force:true})));
+    }
+    copyButtons.append(button('Remember focus for this date',()=>{
+      try{
+        const entry=readFocus();
+        if(!hasAgendaFocus(entry)){localStorage.removeItem(localKey());focusStatus.textContent='Remembered focus cleared on this browser.';}
+        else{localStorage.setItem(localKey(),JSON.stringify(entry));focusStatus.textContent='Remembered on this browser for this date. This did not post anything.';}
+      }catch{focusStatus.textContent='This browser could not remember the focus. You can still post it.';}
+    }));
+    focusBox.append(copyButtons,focusStatus);
+  }
+
 
   function drawFiles(assets){
     list.replaceChildren(...assets.map(({name,path,type})=>{
@@ -625,6 +720,7 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
   async function load(){
     const request=++version;
     ready=false;form.inert=true;
+    focusRevision++;if(teacher){fillFocus(null);focusStatus.textContent='';}
     post.replaceChildren();drawFiles([]);current=null;
     notice.textContent='';
     if(!panel.open||!day.value||(teacher?(!signedIn()||!section.value):!eligible()))return;
@@ -632,26 +728,30 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
       title.value='';prompt.value='';files.value='';
       save.textContent='Post agenda to all classes';remove.hidden=true;
       notice.textContent='Any saved attachments stay with their class. New files are added to each post.';
-      ready=true;form.inert=false;return;
+      ready=true;form.inert=false;void suggestFocus(request);return;
     }
     notice.textContent='Loading agenda…';
     try{
       const {activity}=await send('status');
       if(request!==version)return;
       current=activity;
+      const stored=deserializeAgendaFocus(activity?.prompt);
       if(teacher){
-        title.value=activity?.title||'';prompt.value=activity?.prompt||'';files.value='';
+        title.value=activity?.title||'';prompt.value=stored.text;files.value='';
+        if(stored.focus){fillFocus(stored.focus);focusStatus.textContent='Loaded the published focus for this class.';}
         save.textContent=activity?'Update post':'Post agenda';
         remove.hidden=!activity;
       }else if(activity){
-        const directions=el('p',activity.prompt);
+        const directions=el('p',stored.text);
         directions.className='agenda-text';
         post.append(el('h3',activity.title));
-        if(activity.prompt)post.append(directions);
+        if(stored.text)post.append(directions);
+        if(stored.focus)post.append(renderAgendaFocus(stored.focus));
       }
       drawFiles(activity?.assets||[]);
       notice.textContent=activity||teacher?'':'No announcements or agenda posted for this date.';
       ready=true;form.inert=false;
+      if(teacher&&!stored.focus)void suggestFocus(request);
     }catch(error){
       if(request===version)notice.textContent=error.message;
     }
@@ -673,18 +773,20 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
     new MutationObserver(syncClasses).observe(classes,{childList:true,subtree:true});
     form.className='daily-fields';
     form.append(field('Title',title),field('Announcement or agenda',prompt),
-      field('Attachments · up to 10 files, 50 MB each',files),list,save,remove);
+      focusBox,field('Attachments · up to 10 files, 50 MB each',files),list,save,remove);
     form.addEventListener('submit',event=>{
       event.preventDefault();
       void update(async()=>{
+        const agendaText=serializeAgendaFocus(prompt.value,includeFocus.checked?readFocus():null);
+        if(agendaText.length>12000)throw Error('The announcement plus Lesson Focus must be under 12,000 characters. Shorten the text before posting.');
         const removed=new Set([...list.querySelectorAll('input:checked')].map(option=>option.value));
         const chosen=[...files.files];
         const publish=async(target,existing)=>{
           const assets=(existing?.assets||[]).filter(asset=>!removed.has(asset.path));
           if(assets.length+chosen.filter(file=>!assets.some(asset=>asset.path===uploaded.get(file)?.get(target+'/'+day.value)?.path)).length>10)throw Error('Choose up to 10 attachments for this post.');
           if(chosen.some(file=>!file.size||file.size>50*1024*1024))throw Error('Each attachment must be between 1 byte and 50 MB.');
-          if(!title.value.trim()||(!prompt.value.trim()&&!assets.length&&!chosen.length))
-            throw Error('Add a title and enter agenda text or attach a file.');
+          if(!title.value.trim()||(!agendaText&&!assets.length&&!chosen.length))
+            throw Error('Add a title and enter agenda text, add a Lesson Focus, or attach a file.');
           for(const [index,file] of chosen.entries()){
             const key=target+'/'+day.value;
             const byClass=uploaded.get(file)||new Map();
@@ -702,7 +804,7 @@ function agenda({classes,scopeFor,scope,headers,signedIn,mount,anchor,eligible})
             byClass.set(key,upload.asset);
             assets.push(upload.asset);
           }
-          await send('publish',{title:title.value,prompt:prompt.value,assets},target);
+          await send('publish',{title:title.value,prompt:agendaText,assets},target);
         };
         if(section.value==='all'){
           const outcome=await groups.apply(section,async value=>{

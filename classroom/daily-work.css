@@ -34,3 +34,10 @@
 .bellwork-first h2{margin:0 0 .55rem}
 .bellwork-first .daily-work{margin:0}
 .bellwork-first [hidden]{display:none!important}
+
+.lesson-focus-editor,.lesson-focus-display{grid-column:1/-1;border:2px solid #b1e827;background:#f2ffd6;color:#242032;border-radius:13px;padding:.9rem;margin:.85rem 0;min-width:0}
+.lesson-focus-editor legend,.lesson-focus-display h4{color:#26173c;font-weight:850}
+.lesson-focus-editor textarea{display:block;width:100%;box-sizing:border-box;background:#fff;color:#241f35}
+.lesson-focus-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0}
+.lesson-focus-display h5{font-size:1rem;margin:.66rem 0 .15rem}
+.lesson-focus-display p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
