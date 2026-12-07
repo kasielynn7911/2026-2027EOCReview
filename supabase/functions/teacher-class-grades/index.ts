@@ -38,6 +38,25 @@ function validDate(value:unknown){
   return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&
     new Date(value).toISOString().slice(0,10)===value;
 }
+function semesterBounds(through:string){
+  const year=Number(through.slice(0,4));
+  const spring=year===2027?"2027-01-03":year+"-01-01";
+  const fall=year+"-07-01";
+  if(through>=fall)return {label:"Fall "+year,from:fall,through};
+  if(through>=spring)return {label:"Spring "+year,from:spring,through};
+  return {label:"Fall "+(year-1),from:(year-1)+"-07-01",through};
+}
+async function semesterTime(scope:string,date:string,student?:string){
+  const semester=semesterBounds(date);
+  const rows=read(await db.rpc("classroom_semester_time",{
+    p_scope:scope,p_from:semester.from,p_through:semester.through,p_student:student??null
+  }));
+  return {semester,totals:new Map<string,number>(rows.map((row:any)=>[row.student,Number(row.seconds)])),rows};
+}
+function includeArchived(roster:any[],rows:any[]){
+  const current=new Set(roster.map(person=>person.id));
+  return [...roster,...rows.filter(row=>!current.has(row.student)).map(row=>({id:row.student,name:row.name,archived:true}))];
+}
 async function testResults(ids:string[],block:number,credential:string,from:string,to:string){
   const grades=[];
   let incomplete=false;
@@ -123,11 +142,24 @@ Deno.serve(async request=>{
       return error(400,"Choose a class.");
     const role=await teacher(request,scope);
     if(!role)return error(401,"Sign in to the teacher dashboard to view grades.");
+    if(action==="semester_time"){
+      if(!scope.startsWith("a:"))return error(400,"Choose an Algebra I class.");
+      if(!validDate(body.through)||body.through>day(new Date().toISOString()))
+        return error(400,"Choose a current or past semester.");
+      const [current,{semester,totals,rows}]=await Promise.all([activeRoster(scope),semesterTime(scope,body.through)]);
+      const roster=includeArchived(current,rows);
+      const students=roster.map((person:any)=>({name:person.name,seconds:totals.get(person.id)??0,
+        label:person.name+(person.archived?" · Archived account":roster.filter((row:any)=>row.name===person.name).length>1&&person.username?" · "+person.username:"")}));
+      return reply(200,{semester,students});
+    }
     if(action==="conference_roster"||action==="conference_report"){
       if(role!==2||!scope.startsWith("a:"))return error(403,"Open the owner dashboard to view conference reports.");
-      const roster=await activeRoster(scope);
+      const through=action==="conference_roster"?body.through??day(new Date().toISOString()):to;
+      if(!validDate(through)||through>day(new Date().toISOString()))return error(400,"Choose a current or past report date.");
+      const [current,time]=await Promise.all([activeRoster(scope),semesterTime(scope,through)]);
+      const roster=includeArchived(current,time.rows);
       if(action==="conference_roster")return reply(200,{roster:roster.map((person:any)=>({
-        id:person.id,label:person.name+(roster.filter((p:any)=>p.name===person.name).length>1&&person.username?" · "+person.username:"")
+        id:person.id,label:person.name+(person.archived?" · Archived account":roster.filter((p:any)=>p.name===person.name).length>1&&person.username?" · "+person.username:"")
       })).sort((a:any,b:any)=>a.label.localeCompare(b.label))});
       const person=roster.find((row:any)=>row.id===body.student);
       if(!person)return error(404,"Choose a student on this class roster.");
@@ -159,7 +191,8 @@ Deno.serve(async request=>{
         }
       }
       return reply(200,{name:person.name,from,to,scores,activities:records.length,participationDates:[...participation].sort(),
-        visits:visits.slice(0,8),visitCount:visits.length,testsIncomplete:grades.testsIncomplete});
+        visits:visits.slice(0,8),visitCount:visits.length,testsIncomplete:grades.testsIncomplete,
+        semesterTime:{...time.semester,seconds:time.totals.get(person.id)??0}});
     }
     if(action==="tct_report"||action==="tct_match"){
       if(role!==2||scope!=="a:5")return error(403,"Open the owner dashboard to manage TCT extra credit.");

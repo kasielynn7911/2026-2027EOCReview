@@ -137,6 +137,10 @@ Deno.serve(async(req:Request)=>{
       return send(200,{account:publicAccount(account),items:data});
     }
     if(account.temporary_until)return send(403,{error:"Choose a new password first."});
+    if(action==="activity_tick"){
+      await db.rpc("record_classroom_student_time",{p_scope:"a:"+block,p_student:account.id,p_name:account.first_name}).throwOnError();
+      return send(200,{ok:true});
+    }
     if(action==="save"){
       const {slot,value,revision}=body;
       if(typeof slot!=="string"||!slots.test(slot)||!Number.isSafeInteger(revision)||revision<0||

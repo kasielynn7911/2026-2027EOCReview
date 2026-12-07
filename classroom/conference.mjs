@@ -1,4 +1,5 @@
 import {printReport} from './print-report.mjs';
+import {formatClassroomTime} from './semester-time.mjs?v=1';
 
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/teacher-class-grades';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -34,6 +35,12 @@ export function mountConference({host,headers}){
     if(!current)return;
     report.append(el('h1',title.value.trim()||'Parent Teacher Conference'),
       el('p',current.name+' · '+current.classLabel+' · '+current.from+' to '+current.to));
+    if(current.semesterTime){
+      const {label,from,through,seconds}=current.semesterTime;
+      report.append(el('h2','Semester time on the website'),
+        el('p',label+' · '+formatClassroomTime(seconds)+' · '+from+' to '+through),
+        el('p','Estimated active time in this class from recorded website activity.'));
+    }
     const table=el('table'),head=table.createTHead().insertRow();
     for(const cell of ['Category','Recorded score'])head.append(el('th',cell));
     const categories={assessment:'Assessments',classwork:'Classwork',bellwork:'Bellwork',homework:'Homework'};
@@ -68,12 +75,13 @@ export function mountConference({host,headers}){
     const controller=new AbortController();pending=controller;
     const version=++revision;
     current=null;print.disabled=true;draw();status.textContent='';
+    const previous=student.value;
     if(roster)student.replaceChildren(new Option('Choose a student',''));
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
     try{
       if(roster){
         const rosters=await Promise.all(window.ClassTargets.targets(block).map(async option=>{
-          const data=await send('conference_roster',{},signal,option.value);
+          const data=await send('conference_roster',{through:end.value||day},signal,option.value);
           return data.roster.map(person=>{
             const choice=new Option(person.label+(block.value==='all'?' · '+option.text:''),person.id);
             choice.dataset.classValue=option.value;choice.dataset.classLabel=option.text;
@@ -84,6 +92,9 @@ export function mountConference({host,headers}){
         const choices=rosters.flat();
         student.replaceChildren(new Option('Choose a student',''),...choices);
         if(!choices.length)status.textContent='No students on this roster.';
+        if(previous&&choices.some(choice=>choice.value===previous)){
+          student.value=previous;void load(false);
+        }
         return;
       }
       if(!student.value||!end.value)return;
@@ -96,7 +107,8 @@ export function mountConference({host,headers}){
     }catch(error){if(version===revision&&!controller.signal.aborted)status.textContent=error.message;}
   }
   block.onchange=()=>void load(true);
-  student.onchange=end.onchange=()=>void load(false);
+  student.onchange=()=>void load(false);
+  end.onchange=()=>void load(true);
   function saveAppearance(){
     try{localStorage.setItem(dateKey,JSON.stringify({title:title.value,accent:accent.value}));}catch{}
     draw();

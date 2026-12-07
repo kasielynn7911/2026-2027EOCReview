@@ -62,3 +62,8 @@
 
 @media(min-width:1200px){.dashboard-neon .dashboard-tools:has(>[data-tone=hotpink]){grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(min-width:721px) and (max-width:1199px){.dashboard-neon .dashboard-tools:has(>[data-tone=hotpink]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.dashboard-neon .dashboard-tools>#teacher-semester-time>summary { background:#7ef7ce; color:#11352e; }
+#teacher-semester-time table { width:100%; border-collapse:collapse; }
+#teacher-semester-time :is(th,td) { text-align:left; padding:.4rem; border-bottom:1px solid #bbb; }
+#teacher-semester-time label { display:inline-block; margin:0 .7rem .5rem 0; }
