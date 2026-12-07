@@ -38,7 +38,7 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
     read(result);
     return reply(200,{saved:true});
   }
-  if(!(forTeacher?["status","post","start","close","next","end_set","history","review"]:["status","join","answer","explain"]).includes(command))
+  if(!(forTeacher?["status","post","start","close","next","end_set","reset","history","review"]:["status","join","answer","explain"]).includes(command))
     return fail(403,"This action isn't available for your role.");
   if(!["status","post","history"].includes(command)&&!uuid.test(body.id||""))return fail(400,"Choose a round.");
   if(command==="history"||command==="review"){
@@ -46,7 +46,7 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
     const completed=db.from("quick_challenge_rounds")
       .select("id,question,choices,answer,answer_set,question_number,starts_at,created_at")
       .eq("scope",scope)
-      .or("phase.eq.reveal,and(phase.eq.live,deadline.lte."+now+",or(reasoning_until.is.null,reasoning_until.lte."+now+"))");
+      .or("phase.eq.reveal,and(phase.eq.live,reset_at.is.null,deadline.lte."+now+",or(reasoning_until.is.null,reasoning_until.lte."+now+"))");
     if(command==="history"){
       const offset=body.offset??0;
       if(!Number.isSafeInteger(offset)||offset<0)return fail(400,"Choose a results page.");

@@ -88,3 +88,6 @@ header .dashboard-heading { display: flex; align-items: center; justify-content:
   background:var(--teacher-text-surface) !important;
   color:var(--teacher-textColor) !important;
 }
+
+body.dashboard-neon .teacher-dashboard-header .dashboard-title-block,
+body.dashboard-neon .teacher-dashboard-header .dashboard-title-block :is(h1,div) { color:#fff !important; }

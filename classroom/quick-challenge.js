@@ -83,7 +83,8 @@
       start:state=>state?.phase==='waiting'&&state.joined,
       close:state=>['waiting','arming','live'].includes(state?.phase),
       next:state=>state?.canAdvance,
-      end_set:state=>state?.canAdvance
+      end_set:state=>state?.canAdvance,
+      reset:state=>['waiting','arming','live','reasoning'].includes(state?.phase)||state?.canAdvance
     };
     const past=el('details');past.className='quick-history';
     const pastMenu=el('select'),pastNotice=el('p'),pastView=el('div');
@@ -141,7 +142,12 @@
     const editors=[];
     const seconds=Object.assign(el('input'),{type:'number',min:10,max:59,value:25,required:true});
     const add=button('Add another question',()=>addQuestion(true));
-    const post=Object.assign(el('button','Post questions to this block'),{type:'submit'});
+    let posting=false;
+    const post=button('Post questions to this block',()=>{
+      if(!form.reportValidity())return;
+      posting=true;
+      try{form.requestSubmit();}finally{posting=false;}
+    });
     function updateEditors(){
       const multiple=editors.length>1;
       for(const [index,editor] of editors.entries()){
@@ -243,6 +249,23 @@
     const formActions=el('div');formActions.className='quick-actions';
     formActions.append(add,post);
     form.append(questionList,field('Seconds per question',seconds),formActions);
+    function restoreQuestionSet(draft){
+      questionList.replaceChildren();editors.length=0;
+      for(const question of draft.questions){
+        addQuestion();
+        const editor=editors.at(-1);
+        while(editor.rows.length<question.choices.length)editor.appendChoice();
+        while(editor.rows.length>question.choices.length)editor.rows.pop().wrapper.remove();
+        editor.prompt.value=question.question;
+        const key=question.answers??[question.answer];
+        editor.rows.forEach((row,index)=>{
+          row.answer.value=question.choices[index];
+          row.correct.checked=key.includes(index);
+        });
+        editor.redraw();
+      }
+      seconds.value=String(draft.seconds);
+    }
     if(teacher&&biologyDrafts){
       const drafts=el('fieldset'),menu=el('select'),name=el('input'),draftStatus=el('p');
       name.maxLength=100;draftStatus.setAttribute('role','status');
@@ -251,20 +274,7 @@
         const {draft}=await api('draft_load',{title:menu.value});
         if(editors.some(editor=>editor.prompt.value||editor.rows.some(row=>row.answer.value))&&
           !window.confirm('Replace the questions currently in the editor?'))return;
-        questionList.replaceChildren();editors.length=0;
-        for(const question of draft.questions){
-          addQuestion();
-          const editor=editors.at(-1);
-          while(editor.rows.length<question.choices.length)editor.appendChoice();
-          while(editor.rows.length>question.choices.length)editor.rows.pop().wrapper.remove();
-          editor.prompt.value=question.question;
-          editor.rows.forEach((row,index)=>{
-            row.answer.value=question.choices[index];
-            row.correct.checked=question.answers.includes(index);
-          });
-          editor.redraw();
-        }
-        seconds.value=String(draft.seconds);name.value=draft.title;
+        restoreQuestionSet(draft);name.value=draft.title;
         draftStatus.textContent='Draft loaded into the editor.';
       }));
       const saveDraft=button('Save as draft',()=>void draftTask(async()=>{
@@ -327,6 +337,7 @@
       };
       form.onsubmit=event=>{
         event.preventDefault();
+        if(!posting)return;
         const questions=editors.map(({prompt,rows})=>({
           question:prompt.value,choices:rows.map(row=>row.answer.value),
           answers:rows.flatMap((row,i)=>row.correct.checked?[i]:[])
@@ -344,11 +355,18 @@
     const endSet=button('End question set',()=>{
       if(window.confirm('End this set and keep the results for completed questions?'))void change('end_set');
     });
+    const resetMessage='Reset this Quick Challenge? The current round will close. Completed results will stay in Past questions.';
+    const reset=button('Reset Quick Challenge',()=>{
+      if(window.confirm(resetMessage))void change('reset');
+    });
     const groupButtons=[
       ['start','Start countdown in ready classes'],['close','Close answer choices in all active classes'],
-      ['next','Next question in all ready classes'],['end_set','End question sets in all ready classes']
+      ['next','Next question in all ready classes'],['end_set','End question sets in all ready classes'],
+      ['reset','Reset Quick Challenge in all active classes']
     ].map(([action,label])=>[action,button(label,()=>{
-      if(action!=='end_set'||window.confirm('End the ready question sets and keep completed results?'))void change(action);
+      if(action==='reset'&&!window.confirm('Reset Quick Challenge in all active classes? Completed results will be kept.'))return;
+      if(action==='end_set'&&!window.confirm('End the ready question sets and keep completed results?'))return;
+      void change(action);
     })]);
     groupActions.append(...groupButtons.map(([,control])=>control));
     const picked=new Set();
@@ -359,7 +377,7 @@
     }));
     const lockChoices=button('Lock in selected answers',()=>void change('answer',{choices:[...picked]}));
     optionList.append(...options);
-    actions.append(join,start,close,next,endSet,lockChoices);
+    actions.append(join,start,close,next,endSet,reset,lockChoices);
     function updateClock(){
       const explainSeconds=Math.max(0,Math.ceil((explainTarget-performance.now())/1000));
       if(!explain.hidden){
@@ -447,7 +465,8 @@
       close.textContent=waiting?'Close waiting room':'Close answer choices';
       explain.hidden=teacher||!(live||phase==='reasoning')||!(state.reasoningRemainingMs>0);
       next.hidden=endSet.hidden=!teacher||!state.canAdvance;
-      next.disabled=endSet.disabled=working;
+      next.disabled=endSet.disabled=reset.disabled=working;
+      reset.hidden=!teacher||!groupAvailable.reset(state);
       close.disabled=working;join.disabled=working;post.disabled=working;
       questionList.inert=working;add.disabled=working||editors.length>=20;seconds.disabled=working;
       const signature=JSON.stringify([phase,state.id,state.distribution,state.standings,state.rank,state.yourChoice]);
@@ -500,12 +519,18 @@
             if(!groupAvailable[action]?.(current))return false;
             await api(action,{id:current.id,...data},target);return true;
           });
-          notice.textContent=groups.summary(outcome,action==='post'?'Posted to':'Updated')||'No classes were ready for that action.';
+          notice.textContent=groups.summary(outcome,action==='post'?'Posted to':action==='reset'?'Reset for':'Updated')||'No classes were ready for that action.';
           lastGroupRead=0;
           return;
         }
         const server=await api(action,{id,...data});
-        if(sequence===request)receive(server,time);
+        if(sequence!==request)return;
+        receive(server,time);
+        if(action==='reset'&&server.resetDraft){
+          restoreQuestionSet(server.resetDraft);
+          notice.textContent='Quick Challenge reset. The questions are back in the editor.';
+          void loadHistory();
+        }
       }catch(error){if(sequence===request)notice.textContent=error.message;}
       finally{working=false;if(teacher)section.disabled=false;paint();if(teacher&&section.value==='all')void load();}
     }
