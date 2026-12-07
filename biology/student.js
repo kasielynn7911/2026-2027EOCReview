@@ -136,6 +136,11 @@
       row.append(image,button(game.title,()=>void openGame(game.id)),window.classroomLevelLink('custom:'+game.id,null,classId));
       return row;
     }));
+    window.mountStudentQuickChallenge?.({host:$('games'),studentScope:scope,
+      eligible:()=>Boolean(authorization.get()),headers:()=>({Authorization:'Bearer '+authorization.get()})});
+    void import('../classroom/active-time.mjs?v=1').then(({trackClassroomTime})=>{
+      trackClassroomTime({eligible:()=>Boolean(authorization.get()),send:()=>classRequest('activity_tick')});
+    }).catch(()=>{});
     window.initClassLockInStudent({scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),
       anchor:$('games'),eligible:()=>Boolean(authorization.get())});
     window.initStudentDailyWork({scope:'b:'+classId,headers:()=>({Authorization:'Bearer '+authorization.get()}),

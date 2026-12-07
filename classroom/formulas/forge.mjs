@@ -7,6 +7,12 @@ $('back').href=classId?'../../biology/index.html?class='+encodeURIComponent(clas
 let token='';
 try{if(classId)token=localStorage.getItem('biology-student:'+classId)||'';}catch{}
 const headers=classId?{Authorization:'Bearer '+token}:{};
+if(classId&&token){
+  void Promise.all([import('../active-time.mjs?v=1'),import('../../biology/client.js?v=1')])
+    .then(([{trackClassroomTime}])=>trackClassroomTime({
+      eligible:()=>Boolean(token),send:()=>window.Biology.call('activity_tick',{classId},token)
+    })).catch(()=>{});
+}
 let person={},rounds,index=0,order=[],busy=false,paused=Boolean(classId),checking=false;
 const saved=new Map();
 const status=text=>{$('status').textContent=text;};

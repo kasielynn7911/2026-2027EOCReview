@@ -1,5 +1,5 @@
 import {printReport} from './print-report.mjs';
-import {formatClassroomTime} from './semester-time.mjs?v=1';
+import {formatClassroomTime} from './semester-time.mjs?v=2';
 
 const endpoint='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/teacher-class-grades';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -8,17 +8,19 @@ const button=text=>Object.assign(el('button',text),{type:'button'});
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const dateKey='ttd-conference-appearance-v1';
 
-export function mountConference({host,headers}){
+export function mountConference({host,headers,classes,scopeFor=value=>'a:'+value,visible=()=>location.hash==='#dashboard-conferences'}){
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date());
   const block=el('select'),student=el('select'),end=Object.assign(el('input'),{type:'date',value:day,max:day});
-  block.append(...[['1','Block 1'],['3','Block 3'],['4','Block 4'],['5','TCT']].map(([id,name])=>new Option(name,id)));
-  block.add(new Option('All classes','all'));
+  const sync=()=>window.ClassTargets.populate(block,classes?.options||[['1','Block 1'],['3','Block 3'],['4','Block 4'],['5','TCT']]
+    .map(([id,name])=>new Option(name,id)),block.value||classes?.value);
+  sync();
+  if(classes)new MutationObserver(()=>{sync();open();}).observe(classes,{childList:true,subtree:true});
   const controls=el('div');controls.className='conference-controls';
   const appearance=el('details');appearance.append(el('summary','Customize conference page'));
   const title=Object.assign(el('input'),{maxLength:80,value:'Parent Teacher Conference'});
   const accent=Object.assign(el('input'),{type:'color',value:'#ff72bb'});
   try {
-    const saved=JSON.parse(localStorage.getItem(dateKey)||'{}');
+    const saved=JSON.parse(localStorage.getItem((classes?dateKey+':'+scopeFor(''):dateKey))||'{}');
     if(saved.title)title.value=saved.title;
     if(saved.accent)accent.value=saved.accent;
   } catch {}
@@ -64,7 +66,7 @@ export function mountConference({host,headers}){
   }
   async function send(action,fields,signal,classValue=block.value){
     const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',...headers()},
-      body:JSON.stringify({scope:'a:'+classValue,action,...fields}),cache:'no-store',signal});
+      body:JSON.stringify({scope:scopeFor(classValue),action,...fields}),cache:'no-store',signal});
     const data=await response.json();
     if(!response.ok)throw Error(data.error||'The report is unavailable.');
     return data;
@@ -110,14 +112,16 @@ export function mountConference({host,headers}){
   student.onchange=()=>void load(false);
   end.onchange=()=>void load(true);
   function saveAppearance(){
-    try{localStorage.setItem(dateKey,JSON.stringify({title:title.value,accent:accent.value}));}catch{}
+    try{localStorage.setItem((classes?dateKey+':'+scopeFor(''):dateKey),JSON.stringify({title:title.value,accent:accent.value}));}catch{}
     draw();
   }
   title.oninput=accent.oninput=saveAppearance;
   print.onclick=()=>printReport(report,title.value,accent.value);
-  const open=()=>{if(!host.closest('#app').hidden&&location.hash==='#dashboard-conferences')void load(true);else{
+  const open=()=>{if(!host.closest('#app').hidden&&visible())void load(true);else{
     pending?.abort();revision++;current=null;student.replaceChildren();print.disabled=true;draw();
   }};
   new MutationObserver(open).observe(host.closest('#app'),{attributes:true,attributeFilter:['hidden']});
-  window.addEventListener('hashchange',open);open();
+  window.addEventListener('hashchange',open);
+  host.closest('details')?.addEventListener('toggle',open);
+  open();
 }

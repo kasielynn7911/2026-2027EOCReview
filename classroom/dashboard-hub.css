@@ -67,3 +67,8 @@
 #teacher-semester-time table { width:100%; border-collapse:collapse; }
 #teacher-semester-time :is(th,td) { text-align:left; padding:.4rem; border-bottom:1px solid #bbb; }
 #teacher-semester-time label { display:inline-block; margin:0 .7rem .5rem 0; }
+
+#teacher-conference .conference-controls { display:flex; flex-wrap:wrap; align-items:end; gap:.6rem; }
+#teacher-conference .conference-report h1 { border-top:4px solid var(--conference-accent,#ff72bb); padding-top:.5rem; }
+#teacher-conference .conference-report table { width:100%; border-collapse:collapse; }
+#teacher-conference .conference-report :is(td,th) { border-bottom:1px solid #bbb; padding:.4rem; text-align:left; }

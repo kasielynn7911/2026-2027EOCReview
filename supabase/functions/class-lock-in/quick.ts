@@ -1,4 +1,4 @@
-const room=/^a:[1345]$/;
+const room=/^(?:a:[1345]|b:[a-f0-9-]{36})$/i;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 function selections(value:unknown,limit:number):number[]|null {
   if(!Array.isArray(value)||value.length<1||value.length>limit||new Set(value).size!==value.length
@@ -11,6 +11,33 @@ export async function quickRequest({db,scope,action,body,forTeacher,person,read,
   const fail=(status:number,error:string)=>reply(status,{error});
   const command=action.slice("quick_".length);
   if(!room.test(scope))return fail(400,"Choose a specific block.");
+  if(command.startsWith("draft_")){
+    if(!forTeacher||!scope.startsWith("b:"))return fail(403,"Sign in to the Biology teacher dashboard.");
+    const table=()=>db.from("biology_quick_drafts");
+    if(command==="draft_list")return reply(200,{drafts:read(await table().select("title").eq("scope",scope).order("title"))});
+    const title=clean(body.title,100);
+    if(!title)return fail(400,"Name your draft.");
+    if(command==="draft_load"){
+      const draft=read(await table().select("title,questions,seconds").eq("scope",scope).eq("title",title).maybeSingle());
+      return draft?reply(200,{draft}):fail(404,"This draft is unavailable.");
+    }
+    if(command!=="draft_save")return fail(400,"Choose a draft action.");
+    const {questions,seconds}=body;
+    if(!Number.isInteger(seconds)||seconds<10||seconds>59||!Array.isArray(questions)||!questions.length||questions.length>20||
+      questions.some(q=>!q||typeof q.question!=="string"||q.question.length>1600||
+        !Array.isArray(q.choices)||q.choices.length<2||q.choices.length>8||
+        q.choices.some((choice:unknown)=>typeof choice!=="string"||choice.length>400)||
+        !Array.isArray(q.answers)||q.answers.length>q.choices.length||new Set(q.answers).size!==q.answers.length||
+        q.answers.some((answer:unknown)=>!Number.isInteger(answer)||Number(answer)<0||Number(answer)>=q.choices.length)))
+      return fail(400,"Check the questions, choices, and timer.");
+    if(!questions.some(q=>q.question.trim()||q.choices.some((choice:string)=>choice.trim())))
+      return fail(400,"Start writing a question before saving a draft.");
+    const payload={scope,title,questions,seconds};
+    const result=body.replace===true?await table().upsert(payload):await table().insert(payload);
+    if(result.error?.code==="23505")return fail(409,"A draft with that name already exists.");
+    read(result);
+    return reply(200,{saved:true});
+  }
   if(!(forTeacher?["status","post","start","close","next","end_set","history","review"]:["status","join","answer","explain"]).includes(command))
     return fail(403,"This action isn't available for your role.");
   if(!["status","post","history"].includes(command)&&!uuid.test(body.id||""))return fail(400,"Choose a round.");

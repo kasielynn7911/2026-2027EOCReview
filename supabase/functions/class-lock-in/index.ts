@@ -193,7 +193,9 @@ Deno.serve(async request=>{
     let person=null;
     if(typeof action==="string"&&action.startsWith("quick_")){
       if(forTeacher){
-        if(!await teacher(request,scope,true))return error(403,"Sign in as Ms. Young to manage Quick Challenge.");
+        if(!await teacher(request,scope,true))return error(403,"Sign in to the teacher dashboard to manage Quick Challenge.");
+        if(scope.startsWith("b:")&&!read(await db.from("biology_classes").select("id").eq("id",scope.slice(2)).maybeSingle()))
+          return error(404,"Choose an existing Biology class.");
       }else{
         person=await student(request,scope);
         if(!person)return error(401,"Sign in to your class dashboard.");

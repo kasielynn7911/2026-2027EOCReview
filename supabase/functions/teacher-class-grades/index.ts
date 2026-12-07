@@ -110,7 +110,8 @@ async function recordsFor(request:Request,scope:string,from:string,to:string){
       student:row.student,name:names.get(row.student),day:row.day,category:row.category,
       activity:row.category,earned:Number(row.percent),possible:100
     }));
-    const tests=await testResults(result.tests,Number(scope.slice(2)),request.headers.get("x-teacher-browser")||"",from,to);
+    const tests=scope.startsWith("b:")?{grades:[],incomplete:false}:
+      await testResults(result.tests,Number(scope.slice(2)),request.headers.get("x-teacher-browser")||"",from,to);
     const grades=resolveAliases(enrolled,[...result.records,...tests.grades,...entered],aliases);
     return {...grades,testsIncomplete:tests.incomplete};
 }
@@ -143,7 +144,6 @@ Deno.serve(async request=>{
     const role=await teacher(request,scope);
     if(!role)return error(401,"Sign in to the teacher dashboard to view grades.");
     if(action==="semester_time"){
-      if(!scope.startsWith("a:"))return error(400,"Choose an Algebra I class.");
       if(!validDate(body.through)||body.through>day(new Date().toISOString()))
         return error(400,"Choose a current or past semester.");
       const [current,{semester,totals,rows}]=await Promise.all([activeRoster(scope),semesterTime(scope,body.through)]);
@@ -153,7 +153,7 @@ Deno.serve(async request=>{
       return reply(200,{semester,students});
     }
     if(action==="conference_roster"||action==="conference_report"){
-      if(role!==2||!scope.startsWith("a:"))return error(403,"Open the owner dashboard to view conference reports.");
+      if(scope.startsWith("a:")&&role!==2)return error(403,"Open the owner dashboard to view conference reports.");
       const through=action==="conference_roster"?body.through??day(new Date().toISOString()):to;
       if(!validDate(through)||through>day(new Date().toISOString()))return error(400,"Choose a current or past report date.");
       const [current,time]=await Promise.all([activeRoster(scope),semesterTime(scope,through)]);

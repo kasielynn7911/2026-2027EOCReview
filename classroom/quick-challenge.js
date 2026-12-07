@@ -29,7 +29,7 @@
     }
     figure.append(bars);return figure;
   }
-  function mount({host,classes,eligible,headers,studentScope}){
+  function mount({host,classes,eligible,headers,studentScope,scopeFor=value=>'a:'+value,biologyDrafts=false}){
     const teacher=Boolean(classes);
     const panel=el('details');panel.className='panel quick-challenge';
     panel.id=teacher?'teacher-quick-challenge':'student-quick-challenge';
@@ -60,7 +60,7 @@
     if(teacher)host.append(panel);else host.before(panel);
 
     let state={phase:'idle'},working=false,polling=false,request=0,target=0,explainTarget=0,previous='',previousSecond=null;
-    const scope=()=>teacher?'a:'+section.value:studentScope;
+    const scope=()=>teacher?scopeFor(section.value):studentScope;
     const api=(action,data={},target=scope())=>call(target,'quick_'+action,{teacher,...data},headers());
     function closeSection(){
       panel.open=false;summary.focus();summary.scrollIntoView({block:'nearest'});
@@ -236,17 +236,87 @@
         (editors[index]?.prompt||editors.at(-1)?.prompt)?.focus();
       });
       group.append(legend,field('Question text',prompt),choices,addChoice,palette,remove);
-      editors.push({group,legend,prompt,rows,remove});
+      editors.push({group,legend,prompt,rows,remove,appendChoice,redraw});
       questionList.append(group);updateEditors();
       if(focus)prompt.focus();
     }
     const formActions=el('div');formActions.className='quick-actions';
     formActions.append(add,post);
     form.append(questionList,field('Seconds per question',seconds),formActions);
+    if(teacher&&biologyDrafts){
+      const drafts=el('fieldset'),menu=el('select'),name=el('input'),draftStatus=el('p');
+      name.maxLength=100;draftStatus.setAttribute('role','status');
+      const loadDraft=button('Load selected draft',()=>void draftTask(async()=>{
+        if(!menu.value||section.value==='all')return;
+        const {draft}=await api('draft_load',{title:menu.value});
+        if(editors.some(editor=>editor.prompt.value||editor.rows.some(row=>row.answer.value))&&
+          !window.confirm('Replace the questions currently in the editor?'))return;
+        questionList.replaceChildren();editors.length=0;
+        for(const question of draft.questions){
+          addQuestion();
+          const editor=editors.at(-1);
+          while(editor.rows.length<question.choices.length)editor.appendChoice();
+          while(editor.rows.length>question.choices.length)editor.rows.pop().wrapper.remove();
+          editor.prompt.value=question.question;
+          editor.rows.forEach((row,index)=>{
+            row.answer.value=question.choices[index];
+            row.correct.checked=question.answers.includes(index);
+          });
+          editor.redraw();
+        }
+        seconds.value=String(draft.seconds);name.value=draft.title;
+        draftStatus.textContent='Draft loaded into the editor.';
+      }));
+      const saveDraft=button('Save as draft',()=>void draftTask(async()=>{
+        const title=name.value.trim();
+        if(!title)throw Error('Name your draft first.');
+        const payload={title,seconds:Number(seconds.value),questions:editors.map(({prompt,rows})=>({
+          question:prompt.value,choices:rows.map(row=>row.answer.value),
+          answers:rows.flatMap((row,index)=>row.correct.checked?[index]:[])
+        }))};
+        const targets=groups.targets(section);
+        const draftsByClass=await Promise.all(targets.map(async option=>({
+          value:option.value,...await api('draft_list',{},scopeFor(option.value))
+        })));
+        const replaces=new Set(draftsByClass.filter(item=>item.drafts.some(draft=>draft.title===title)).map(item=>item.value));
+        if(replaces.size&&!window.confirm('Replace the draft named “'+title+'” in '+replaces.size+' class(es)?'))return;
+        const outcome=await groups.apply(section,value=>api('draft_save',{...payload,replace:replaces.has(value)},scopeFor(value)));
+        await refreshDrafts(title);
+        draftStatus.textContent=groups.summary(outcome,'Saved privately for');
+      }));
+      let draftBusy=false,draftRead=0;
+      async function draftTask(task){
+        if(working||draftBusy||!eligible()||!section.value)return;
+        draftBusy=true;section.disabled=true;
+        loadDraft.disabled=saveDraft.disabled=true;
+        try{await task();}
+        catch(error){draftStatus.textContent=error.message;}
+        finally{draftBusy=false;section.disabled=false;saveDraft.disabled=false;loadDraft.disabled=!menu.value;}
+      }
+      async function refreshDrafts(selected=''){
+        const version=++draftRead,target=section.value;
+        menu.replaceChildren(new Option('Choose a draft',''));loadDraft.disabled=true;
+        if(target==='all'){draftStatus.textContent='Save a copy to all classes, or select one class to load a draft.';return;}
+        if(!target||!panel.open||!eligible())return;
+        try{
+          const {drafts}=await api('draft_list');
+          if(version!==draftRead)return;
+          menu.append(...drafts.map(draft=>new Option(draft.title,draft.title)));
+          if(drafts.some(draft=>draft.title===selected))menu.value=selected;
+          loadDraft.disabled=draftBusy||!menu.value;
+          draftStatus.textContent=drafts.length?'':'No private drafts saved for this class.';
+        }catch(error){if(version===draftRead)draftStatus.textContent=error.message;}
+      }
+      menu.addEventListener('change',()=>{loadDraft.disabled=draftBusy||!menu.value;});
+      section.addEventListener('change',()=>void refreshDrafts());
+      panel.addEventListener('toggle',()=>{if(panel.open)void refreshDrafts();});
+      drafts.append(el('legend','Private drafts'),field('Saved draft',menu),field('Draft name',name),loadDraft,saveDraft,draftStatus);
+      form.prepend(drafts);
+    }
     if(teacher){
       body.prepend(field('Class',section),form);addQuestion();
       function classesChanged(){
-        const available=[...classes.options].filter(option=>blocks.includes(option.value));
+        const available=[...classes.options].filter(option=>biologyDrafts?/^[a-f0-9-]{36}$/i.test(option.value):blocks.includes(option.value));
         const desired=section.value||classes.value;
         groups.populate(section,available,desired);
       }
@@ -403,7 +473,7 @@
         if(allClasses){
           lastGroupRead=Date.now();
           const views=await Promise.all(groups.targets(section).map(async option=>{
-            try{return [option.value,await api('status',{},'a:'+option.value)];}
+            try{return [option.value,await api('status',{},scopeFor(option.value))];}
             catch(error){return [option.value,{error:error.message}];}
           }));
           if(sequence===request){groupState=new Map(views);paint();}
@@ -424,7 +494,7 @@
       try{
         if(teacher&&section.value==='all'){
           const outcome=await groups.apply(section,async value=>{
-            const target='a:'+value;
+            const target=scopeFor(value);
             if(action==='post'){await api(action,data,target);return true;}
             const current=await api('status',{},target);
             if(!groupAvailable[action]?.(current))return false;
@@ -446,6 +516,7 @@
     paint();
   }
   window.mountTeacherQuickChallenge=mount;
+  window.mountStudentQuickChallenge=mount;
   const anchor=document.getElementById('student-tests');
   const block=new URLSearchParams(location.search).get('block'),account=window.tomcatStudent;
   if(anchor&&account&&blocks.includes(block))void account.ready.then(()=>mount({host:anchor,studentScope:'a:'+block,

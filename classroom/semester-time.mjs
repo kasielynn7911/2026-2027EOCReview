@@ -10,7 +10,7 @@ export function formatClassroomTime(seconds){
   return [hours?hours+'h':'',remaining?remaining+'m':''].filter(Boolean).join(' ');
 }
 
-export function mountSemesterTime({host,headers,signedIn,classes}){
+export function mountSemesterTime({host,headers,signedIn,classes,scopeFor=value=>'a:'+value}){
   const groups=window.ClassTargets, panel=el('details'), controls=el('div');
   panel.id='teacher-semester-time';
   panel.className='panel';
@@ -55,7 +55,7 @@ export function mountSemesterTime({host,headers,signedIn,classes}){
         const response=await fetch(endpoint,{method:'POST',cache:'no-store',
           signal:AbortSignal.any([request.signal,AbortSignal.timeout(12000)]),
           headers:{'Content-Type':'application/json',...headers()},
-          body:JSON.stringify({action:'semester_time',scope:'a:'+option.value,through})});
+          body:JSON.stringify({action:'semester_time',scope:scopeFor(option.value),through})});
         const data=await response.json();
         if(!response.ok)throw Error(data.error||'Time totals could not be loaded.');
         return {label:option.text,data};

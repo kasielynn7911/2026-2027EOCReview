@@ -48,7 +48,7 @@ function draft(game:any){
   return questions.every(Boolean)?{title,theme,questions}:null;
 }
 const classes=()=>db.from("biology_classes").select("id,name").order("name");
-const publicActions=new Set(["catalog","register","login","play","answer","student_logout","change_password"]);
+const publicActions=new Set(["catalog","register","login","play","answer","student_logout","change_password","activity_tick"]);
 
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
@@ -99,6 +99,10 @@ Deno.serve(async req=>{
       const session=await auth(req);
       const student=session?.biology_students;
       if(!student||student.class_id!==classId)return fail(401,"Sign in to your account for this class.");
+      if(action==="activity_tick"){
+        checked(await db.rpc("record_classroom_student_time",{p_scope:"b:"+classId,p_student:student.id,p_name:student.username}));
+        return reply(200,{ok:true});
+      }
       if(action==="student_logout"){
         checked(await db.from("biology_student_sessions").delete().eq("token_hash",await digest(bearer(req))));
         return reply(200,{ok:true});

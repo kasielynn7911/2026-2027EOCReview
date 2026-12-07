@@ -512,10 +512,10 @@ const conference=document.createElement('section');
 conference.id='conference-workspace';
 $('#app').append(conference);
 window.organizeTeacherDashboard({activityShelf});
-void import('./classroom/semester-time.mjs?v=1').then(({mountSemesterTime})=>mountSemesterTime({
+void import('./classroom/semester-time.mjs?v=2').then(({mountSemesterTime})=>mountSemesterTime({
   host:$('#dashboard-tools'),headers:teacherHeaders,signedIn:()=>Boolean(credential()),classes:activityShelf.block
 }));
-void import('./classroom/conference.mjs?v=3').then(({mountConference})=>mountConference({host:conference,headers:teacherHeaders}));
+void import('./classroom/conference.mjs?v=4').then(({mountConference})=>mountConference({host:conference,headers:teacherHeaders}));
 window.initTeacherSettings?.({openHallPass:hallPass.openSettings,
   adminSharing:window.makeAdministratorSharing?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())}),
   notifications:window.makeNotificationSettings?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})});

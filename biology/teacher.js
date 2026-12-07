@@ -56,6 +56,16 @@
     window.initTeacherDailyWork({headers:()=>({Authorization:'Bearer '+authorization.get()}),
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,
       mount:tools,subject:'biology',standards:library.standards});
+    const toolsOptions={headers:()=>({Authorization:'Bearer '+authorization.get()}),
+      signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value};
+    window.mountTeacherQuickChallenge?.({host:tools,eligible:toolsOptions.signedIn,biologyDrafts:true,...toolsOptions});
+    void import('../classroom/semester-time.mjs?v=2').then(({mountSemesterTime})=>
+      mountSemesterTime({host:tools,...toolsOptions})).catch(showError);
+    const conferences=el('details');conferences.className='panel';conferences.id='teacher-conference';
+    const report=el('div');report.className='dashboard-tool-content';
+    conferences.append(el('summary','Parent Teacher Conference'),report);tools.append(conferences);
+    void import('../classroom/conference.mjs?v=4').then(({mountConference})=>
+      mountConference({host:report,visible:()=>conferences.open,...toolsOptions})).catch(showError);
     const makeup=el('section');makeup.className='panel';makeup.append(el('h2','Make-up work'));tools.after(makeup);
     const rosters=window.mountClassroomRoster({headers:()=>({Authorization:'Bearer '+authorization.get()}),
       signedIn:()=>Boolean(authorization.get()),classes:controlClass,scopeFor:value=>'b:'+value,rosterMount:tools,makeupMount:makeup});
@@ -76,6 +86,13 @@
     makeup.after(standardsPanel);
     app.hidden=false;
     $('teacher-lesson-shortcut').hidden=false;
+    const gradesShortcut=$('teacher-grades-shortcut');
+    gradesShortcut.hidden=false;
+    gradesShortcut.addEventListener('click',()=>{
+      rosters.panel.open=true;
+      const grades=$('teacher-grades');
+      if(grades){grades.open=true;grades.scrollIntoView({block:'start'});}
+    });
     status.textContent='';
   }catch(error){showError(error);return;}
 
