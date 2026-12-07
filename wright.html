@@ -27,6 +27,164 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 .table-wrap{overflow:auto;max-height:58vh}code{font-size:13px} .pill{background:#e5f3f4;border-radius:99px;padding:4px 9px}
 a{color:#09646c}#access{max-width:700px}
 dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-radius:14px;padding:20px}dialog::backdrop{background:#24113480}#live-answer-items li{margin-bottom:12px}#live-answer-items p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}</style><link rel="stylesheet" href="./teacher-appearance.css?v=7"><link rel="stylesheet" href="./classroom/teacher-grades.css?v=3">
+<script>
+'use strict';
+window.initTeacherStudentAccounts = ({headers, signedIn, fixedBlock}) => {
+  const api='https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/tomcat-student-account';
+  const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
+  const panel=el('details');
+  panel.className='panel dashboard-dropdown';
+  panel.id='student-accounts';
+  const title=el('summary','Student usernames and password resets');
+  const label=el('label','Class ');
+  const block=el('select');
+  for(const [value,name] of [[1,'Block 1'],[3,'Block 3'],[4,'Block 4'],[5,'TCT']]){
+    if(!fixedBlock||value===fixedBlock)block.add(new Option(name,value));
+  }
+  if(!fixedBlock)block.add(new Option('All classes','all'));
+  else {block.value=String(fixedBlock);block.disabled=true;}
+  label.append(block);
+  const status=el('p');
+  status.setAttribute('role','status');
+  const refresh=el('button','Refresh usernames');
+  refresh.type='button';
+  const studentLink=el('a','Open student sign-in');
+  studentLink.target='_blank';studentLink.rel='noopener';
+  const result=el('div');
+  const roster=el('ul');
+  panel.append(title,el('p','Find a student’s username, issue a temporary password, or set a new password for their index card.'),label,refresh,studentLink,status,result,roster);
+  const app=document.getElementById('app');
+  if(fixedBlock)app.prepend(panel);else app.append(panel);
+  panel.open=location.hash==='#student-accounts';
+  let version=0, resetting=false,requesting=false,signature='',hideTimer,activeFeedback;
+  function hidePassword(){
+    clearTimeout(hideTimer);
+    activeFeedback?.replaceChildren();
+    activeFeedback=null;
+    result.replaceChildren();
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)hidePassword();});
+  async function request(action,target,fields={}) {
+    const response=await fetch(api,{method:'POST',cache:'no-store',headers:headers(),
+      signal:AbortSignal.timeout(9000),body:JSON.stringify({action,block:Number(target),...fields})});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Student accounts are unavailable.');
+    return data;
+  }
+  function draw(students,target) {
+    hidePassword();
+    roster.replaceChildren();
+    if(!students.length){roster.append(el('li','No one in this block has created a username and password yet. Students can choose Create an account from their class link.'));return;}
+    for(const student of students){
+      const row=el('li');
+      row.className='row';
+      const reset=el('button','Reset password');
+      reset.type='button';
+      reset.setAttribute('aria-label','Reset password for '+student.username);
+      const card=el('button','Set card password');
+      card.type='button';
+      card.setAttribute('aria-label','Set card password for '+student.username);
+      const feedback=el('div');
+      feedback.style.flexBasis='100%';
+      feedback.setAttribute('role','status');
+      const showMessage=message=>feedback.replaceChildren(el('p',message));
+      const openConfirmation=durable=>{
+        if(resetting){if(activeFeedback!==feedback)showMessage('A password reset is already in progress.');return;}
+        hidePassword();
+        if(!signedIn()){showMessage('Your owner sign-in expired. Refresh this page and sign in again.');return;}
+        activeFeedback=feedback;
+        const who=student.username+(student.classLabel?' in '+student.classLabel:'');
+        const message=durable
+          ? 'Set a new card password for '+who+'? This replaces their password and signs them out. Stop projecting before you continue.'
+          : 'Issue a temporary password for '+who+'? This signs them out. Stop projecting before you continue.';
+        const confirmButton=el('button',durable?'Confirm card password':'Confirm temporary reset');
+        const cancel=el('button','Cancel');
+        confirmButton.type=cancel.type='button';
+        cancel.onclick=()=>{hidePassword();(durable?card:reset).focus();};
+        confirmButton.onclick=async()=>{
+          if(resetting)return;
+          if(!signedIn()){showMessage('Your owner sign-in expired. Refresh this page and sign in again.');return;}
+          const current=version;
+          resetting=true;reset.disabled=card.disabled=true;
+          showMessage('Setting password…');
+          try {
+            const data=await request(durable?'teacher_set_card_password':'teacher_reset',student.block||target,{id:student.id});
+            if(current!==version||!panel.open||activeFeedback!==feedback)return;
+            if(!signedIn()||document.hidden){showMessage('The page is no longer active. Return to your private dashboard before trying again.');return;}
+            const password=durable?data.cardPassword:data.temporaryPassword;
+            if(typeof password!=='string'||!password)throw Error('The new password could not be shown.');
+            const code=el('input');
+            code.type='text';code.readOnly=true;code.value=password;
+            code.autocomplete='off';code.spellcheck=false;
+            code.setAttribute('aria-label',(durable?'Card password for ':'Temporary password for ')+student.username);
+            const hide=el('button','Hide password');
+            hide.type='button';hide.onclick=hidePassword;
+            const note=durable?'Write this password on the student’s index card. It will only appear once.':'Give this password to the student privately. It expires in 24 hours.';
+            feedback.replaceChildren(el('p',note),code,hide);
+            hideTimer=setTimeout(hidePassword,120000);
+            code.focus();code.select();
+          } catch(error) {
+            if(current===version&&activeFeedback===feedback)showMessage(error.message||'The reset failed. Try again.');
+          } finally {resetting=false;reset.disabled=card.disabled=false;}
+        };
+        feedback.replaceChildren(el('p',message),confirmButton,cancel);
+        confirmButton.focus();
+      };
+      reset.addEventListener('click',()=>openConfirmation(false));
+      card.addEventListener('click',()=>openConfirmation(true));
+      row.append(el('span',student.firstName+' · '+student.username+(student.classLabel?' · '+student.classLabel:'')),reset,card,feedback);
+      roster.append(row);
+    }
+  }
+  async function load(manual=false){
+    if(requesting||!panel.open||!signedIn())return;
+    const current=version,target=block.value;
+    requesting=true;refresh.disabled=true;
+    if(manual||!signature)status.textContent='Checking for student accounts…';
+    try{
+      const listings=await Promise.all(window.ClassTargets.targets(block).map(async option=>{
+        const data=await request('teacher_list',option.value);
+        return data.students.map(student=>({...student,block:option.value,classLabel:target==='all'?option.text:''}));
+      }));
+      const data={students:listings.flat()};
+      if(current!==version||!signedIn()||!panel.open)return;
+      const next=JSON.stringify(data.students);
+      if(next!==signature){draw(data.students,target);signature=next;}
+      status.textContent=data.students.length?
+        data.students.length+' registered '+(data.students.length===1?'student':'students')+'.':'';
+    }catch(error){if(current===version)status.textContent=error.message;}
+    finally{
+      requesting=false;refresh.disabled=false;
+      if(current!==version&&panel.open)void load(true);
+    }
+  }
+  function resetView(){
+    version++;signature='';
+    hidePassword();roster.replaceChildren();status.textContent='';
+    studentLink.hidden=block.value==='all';
+    if(!studentLink.hidden)studentLink.href='classroom/?block='+block.value;
+    if(panel.open)void load(true);
+  }
+  studentLink.href='classroom/?block='+block.value;
+  block.addEventListener('change',resetView);
+  panel.addEventListener('toggle',resetView);
+  refresh.addEventListener('click',()=>void load(true));
+  setInterval(()=>{
+    if(!document.hidden&&panel.getClientRects().length)void load();
+  },5000);
+  document.getElementById('lock')?.addEventListener('click',()=>{
+    version++;panel.open=false;hidePassword();roster.replaceChildren();
+  });
+  // Direct links may open before the dashboard restores the remembered browser.
+  if(panel.open){
+    const observer=new MutationObserver(()=>{
+      if(signedIn()){observer.disconnect();void load();}
+    });
+    observer.observe(document.getElementById('app'),{attributes:true,attributeFilter:['hidden']});
+    void load();
+  }
+};
+</script>
 </head>
 <body data-appearance-key="tomcat-mr-wright-appearance-v1"><header><div>TOMCAT ALGEBRA I • PRIVATE RESULTS</div><h1>Mr. Wright’s Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div><img id="dashboard-banner" alt="" hidden><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="standards-summary-shortcut" type="button" data-open-standards aria-controls="standards-summary">Standards summary</button> <button id="teacher-grades-shortcut" type="button" data-open-teacher-grades aria-controls="teacher-grades" hidden>Grades</button></header>
 <main>
@@ -484,6 +642,7 @@ const records=visible();const cols=['student_code','block','review_day','score',
 const clean=x=>{const v=String(x??'');return '"'+(/^[=+\-@]/.test(v)?"'":"")+v.replaceAll('"','""')+'"'};
 const csv=[cols.join(','),...records.map(r=>cols.map(c=>clean(c==='answers'?(Number(r.review_day)>=6?JSON.stringify(r.answers||[]):(r.answers||[]).join('|')):r[c])).join(','))].join('\r\n');
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='tomcat_eoc_results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+window.initTeacherStudentAccounts({headers:teacherHeaders,signedIn:()=>Boolean(credential()),fixedBlock:3});
 const resetRacePanel=window.initTomcatRace?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())})??(()=>{});
 window.initWinterLeague?.({headers:teacherHeaders,signedIn:()=>Boolean(credential())});
 const activityShelf=window.initTeacherActivityTiles?.({headers:teacherHeaders});
