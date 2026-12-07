@@ -1,0 +1,29 @@
+
+/* Student classroom shortcuts use the teacher dashboard's colored-card language. */
+#student-dashboard-tiles {
+ box-sizing:border-box; width:min(100% - 2rem,1120px); margin:.75rem auto 1.35rem;
+ color:#21182e; padding:clamp(.8rem,2.5vw,1.35rem); border-radius:1.2rem;
+ background:#e9f8fb; border:1px solid #bedce4; box-shadow:0 4px 18px #18283b18;
+}
+#student-dashboard-tiles[hidden], #student-dashboard-tiles [hidden],
+html[data-bellwork-first] #student-dashboard-tiles {display:none!important}
+#student-dashboard-tiles h1 {font:inherit; font-size:clamp(1.32rem,3vw,1.85rem); font-weight:800; margin:.05rem 0 .22rem}
+#student-dashboard-tiles p {margin:0 0 .85rem; color:#3f3555}
+#student-dashboard-tiles .student-tile-grid {
+ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.7rem;
+ margin:0; padding:0; list-style:none
+}
+#student-dashboard-tiles .student-tile-grid li {min-width:0;margin:0;padding:0;list-style:none}
+#student-dashboard-tiles .student-tile-link {
+ box-sizing:border-box; display:flex; align-items:center; gap:.45rem; width:100%; min-height:3.75rem;
+ padding:.65rem .75rem; border:1px solid #25193d55; border-radius:.85rem; color:#23182f;
+ background:var(--student-tile-color,#a4f6e9); font:inherit; font-weight:760; text-align:left;
+ white-space:normal; overflow-wrap:anywhere; box-shadow:0 2px 3px #24143615; cursor:pointer;
+}
+#student-dashboard-tiles .student-tile-link:hover {box-shadow:0 3px 8px #24143636; filter:saturate(1.2)}
+#student-dashboard-tiles .student-tile-link:focus-visible {outline:3px solid #301052; outline-offset:2px}
+#student-dashboard-tiles .student-tile-link span:first-child {font-size:.88rem; flex:none}
+html[data-student-dashboard-tiles] main > .hero{display:none}
+.student-tile-target{scroll-margin-top:1rem}
+@media(max-width:835px){#student-dashboard-tiles .student-tile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:590px){#student-dashboard-tiles{width:calc(100% - 1rem)}#student-dashboard-tiles .student-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}#student-dashboard-tiles .student-tile-link{min-height:3.2rem;padding:.52rem .58rem;font-size:.92rem}}
