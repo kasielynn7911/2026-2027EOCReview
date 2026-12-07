@@ -42,7 +42,10 @@ window.initTeacherStudentAccounts = ({headers, signedIn, allowedBlocks}) => {
     if(!allowedBlocks||allowedBlocks.includes(value))block.add(new Option(name,value));
   }
   if(!allowedBlocks)block.add(new Option('All classes','all'));
-  else block.value=String(allowedBlocks[0]);
+  else {
+    const wanted=Number(new URLSearchParams(location.search).get('passwordBlock'));
+    block.value=String(allowedBlocks.includes(wanted)?wanted:allowedBlocks[0]);
+  }
   label.append(block);
   const status=el('p');
   status.setAttribute('role','status');
@@ -54,7 +57,23 @@ window.initTeacherStudentAccounts = ({headers, signedIn, allowedBlocks}) => {
   const roster=el('ul');
   panel.append(title,el('p','Find a student’s username, issue a temporary password, or set a new password for their index card.'),label,refresh,studentLink,status,result,roster);
   const app=document.getElementById('app');
-  if(allowedBlocks)app.prepend(panel);else app.append(panel);
+  if(allowedBlocks){
+    const grid=document.getElementById('dashboard-tools')||app;
+    panel.dataset.dashboardColored='';
+    panel.style.setProperty('--dashboard-tile-color','#87ffdc');
+    panel.style.setProperty('--dashboard-tile-ink','#162e2a');
+    grid.prepend(panel);
+    const shortcut=el('button','Student password resets');
+    shortcut.type='button';
+    shortcut.style.background='#87ffdc';shortcut.style.color='#162e2a';
+    const header=document.querySelector('.dashboard-header-actions')||document.querySelector('header');
+    header?.append(shortcut);
+    const jumpTo=()=>{if(app.hidden)return;panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));};
+    shortcut.onclick=jumpTo;
+    const ready=()=>{shortcut.hidden=app.hidden;if(!app.hidden&&location.hash==='#student-accounts')jumpTo();};
+    new MutationObserver(ready).observe(app,{attributes:true,attributeFilter:['hidden']});
+    ready();
+  }else app.append(panel);
   panel.open=location.hash==='#student-accounts';
   let version=0, resetting=false,requesting=false,signature='',hideTimer,activeFeedback;
   function hidePassword(){
