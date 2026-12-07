@@ -1,0 +1,72 @@
+.dashboard-tools>details#teacher-rosters{--ttd-default-tile:#a8ff9f}
+.dashboard-tools>details#teacher-bellwork{--ttd-default-tile:#f9f87b}
+.dashboard-tools>details#teacher-exit-ticket{--ttd-default-tile:#ffb47c}
+.dashboard-tools>details#teacher-video{--ttd-default-tile:#99d8ff}
+.dashboard-tools>details#teacher-guided-notes{--ttd-default-tile:#ff8278}
+.dashboard-tools>details#teacher-agenda{--ttd-default-tile:#f770df}
+.dashboard-tools>details#teacher-quick-challenge{--ttd-default-tile:#c4aff6}
+.dashboard-tools>details#teacher-lesson{--ttd-default-tile:#ff6dc7}
+.dashboard-tools>details#teacher-independent-lesson{--ttd-default-tile:#87ffdc}
+.dashboard-tools>details#teacher-game-builder{--ttd-default-tile:#63f5e3}
+.dashboard-tools>details#teacher-hall-pass{--ttd-default-tile:#f3ff6b}
+.dashboard-tools>details#teacher-games{--ttd-default-tile:#84caff}
+.dashboard-tools>details#teacher-results{--ttd-default-tile:#a2fca5}
+.dashboard-tools>details#teacher-makeup{--ttd-default-tile:#ffb878}
+.dashboard-tools>details#teacher-standards{--ttd-default-tile:#75f5e0}
+.dashboard-tools>details#teacher-conference{--ttd-default-tile:#ff8ad6}
+.dashboard-tools>details#teacher-tests{--ttd-default-tile:#ffc078}
+.dashboard-tools>details#teacher-activity{--ttd-default-tile:#e4beff}
+.dashboard-tools>details#teacher-semester-time{--ttd-default-tile:#7ef7ce}
+.dashboard-tools>details#teacher-weekly-lesson-plan{--ttd-default-tile:#b2ff09}
+.dashboard-tools>details#teacher-share-lesson-template{--ttd-default-tile:#68eee3}
+body .dashboard-tools>details:is(#teacher-rosters,#teacher-bellwork,#teacher-exit-ticket,#teacher-video,#teacher-guided-notes,#teacher-agenda,#teacher-quick-challenge,#teacher-lesson,#teacher-independent-lesson,#teacher-game-builder,#teacher-hall-pass,#teacher-games,#teacher-results,#teacher-makeup,#teacher-standards,#teacher-conference,#teacher-tests,#teacher-activity,#teacher-semester-time,#teacher-weekly-lesson-plan,#teacher-share-lesson-template)>summary{
+ background:var(--dashboard-tile-color,var(--ttd-default-tile))!important;
+ color:var(--dashboard-tile-ink,#21182e)!important;
+}
+body #teacher-settings-toggle{background:#fff;color:#221634;border:1px solid #ab9abd;border-radius:.6rem}
+body #more-dashboard-tools{background:#dbff30;color:#21182e;border:1px solid #e3ffa0;border-radius:.6rem}
+body #student-lesson-shortcut{background:#87ffdc;color:#162e2a;border:1px solid #207a67;border-radius:.6rem}
+body :is(#teacher-settings-toggle,#more-dashboard-tools,#student-lesson-shortcut):focus-visible{outline:3px solid #21182e;outline-offset:2px}
+
+/* Apply a real colored tile face to every dashboard tool, including new tools. */
+#dashboard-tools > details {
+  --ttd-extra-tile: #87f9e2;
+  --ttd-tile-face: var(--dashboard-tile-color,var(--ttd-default-tile,var(--ttd-extra-tile)));
+  --ttd-tile-ink: var(--dashboard-tile-ink,#21182e);
+  border: 2px solid #665475;
+}
+#dashboard-tools > details:nth-of-type(4n + 2) { --ttd-extra-tile: #ff90da; }
+#dashboard-tools > details:nth-of-type(4n + 3) { --ttd-extra-tile: #d8fc52; }
+#dashboard-tools > details:nth-of-type(4n + 4) { --ttd-extra-tile: #9ad8ff; }
+#dashboard-tools > details:not([open]) { background: var(--ttd-tile-face) !important; }
+#dashboard-tools > details > summary {
+  background: var(--ttd-tile-face) !important;
+  color: var(--ttd-tile-ink) !important;
+}
+#dashboard-tools > details > summary :is(strong, span) { color: var(--ttd-tile-ink) !important; }
+
+/* Both teacher page headers use these IDs, including when their themes differ. */
+body header .dashboard-header-actions > #more-dashboard-tools,
+body header:has(#teacher-settings-toggle) #more-dashboard-tools {
+  flex: 0 1 auto; width: fit-content; min-height: 44px; max-width: 100%;
+  padding: .35rem .7rem; margin-block: .25rem; font-weight: 800;
+  background: #d9ff39 !important; color: #23260d !important;
+  border: 1px solid #f0ff99; border-radius: .55rem; box-shadow: 0 2px 0 #617200;
+}
+body header .dashboard-header-actions > #more-dashboard-tools[aria-expanded="true"],
+body header:has(#teacher-settings-toggle) #more-dashboard-tools[aria-expanded="true"] {
+  background: #baf10d !important;
+}
+body header .dashboard-header-actions > #teacher-settings-toggle,
+body header #teacher-settings-toggle {
+  flex: 0 1 auto; width: fit-content; min-height: 44px; max-width: 100%;
+  background: #fff !important; color: #321e44 !important;
+  border: 1px solid #cfc5d8; border-radius: .55rem; box-shadow: 0 2px 4px #1a102c45;
+}
+body header .dashboard-header-actions > #student-lesson-shortcut {
+  background: #87ffdc !important; color: #162e2a !important;
+  border: 1px solid #207a67; border-radius: .55rem;
+}
+body header :is(#teacher-settings-toggle,#more-dashboard-tools,#student-lesson-shortcut):focus-visible {
+  outline: 2px solid #23152d; outline-offset: 2px; box-shadow: 0 0 0 4px #fff;
+}
