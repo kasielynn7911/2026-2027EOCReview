@@ -18,10 +18,10 @@
   let room=null,token='',view=null,questions=[],answers={},position=0,flags=new Set(),blocked=false;
   const pending=new Map();
   let availabilityBusy=false,networkBusy=false,showingReport=false,moving=false,attentionAway=false;
-  let departure='', focusName='';
+  let departure='', focusName='', partTarget=-1;
   async function send(action,fields={}){
     const reply=await fetch(api,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(7000),
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...scope,room:room?.id,token,...fields})});
+      headers:{'Content-Type':'application/json',...window.tomcatStudent?.sessionHeaders?.()},body:JSON.stringify({action,...scope,room:room?.id,token,...fields})});
     const data=await reply.json();
     if(!reply.ok)throw Object.assign(Error(data.error||'Could not sync.'),{status:reply.status});
     return data;
@@ -52,16 +52,33 @@
     }
     return element;
   }
-  const completed=(q,a)=>Number.isInteger(a?.choice)&&(!q.reasons||Number.isInteger(a?.reason));
-  function answerOptions(label,name,options,recalled,index){
+  const completed=(q,a)=>q.type==='multi'?Boolean(a?.choices?.length):q.type==='numeric'?Boolean(a?.value):Number.isInteger(a?.choice)&&(!q.reasons||Number.isInteger(a?.reason));
+  const renderAnswer=(q,value,selected)=>q.type==='numeric'?String(value??'No answer'):q.type==='multi'?(selected?.map(i=>q.choices[i]).join('; ')||'No answer'):(q.choices[value]||'No answer');
+  const rehearsal=()=>Boolean(room?.sections?.length);
+  function queue(index,response){
+    answers[index]=response;pending.set(index,response);drawNav();void pump();
+  }
+  function numeric(index){
+    const label=node('label','Enter a number. You may use a decimal or a fraction. ');
+    const field=node('input');field.type='text';field.maxLength=40;field.autocomplete='off';field.setAttribute('aria-label','Numeric answer');
+    field.value=answers[index]?.value||'';
+    field.addEventListener('input',()=>{
+      const value=field.value.trim().replaceAll('−','-');
+      const valid=!value||/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:\/[+-]?(?:\d+(?:\.\d*)?|\.\d+))?$/.test(value);
+      field.setAttribute('aria-invalid',String(!valid));
+      queue(index,{value:valid?value:''});
+    });
+    label.append(field);return label;
+  }
+  function answerOptions(label,name,options,recalled,index,multi=false){
     const group=node('fieldset');
     group.append(node('legend',label));
     for(const [value,text] of options.entries()){
       const option=node('label');option.className='assessment-choice';
-      const element=node('input');element.type='radio';element.name=name;element.value=value;element.checked=value===recalled;
+      const element=node('input');element.type=multi?'checkbox':'radio';element.name=name;element.value=value;element.checked=multi?(recalled||[]).includes(value):value===recalled;
       element.addEventListener('change',()=>{
-        const response={...answers[index],[name]:value};
-        answers[index]=response;pending.set(index,response);drawNav();void pump();
+        const next=multi?[...group.querySelectorAll('input:checked')].map(el=>Number(el.value)):value;
+        queue(index,{...answers[index],[name]:next});
       });
       option.append(element,node('span',text));group.append(option);
     }
@@ -76,6 +93,7 @@
         button.addEventListener('click',()=>move(index));
       }
       const done=completed(question,answers[index]);
+      button.hidden=rehearsal()&&question.subpart!==questions[position]?.subpart;
       button.dataset.complete=String(done);
       button.setAttribute('aria-label','Question '+(index+1)+(done?', answered':'')+(flags.has(index)?', marked for review':''));
       button.setAttribute('aria-current',index===position?'step':'false');
@@ -83,19 +101,25 @@
       return button;
     });
     $('question-list').replaceChildren(...numbers);
-    $('answered-count').textContent=questions.filter((q,index)=>completed(q,answers[index])).length+' of '+questions.length+' answered';
+    const visible=questions.map((q,i)=>({q,i})).filter(({q})=>!rehearsal()||q.subpart===questions[position]?.subpart);
+    $('answered-count').textContent=visible.filter(({q,i})=>completed(q,answers[i])).length+' of '+visible.length+' answered';
+    $('check-submit').textContent=rehearsal()&&questions[position]?.subpart<3?'Finish this subpart':'Review and submit';
   }
   function drawQuestion(){
     const q=questions[position];
     if(!q)return;
     $('question-heading').textContent='Question '+(position+1)+' of '+questions.length;
+    const section=room.sections?.[q.subpart-1];
+    if(section)$('question-heading').textContent=section.name+' · '+(section.calculator?'Calculator allowed':'No calculator')+' · '+section.minutes+' minutes (teacher timed) · Question '+(position+1)+' of '+questions.length;
     const content=$('question-content');
     content.replaceChildren(node('h2',q.prompt));
     if(q.table)content.append(table(q.table));
-    content.append(answerOptions('Choose your answer','choice',q.choices,answers[position]?.choice,position));
+    if(q.type==='numeric')content.append(numeric(position));
+    else if(q.type==='multi')content.append(answerOptions('Select all correct answers','choices',q.choices,answers[position]?.choices,position,true));
+    else content.append(answerOptions('Choose your answer','choice',q.choices,answers[position]?.choice,position));
     if(q.reasons)content.append(answerOptions(q.reasonPrompt,'reason',q.reasons,answers[position]?.reason,position));
-    $('previous').disabled=position===0;
-    $('next').textContent=position===questions.length-1?'Review and submit':'Next question';
+    $('previous').disabled=position===0||(rehearsal()&&questions[position-1]?.subpart!==q.subpart);
+    $('next').textContent=position===questions.length-1?'Review and submit':rehearsal()&&questions[position+1].subpart!==q.subpart?'Finish this subpart':'Next question';
     $('flag').checked=flags.has(position);
     drawNav();
   }
@@ -105,12 +129,12 @@
     $('test-result').hidden=false;
     const {right,total}=view.score;
     $('final-score').textContent='Score '+right+' / '+total+' · '+Math.round(right/total*100)+'%';
-    for(const [index,q] of view.report.entries()){
+    for(const [index,q] of (view.report||[]).entries()){
       const details=node('details');
       details.open=q.correct!==true;
       details.append(node('summary','Question '+(index+1)+' · '+(q.correct===true?'Correct':q.correct===false?'Incorrect':'Incomplete')),
-        node('p',q.prompt),node('p','Your answer: '+(q.choices[q.response.choice]||'No answer')),
-        node('p','Correct answer: '+q.choices[q.key]));
+        node('p',q.prompt),node('p','Your answer: '+renderAnswer(q,q.type==='numeric'?q.response.value:q.response.choice,q.response.choices)),
+        node('p','Correct answer: '+renderAnswer(q,q.key,q.key)));
       if(q.table)details.append(table(q.table));
       if(q.reasons)details.append(node('p','Your reasoning: '+(q.reasons[q.response.reason]||'No answer')),
         node('p','Correct reasoning: '+q.reasons[q.reasonKey]));
@@ -169,7 +193,7 @@
     finally{networkBusy=false;}
   }
   function move(index){
-    if(blocked||!questions[index])return;
+    if(blocked||!questions[index]||(rehearsal()&&questions[index].subpart!==questions[position].subpart))return;
     position=index;moving=true;drawQuestion();void pump();
   }
   async function available(){
@@ -178,7 +202,12 @@
     try{
       const previous=saved();
       focusName=previous?.focusName||'';
-      const {room:open}=await send('available');
+      const {room:open,bellwork}=await send('available');
+      if(bellwork){
+        $('sign-in').hidden=true;$('test-title').textContent='Complete Bellwork first';
+        $('availability').textContent='Return to Class activities, submit Bellwork, and then open Tests again.';
+        return;
+      }
       if(previous?.room&&previous.token&&(!open||open.id===previous.room)){
         room={id:previous.room};token=previous.token;flags=new Set(previous.flags||[]);
         try{
@@ -192,7 +221,7 @@
       room=open;
       $('sign-in').hidden=!room;
       $('test-title').textContent=room?.title||'Class test';
-      $('availability').textContent=room?'Enter your first name to begin.':'Your teacher hasn’t opened a test yet.';
+      $('availability').textContent=room?(rehearsal()?'One assessment, three subparts. Do not use a calculator for Subpart 1. Your teacher will time each subpart.':'Enter your first name to begin.'):'Your teacher hasn’t opened a test yet.';
     }catch{$('availability').textContent='Could not reach your class test. Retrying…';}
     finally{availabilityBusy=false;}
   }
@@ -218,7 +247,7 @@
     }finally{availabilityBusy=false;}
   });
   $('previous').addEventListener('click',()=>move(position-1));
-  $('next').addEventListener('click',()=>position===questions.length-1?showSubmit():move(position+1));
+  $('next').addEventListener('click',()=>position===questions.length-1||rehearsal()&&questions[position+1].subpart!==questions[position].subpart?showSubmit():move(position+1));
   $('check-submit').addEventListener('click',showSubmit);
   $('flag').addEventListener('change',event=>{
     if(event.target.checked)flags.add(position);else flags.delete(position);
@@ -226,7 +255,15 @@
   });
   function showSubmit(){
     if(blocked)return;
-    const count=questions.filter((q,i)=>!completed(q,answers[i])).length;
+    const part=questions[position]?.subpart;
+    partTarget=rehearsal()&&part<3?questions.findIndex(q=>q.subpart===part+1):-1;
+    const count=questions.filter((q,i)=>!completed(q,answers[i])&&(partTarget<0||q.subpart===part)).length;
+    $('submit-heading').textContent=partTarget<0?'Submit your test?':'Finish Subpart '+part+'?';
+    $('submit-test').textContent=partTarget<0?'Submit test':'Go to Subpart '+(part+1);
+    if(partTarget>=0){
+      $('submit-summary').textContent=(count?count+' unanswered in this subpart. ':'')+'Once you continue, you cannot return to this subpart. Wait for your teacher’s directions.';
+      $('submit-dialog').showModal();return;
+    }
     $('submit-summary').textContent=count?count+' question'+(count===1?' is':'s are')+' incomplete. You can return to finish or submit now.':'All questions are answered. Submitting locks your responses.';
     $('submit-dialog').showModal();
   }
@@ -236,7 +273,14 @@
     await pump();
     if(blocked||pending.size||networkBusy)return;
     networkBusy=true;$('submit-test').disabled=true;
-    try{setState(await send('submit'));$('submit-dialog').close();}
+    try{
+      if(partTarget>=0){
+        const next=await send('save',{position:partTarget});
+        if(next.position!==partTarget){setState(next);return;}
+        position=partTarget;moving=false;setState(next);drawQuestion();
+      }else setState(await send('submit'));
+      $('submit-dialog').close();
+    }
     catch{$('submit-summary').textContent='Could not submit. Please try again.';}
     finally{networkBusy=false;$('submit-test').disabled=false;}
   });
