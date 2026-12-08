@@ -1,0 +1,13 @@
+#teacher-tools-menu{position:relative;box-sizing:border-box;min-width:0;max-width:100%;padding:0;margin:0;align-self:center;border:0;background:transparent;z-index:12}
+#teacher-tools-menu[hidden],#teacher-tools-menu [hidden]{display:none!important}
+#teacher-tools-menu > summary{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:.7rem;min-height:44px;padding:.55rem .85rem;list-style:none;font:800 1rem/1.25 system-ui,sans-serif;white-space:nowrap;color:#172500!important;background:#d1ff39!important;border:1px solid #597702!important;border-radius:.75rem;box-shadow:0 2px 0 #658417;cursor:pointer;}
+#teacher-tools-menu > summary::-webkit-details-marker{display:none}
+#teacher-tools-menu > summary::after{content:'▾';color:#172500!important}
+#teacher-tools-menu[open] > summary::after{content:'▴'}
+#teacher-tools-menu .teacher-tools-shortcuts{position:absolute;z-index:20;inset-inline-end:0;top:calc(100% + .5rem);width:min(16rem,calc(100vw - 2rem));box-sizing:border-box;background:#182a3b;border:2px solid #d1ff39;border-radius:.85rem;padding:.45rem;display:grid;gap:.3rem;box-shadow:0 .65rem 1.5rem #0b152b58;}
+#teacher-tools-menu:not([open]) .teacher-tools-shortcuts{display:none}
+#teacher-tools-menu .ttd-tool-shortcut{box-sizing:border-box;min-height:44px;width:100%;display:flex;align-items:center;justify-content:flex-start;padding:.52rem .72rem;margin:0;text-align:start;line-height:1.25;font:700 .94rem/1.25 system-ui,sans-serif;border:1px solid #536a7f!important;border-radius:.5rem;background:#263c50!important;color:#fff!important;text-decoration:none;white-space:normal;box-shadow:none;cursor:pointer}
+#teacher-tools-menu .ttd-tool-shortcut:hover{background:#38556d!important}
+#teacher-tools-menu .ttd-tool-expander{margin-top:.2rem;background:#31482b!important;}
+#teacher-tools-menu > summary:focus-visible,#teacher-tools-menu .ttd-tool-shortcut:focus-visible{outline:3px solid #ff81d0!important;outline-offset:2px}
+@media(max-width:1024px){#teacher-tools-menu{position:static} .dashboard-header-actions:has(>#teacher-tools-menu){position:relative}#teacher-tools-menu .teacher-tools-shortcuts{inset-inline-end:0;top:100%;width:min(16rem,100%);}}
