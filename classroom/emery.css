@@ -1,0 +1,30 @@
+#emery-tile{padding:0;background:linear-gradient(115deg,#16243f,#23445b);color:#fff;border:3px solid #adf643;border-radius:15px;margin:1rem 0;box-shadow:0 8px 22px #19284935}
+#emery-tile button{display:block;text-align:left;color:inherit;background:transparent;border:0;width:100%;padding:1rem;cursor:pointer;font:700 1.16rem system-ui}
+#emery-tile small{display:block;color:#ddffae;font-size:.88rem;margin-top:.3rem}
+#emery-dialog{max-width:none;width:min(1110px,96vw);max-height:96dvh;border:0;padding:0;border-radius:19px;background:#f3f7fc;color:#14243b;box-shadow:0 20px 70px #0006;font:400 16px/1.46 system-ui;overscroll-behavior:contain}
+#emery-dialog::backdrop{background:#101b31de}#emery-dialog:fullscreen{width:100%;height:100%;max-width:none;max-height:none;border-radius:0}
+.eg-bar{position:sticky;top:0;z-index:2;background:#101b31;color:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.8rem 1rem;border-bottom:3px solid #b5ff57}
+.eg-bar h2{margin:0;font:850 clamp(1.1rem,4vw,1.65rem) system-ui}.eg-bar small{color:#c9f8b5}.eg-bar div{display:flex;flex-wrap:wrap;gap:.45rem}
+#emery-dialog button,#emery-log button{font:700 inherit;font-weight:750;cursor:pointer;border:1px solid #6e849c;border-radius:9px;padding:.58rem .85rem;background:white;color:#17304b;min-height:44px;white-space:normal}
+#emery-dialog button:focus-visible,#emery-dialog input:focus-visible,#emery-dialog select:focus-visible{outline:3px solid #3a20cb;outline-offset:2px}
+#emery-dialog button.eg-go{background:#b9fb68;border-color:#4c860e;color:#142609}
+#emery-dialog button[disabled]{cursor:not-allowed;opacity:.55}
+#emery-dialog .eg-choice[aria-pressed=true]{background:#d7ecff;border:2px solid #154898;color:#112746}
+.eg-content{padding:1rem}.eg-layout{display:grid;gap:1rem;grid-template-columns:minmax(250px,1fr) minmax(310px,1.4fr)}
+.eg-card{background:white;border:1px solid #c0cddd;border-radius:14px;padding:1rem;margin-bottom:1rem}.eg-card h3,.eg-card h4{margin:.05rem 0 .5rem;color:#152747}
+.eg-buildnote{font-weight:750;color:#365271}.eg-pill{border-radius:30px;padding:.22rem .62rem;background:#d4fc9f;font-size:.83rem;font-weight:800;display:inline-block}
+.eg-caption{font-size:.9rem;color:#385373}.eg-model svg{width:100%;display:block;max-height:240px;background:radial-gradient(ellipse at 50% 60%,#415674,#101b31);border-radius:13px}
+.eg-parts{display:grid;gap:.38rem;grid-template-columns:repeat(2,minmax(0,1fr));list-style:none;padding:0;font-size:.86rem}.eg-parts li{background:#eef3f7;padding:.28rem .55rem;border-radius:5px}.eg-parts .done{background:#cbf8bb;color:#153c1c}
+.eg-row{display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}.eg-row label,.eg-helper label{font-size:.9rem;font-weight:750}.eg-row select,.eg-helper select,.eg-helper input{background:white;color:#17304b;border:1px solid #7d91a9;border-radius:6px;font:inherit;padding:.38rem;max-width:100%}
+.eg-row input[type=color]{width:42px;height:35px;background:white;border:1px solid #7d91a9;border-radius:6px}
+.eg-answers{display:grid;gap:.55rem;margin:.65rem 0}.eg-choice{text-align:left}.eg-prompt{font-size:1.05rem;font-weight:650;white-space:pre-wrap}
+.eg-feedback{min-height:1.75rem;font-weight:700;color:#143e70;margin:.6rem 0}.eg-feedback.bad{color:#922e29}.eg-feedback.good{color:#1c6634}.eg-hints{margin:.5rem 0;padding-left:1.2rem;color:#20496d}.eg-hints:empty{display:none}
+.eg-helper{display:grid;grid-template-columns:112px minmax(0,1fr);gap:.75rem;align-items:center;background:#eef3ff}.eg-helper svg{width:100%;max-height:135px;filter:drop-shadow(0 4px 5px #10253e42)}
+.eg-helper label{display:block;margin:.25rem 0}.eg-helper input{width:min(100%,150px)}.eg-helper select{width:min(100%,160px)}
+.eg-track canvas{display:block;width:100%;max-width:100%;background:#25364c;border-radius:14px;height:clamp(255px,43vh,470px);touch-action:none}
+.eg-pad{margin:.7rem 0;display:flex;justify-content:center;flex-wrap:wrap;gap:.45rem}.eg-pad button{touch-action:none;user-select:none}
+.eg-help{margin:0 .2rem;padding:.65rem 1rem;background:#e1ebf7;color:#223957;border-radius:8px;font-size:.88rem}
+#emery-log{border:3px solid #9bea4a;border-radius:12px;background:#f4ffe7;padding:.7rem 1rem;color:#1e3444;margin:1rem 0}#emery-log summary{cursor:pointer;font-weight:850}
+#emery-log table{border-collapse:collapse;width:100%;margin-top:.65rem}#emery-log th,#emery-log td{text-align:left;padding:.35rem;border-bottom:1px solid #b4c9ac}
+@media(max-width:720px){.eg-layout{grid-template-columns:1fr}.eg-content{padding:.6rem}.eg-card{padding:.75rem}.eg-model svg{max-height:180px}.eg-track canvas{height:clamp(230px,40vh,350px)}}
+@media(prefers-reduced-motion:reduce){#emery-dialog *{scroll-behavior:auto!important}}
