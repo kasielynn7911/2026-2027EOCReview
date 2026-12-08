@@ -29,3 +29,9 @@
 @media(max-width:720px){.eg-layout{grid-template-columns:1fr}.eg-content{padding:.6rem}.eg-card{padding:.75rem}.eg-model svg{max-height:180px}.eg-track canvas{height:clamp(230px,40vh,350px)}}
 @media(prefers-reduced-motion:reduce){#emery-dialog *{scroll-behavior:auto!important}}
 #emery-tile,#emery-preview{box-sizing:border-box;width:min(calc(100% - 2rem),1120px);margin:.85rem auto;scroll-margin-top:80px} #emery-tile button:disabled{opacity:.85;cursor:not-allowed} #emery-tile button:focus-visible,#emery-preview button:focus-visible{outline:3px solid #feff9f;outline-offset:-6px}
+
+/* Keep the game label readable over the dark card in every dashboard theme. */
+#emery-tile,#emery-preview{width:100%;max-width:none;margin:.85rem 0;scroll-margin-top:90px}
+#emery-tile > button.eg-launch,#emery-preview > button.eg-launch{color:#fff!important;background:transparent!important;font-size:1.25rem;font-weight:850;text-shadow:none;line-height:1.36}
+#emery-tile > button.eg-launch small,#emery-preview > button.eg-launch small{color:#e4ffa8!important;font-size:1rem;font-weight:650;line-height:1.45}
+#emery-tile > button.eg-launch:disabled{opacity:1!important;color:#fff!important}

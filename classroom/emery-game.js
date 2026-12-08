@@ -40,10 +40,18 @@ function select(label,values,value,onchange){const l=el('label',label+' '),s=el(
 const time=t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(t));
 window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  if(!host||document.getElementById('emery-log'))return;
- const toolbar=document.querySelector('header.teacher-dashboard-header')||document.querySelector('body>header');
+ const findGames=()=>host.querySelector('#teacher-games > .dashboard-tool-content');
+ if(!findGames()){
+  const wait=new MutationObserver(()=>{if(findGames()){wait.disconnect();window.mountEmeryDepartureLog({host,headers,signedIn});}});
+  wait.observe(host,{childList:true,subtree:true});return;
+ }
+ const games=findGames();
  const preview=el('section');preview.id='emery-preview';preview.setAttribute('aria-label','Emery’s Game teacher preview');
- if(toolbar)toolbar.insertAdjacentElement('afterend',preview);else host.prepend(preview);
- mountGame(preview,true);
+ games.prepend(preview);mountGame(preview,true);
+ if(location.hash==='#emery-preview'&&signedIn()){
+  games.parentElement.open=true;
+  requestAnimationFrame(()=>preview.scrollIntoView({block:'nearest'}));
+ }
  const pane=el('details');pane.id='emery-log';const sum=el('summary','Emery’s Game · Departures');
  const text=el('p','Last 30 days. Leaving the tab does not lock students out or change their grades.');
  const out=el('div');out.setAttribute('role','status');
@@ -61,7 +69,7 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  };
  const names=['All classes','Block 1','Block 3','Block 4','TCT'];const pick=select('Class',names,names[0],v=>{scope=scopes[names.indexOf(v)-1]??null;run()});
  append(pane,sum,text,append(el('div',undefined,'eg-row'),pick,bt('Refresh',run)),out);
- host.prepend(pane);pane.addEventListener('toggle',run);
+ preview.after(pane);pane.addEventListener('toggle',run);
  const purge=()=>{if(!signedIn()){req++;pane.open=false;out.replaceChildren();}};
  document.getElementById('lock')?.addEventListener('click',()=>setTimeout(purge,0));
  new MutationObserver(purge).observe(host,{attributes:true,attributeFilter:['hidden']});
@@ -69,7 +77,7 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
 function mountGame(host,preview=false){
 const auth=window.tomcatStudent;
 if(!host||(!preview&&!auth))return;
-if(!preview){const signIn=document.getElementById('student-account');if(signIn)signIn.insertAdjacentElement('afterend',host);}
+if(!preview){const area=document.getElementById('games');if(area){const label=area.querySelector('h2');if(label)label.after(host);else area.prepend(host);}}
 const block=Number(new URLSearchParams(location.search).get('block')||1);
 const bank=window.EmeryQuestions?.bank;
 const ready=Array.isArray(bank)&&bank.length===540;
@@ -81,7 +89,7 @@ const dialog=el('dialog'),bar=el('header',undefined,'eg-bar'),body=el('div',unde
 dialog.id='emery-dialog';dialog.setAttribute('aria-labelledby','eg-title');
 const title=el('h2','Emery’s Game');title.id='eg-title';const top=append(el('section'),title,el('small','ALGEBRA I • OFF-ROAD BUILD LAB'));
 const focusBtn=bt('Full screen',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(dialog.requestFullscreen)await dialog.requestFullscreen();}catch{}});
-const launch=bt(preview?'🏍️ Play Emery’s Game (teacher preview)':'🏍️ Emery’s Game',()=>{if(!permitted())return;switchAccount();dialog.showModal();render();});
+const launch=bt(preview?'🏍️ Play Emery’s Game':'🏍️ Emery’s Game',()=>{if(!permitted())return;switchAccount();dialog.showModal();render();},'eg-launch');
 launch.setAttribute('aria-haspopup','dialog');
 const launchHelp=el('small');launch.append(launchHelp);host.append(launch);
 const close=()=>{if(dialog.open)dialog.close()};
@@ -99,7 +107,7 @@ function switchAccount(){
 function gate(){
  switchAccount();host.hidden=false;
  const canPlay=permitted();launch.disabled=!canPlay;
- const hint=preview?'Open the same garage and track students use. No grades or departures are logged in preview.'
+ const hint=preview?'Teacher preview. No grades or departures are recorded.'
   :canPlay?'Build it. Prove it. Ride it. • 54 builds · 540 challenges'
   :!account()?'Sign in above to play.':root.hasAttribute('data-bellwork-first')?'Finish your bellwork to play.':'Waiting for class games to open.';
  if(launchHelp.textContent!==hint)launchHelp.textContent=hint;
