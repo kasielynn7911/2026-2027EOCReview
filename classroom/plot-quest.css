@@ -1,0 +1,27 @@
+#student-plot-quest[hidden],#student-plot-quest [hidden],html[data-bellwork-first] #student-plot-quest{display:none!important}
+#student-plot-quest{box-sizing:border-box;width:min(100% - 1.5rem,1120px);margin:1rem auto;background:#f8fffe;color:#162836;border:2px solid #00ac91;border-radius:14px;padding:0;overflow:clip;scroll-margin-top:.8rem}
+#student-plot-quest > summary{padding:.8rem 1rem;background:#80ffdc;color:#0b3731;font-size:1.1rem;font-weight:850;cursor:pointer}
+.plotq-body{padding:clamp(.65rem,2vw,1.1rem);font-family:system-ui,sans-serif}
+.plotq-body h3{margin:.35rem 0}
+.plotq-progress{display:inline-block;margin:.1rem 0;border-radius:18px;background:#112d3e;color:white;padding:.24rem .7rem;font-weight:700;font-size:.84rem}
+.plotq-arena{display:grid;grid-template-columns:minmax(0,480px) minmax(180px,1fr);gap:.9rem;align-items:start}
+.plotq-stage{border:1px solid #73959c;border-radius:13px;background:#fff}
+.plotq-stage svg{display:block;width:100%;max-height:65vh;touch-action:manipulation;cursor:crosshair}
+.plotq-stage[role=img] svg{cursor:default}
+.plotq-axis{stroke:#153f54;stroke-width:2.6}
+.plotq-line{stroke:#bed1db;stroke-width:1}
+.plotq-tick{font:700 14px system-ui,sans-serif;fill:#152b39;stroke:#fff;stroke-width:3;paint-order:stroke}
+.plotq-axis-label{font:800 21px system-ui,sans-serif;fill:#112b38;stroke:white;stroke-width:3;paint-order:stroke}
+.plotq-path{stroke:#007f67;stroke-width:5;stroke-dasharray:7 4}
+.plotq-cursor,.plotq-guide-dot{stroke:#b02972;stroke-width:3;fill:none}
+.plotq-guide-dot{stroke:#007f67;stroke-dasharray:3 2;stroke-width:4}
+.plotq-answer{fill:#c21370;stroke:#fff;stroke-width:3}
+.plotq-options,.plotq-actions{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
+.plotq-body button{min-height:2.55rem;padding:.45rem .65rem;border:1px solid #18495a;border-radius:8px;background:#173e50;color:white;font:700 .98rem system-ui;cursor:pointer}
+.plotq-body button[data-next]{background:#056451}
+.plotq-body button:disabled{opacity:.55;cursor:default}
+.plotq-body :is(button,[tabindex]):focus-visible{outline:3px solid #b82677;outline-offset:3px}
+.plotq-cursor-note,.plotq-response{color:#17473c;font-weight:650}
+.plotq-response:empty{margin:0 0 .5rem}
+.plotq-finish button{margin:.2rem}
+@media(max-width:650px){.plotq-arena{grid-template-columns:minmax(0,1fr);gap:.45rem}.plotq-stage svg{max-height:none}}
