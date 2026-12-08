@@ -1,0 +1,74 @@
+#student-plot-quest[hidden],#student-plot-quest [hidden],html[data-bellwork-first] #student-plot-quest{display:none!important}
+#student-plot-quest{box-sizing:border-box;width:min(100% - 1.5rem,1120px);margin:1rem auto;background:#f8fffe;color:#162836;border:2px solid #00ac91;border-radius:14px;padding:0;overflow:clip;scroll-margin-top:.8rem}
+#student-plot-quest > summary{padding:.8rem 1rem;background:#80ffdc;color:#0b3731;font-size:1.1rem;font-weight:850;cursor:pointer}
+.plotq-body{padding:clamp(.65rem,2vw,1.1rem);font-family:system-ui,sans-serif}
+.plotq-body h3{margin:.35rem 0}
+.plotq-progress{display:inline-block;margin:.1rem 0;border-radius:18px;background:#112d3e;color:white;padding:.24rem .7rem;font-weight:700;font-size:.84rem}
+.plotq-arena{display:grid;grid-template-columns:minmax(0,480px) minmax(180px,1fr);gap:.9rem;align-items:start}
+.plotq-stage{border:1px solid #73959c;border-radius:13px;background:#fff}
+.plotq-stage svg{display:block;width:100%;max-height:65vh;touch-action:manipulation;cursor:crosshair}
+.plotq-stage[role=img] svg{cursor:default}
+.plotq-axis{stroke:#153f54;stroke-width:2.6}
+.plotq-line{stroke:#bed1db;stroke-width:1}
+.plotq-tick{font:700 14px system-ui,sans-serif;fill:#152b39;stroke:#fff;stroke-width:3;paint-order:stroke}
+.plotq-axis-label{font:800 21px system-ui,sans-serif;fill:#112b38;stroke:white;stroke-width:3;paint-order:stroke}
+.plotq-path{stroke:#007f67;stroke-width:5;stroke-dasharray:7 4}
+.plotq-cursor,.plotq-guide-dot{stroke:#b02972;stroke-width:3;fill:none}
+.plotq-guide-dot{stroke:#007f67;stroke-dasharray:3 2;stroke-width:4}
+.plotq-answer{fill:#c21370;stroke:#fff;stroke-width:3}
+.plotq-options,.plotq-actions{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
+.plotq-body button{min-height:2.55rem;padding:.45rem .65rem;border:1px solid #18495a;border-radius:8px;background:#173e50;color:white;font:700 .98rem system-ui;cursor:pointer}
+.plotq-body button[data-next]{background:#056451}
+.plotq-body button:disabled{opacity:.55;cursor:default}
+.plotq-body :is(button,[tabindex]):focus-visible{outline:3px solid #b82677;outline-offset:3px}
+.plotq-cursor-note,.plotq-response{color:#17473c;font-weight:650}
+.plotq-response:empty{margin:0 0 .5rem}
+.plotq-finish button{margin:.2rem}
+@media(max-width:650px){.plotq-arena{grid-template-columns:minmax(0,1fr);gap:.45rem}.plotq-stage svg{max-height:none}}
+.plotq-reason{display:grid;gap:.65rem}
+.plotq-reason label{display:grid;gap:.25rem;font-weight:700}
+.plotq-reason :is(select,textarea){box-sizing:border-box;min-width:0;width:100%;color:#142734;background:#fff;border:1px solid #6b8c96;border-radius:6px;padding:.42rem;font:inherit}
+
+/* Bright on the outside, high contrast where students read the graph. */
+#student-dashboard-tiles button.student-tile-link[aria-controls="student-plot-quest"] {
+ background:linear-gradient(118deg,#ff67ca 0%,#ffbdef 25%,#7deaff 58%,#c8ff4b 100%);
+ color:#20133b;border-color:#813ead;
+}
+#student-plot-quest {
+ border:3px solid transparent;
+ background:linear-gradient(#fff,#fff) padding-box,
+            linear-gradient(120deg,#ff38ae 4%,#4926e5 45%,#00bfee 68%,#a8f045 100%) border-box;
+ box-shadow:0 .32rem 0 #e9daff;
+}
+#student-plot-quest > summary {
+ background:linear-gradient(115deg,#ff68d0 0%,#ffd4f2 30%,#8eeeff 64%,#d0ff62 100%);
+ color:#20133b;text-shadow:0 1px #ffffffa0;
+}
+#student-plot-quest .plotq-body {
+ background:radial-gradient(ellipse at 0 0,#fdebff,transparent 45%),
+            radial-gradient(ellipse at 100% 100%,#eeffe0,transparent 42%),#fff;
+ color:#201633;
+}
+.plotq-body h3 {color:#432084;}
+.plotq-progress {background:#531c99;color:#fff;}
+.plotq-stage {border:2px solid #8363c8;box-shadow:0 .22rem 0 #eae0ff;}
+.plotq-quadrant-lime {fill:#efffd4;}
+.plotq-quadrant-blue {fill:#dcf7ff;}
+.plotq-quadrant-pink {fill:#ffe3f6;}
+.plotq-quadrant-sun {fill:#fff5c0;}
+.plotq-axis {stroke:#292047;}
+.plotq-line {stroke:#9faec7;}
+.plotq-tick,.plotq-axis-label {fill:#201737;}
+.plotq-path {stroke:#1264a0;}
+.plotq-answer {fill:#d2117f;stroke:#fff;stroke-width:3.5;}
+.plotq-guide-dot {stroke:#1264a0;}
+.plotq-cursor {stroke:#9c167f;}
+.plotq-reason {background:#fff;border:1px solid #d6bbf9;border-top:5px solid #f482d4;border-radius:.85rem;padding:.7rem;}
+.plotq-reason :is(select,textarea) {color:#261939;border-color:#8266ac;}
+#student-plot-quest .plotq-options button {background:#9cecff;color:#17264a;border-color:#287ca0;}
+#student-plot-quest .plotq-options button:nth-child(4n + 2) {background:#ffbde9;color:#3e1336;border-color:#ba539c;}
+#student-plot-quest .plotq-options button:nth-child(4n + 3) {background:#d0fa8a;color:#243b12;border-color:#68972e;}
+#student-plot-quest .plotq-options button:nth-child(4n + 4) {background:#ffe888;color:#422d10;border-color:#ad822c;}
+#student-plot-quest .plotq-actions button {background:#52248d;color:#fff;border-color:#52248d;}
+#student-plot-quest .plotq-actions button[data-next] {background:#b1f342;color:#20340b;border-color:#649823;}
+.plotq-finish {border-radius:1rem;padding:1rem;background:linear-gradient(125deg,#ffd3f1,#b8f4ff,#efffa4);}
