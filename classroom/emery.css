@@ -35,3 +35,6 @@
 #emery-tile > button.eg-launch,#emery-preview > button.eg-launch{color:#fff!important;background:transparent!important;font-size:1.25rem;font-weight:850;text-shadow:none;line-height:1.36}
 #emery-tile > button.eg-launch small,#emery-preview > button.eg-launch small{color:#e4ffa8!important;font-size:1rem;font-weight:650;line-height:1.45}
 #emery-tile > button.eg-launch:disabled{opacity:1!important;color:#fff!important}
+
+#emery-dialog .eg-guide-switch{background:#cbff9b;border-color:#396822;color:#172a13;font-weight:850}
+.eg-worked{padding:.55rem .75rem;background:#eaf7ff;color:#173556;border:1px solid #a3c8e3;border-radius:8px;margin-bottom:.75rem}.eg-worked summary{cursor:pointer;font-weight:800}.eg-worked p{margin:.4rem 0 .1rem}.eg-card progress{display:block;width:100%;height:.9rem;margin:0 0 .75rem;accent-color:#317323}

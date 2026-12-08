@@ -74,6 +74,43 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  document.getElementById('lock')?.addEventListener('click',()=>setTimeout(purge,0));
  new MutationObserver(purge).observe(host,{attributes:true,attributeFilter:['hidden']});
 };
+const starter=[
+ {part:'Frame bolts',tip:'Find the missing amount.',
+  example:'Try this first: 3 + x = 10. Cover the x. Ask: 3 plus what makes 10? 10 − 3 = 7, so x is 7.',
+  prompt:'The frame needs 8 bolts. You have 3. In 3 + x = 8, how many more bolts do you need?',
+  choices:['3 more','5 more','8 more','11 more'],key:1,
+  hints:['Start at 3. Count up to 8: 4, 5, 6, 7, 8. How many steps?','You can also take the 3 bolts you have away from the 8 you need: 8 − 3.'],
+  fixes:['3 is what you already have. Find what is missing.','','8 is the total. You already have some of those bolts.','11 adds 3 to the total. Here you want the difference.'],
+  check:'3 + 5 = 8. Your frame is ready.'},
+ {part:'Wheel spokes',tip:'Split the total into equal groups.',
+  example:'2x means 2 groups of x. If 2x = 10, split 10 into 2 equal groups. That gives 5 in each group.',
+  prompt:'Two wheels need 12 spokes total in this model. Both wheels get the same number. In 2x = 12, what is x?',
+  choices:['24 spokes per wheel','10 spokes per wheel','6 spokes per wheel','12 spokes per wheel'],key:2,
+  hints:['Picture two empty trays, one for each wheel. Share 12 evenly between them.','Divide both sides of 2x = 12 by 2.'],
+  fixes:['24 doubles the total. Start with 12 and split it.','Taking away 2 is different from splitting into 2 groups.','','12 is for both wheels together. Look for the number on one wheel.'],
+  check:'6 + 6 = 12. Both wheels are ready.'},
+ {part:'Engine mounts',tip:'Undo what was taken away.',
+  example:'If x − 2 = 6, put those 2 back: 6 + 2 = 8. Check: 8 − 2 = 6.',
+  prompt:'Four mounts were used. Seven are left. In x − 4 = 7, how many mounts did the shop start with?',
+  choices:['3 mounts','7 mounts','28 mounts','11 mounts'],key:3,
+  hints:['Start with what is left. Put the 4 used mounts back.','Add 4 to both sides: x = 7 + 4.'],
+  fixes:['3 takes away 4 again. You need to put those 4 back.','7 is what is left, not what the shop started with.','The equation subtracts 4. Undo subtraction by adding 4.',''],
+  check:'11 − 4 = 7. The engine mounts are ready.'},
+ {part:'Brake kit',tip:'Undo the added amount first. Then split evenly.',
+  example:'For 2x + 3 = 11, take away 3 on both sides so 2x = 8. Now split 8 into two equal groups. x = 4.',
+  prompt:'The brake kit is $19: three matching parts and a $4 fee. In 3x + 4 = 19, how much is each part?',
+  choices:['$5','$15','$7.67','$23'],key:0,
+  hints:['Take away the one-time $4 fee first. What is 19 − 4?','Now you have 3x = 15. Split $15 evenly across 3 parts.'],
+  fixes:['','$15 is what all three parts cost together.','$7.67 is what you get if you add the fee before dividing. Remove the fee first.','$23 adds the fee a second time. The fee is already in $19.'],
+  check:'Three $5 parts cost $15. The $4 fee makes $19. The brakes are ready.'},
+ {part:'Trail lights',tip:'Try the same number in both rules. Then compare.',
+  example:'A plan costs $3 plus $2 for each part. For 4 parts: multiply 2 × 4 = 8, then add 3. Total: $11.',
+  prompt:'Your bike needs 6 lights. Shop A costs $5 plus $2 per light. Shop B costs $1 plus $3 per light. Which is cheaper?',
+  choices:['Shop B, because $1 is less than $5.','Shop A: $17 versus $19.','Shop B: $18 versus $12.','Both cost the same.'],key:1,
+  hints:['For each shop, multiply its price per light by 6. Then add its one-time fee.','Compare 5 + 2 × 6 with 1 + 3 × 6.'],
+  fixes:['Shop B has the smaller fee, but what do the lights and fee cost together?','','Those numbers leave out the two fees. Check the total for each shop.','Compare complete totals, including the fees.'],
+  check:'Shop A is $5 + $12 = $17. Shop B is $1 + $18 = $19. Shop A saves $2.'}
+];
 function mountGame(host,preview=false){
 const auth=window.tomcatStudent;
 if(!host||(!preview&&!auth))return;
@@ -93,9 +130,10 @@ const launch=bt(preview?'🏍️ Play Emery’s Game':'🏍️ Emery’s Game',(
 launch.setAttribute('aria-haspopup','dialog');
 const launchHelp=el('small');launch.append(launchHelp);host.append(launch);
 const close=()=>{if(dialog.open)dialog.close()};
-append(dialog,append(bar,top,append(el('div'),document.fullscreenEnabled?focusBtn:null,bt('Back to dashboard',close))),body);document.body.append(dialog);
+const guideToggle=bt('Guided Garage',()=>{if(!state)return;endDrive();state.guideMode=!state.guideMode;save();focusHeading=true;render()},'eg-guide-switch');
+append(dialog,append(bar,top,append(el('div'),guideToggle,document.fullscreenEnabled?focusBtn:null,bt('Back to dashboard',close))),body);document.body.append(dialog);
 let person='',storeKey='',state=null,track=null,drive=false,oneDeparture=false,flushing=false,displayError='';
-const blank=()=>({idx:0,run:0,paint:bodyColors[0],style:'Trail',parts:{},garage:[],name:'Torque',face:'Boy',events:[]});
+const blank=()=>({idx:0,run:0,paint:bodyColors[0],style:'Trail',parts:{},garage:[],name:'Torque',face:'Boy',events:[],guideMode:false,guideStep:0,guideRuns:0});
 function read(){try{return JSON.parse(localStorage.getItem(storeKey)||'null')}catch{return null}}
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(state))}catch{}}
 function switchAccount(){
@@ -143,7 +181,10 @@ function heading(t){const h=el('h3',t);h.tabIndex=-1;return h}
 function reveal(){if(!focusHeading)return;focusHeading=false;body.querySelector('.eg-task h3,.eg-track h3')?.focus()}
 function render(){
  if(!dialog.open||!state)return;
+ guideToggle.textContent=state.guideMode?'Back to regular builds':'Guided Garage';
+ guideToggle.setAttribute('aria-pressed',String(Boolean(state.guideMode)));
  body.replaceChildren();
+ if(state.guideMode){renderGuided();reveal();return;}
  if(!ready){body.append(el('p','The question bank did not load. Close the game and refresh your dashboard.'));return}
  if(displayError){body.append(el('p',displayError,null));displayError=''}
  const complete=state.idx>0&&state.idx%10===0&&state.garage.length<state.idx/10;
@@ -224,20 +265,63 @@ function questionCard(n,earned){
  append(pane,headingEl,meta,prompt,choices,append(apply,submit,hint),hintList,st);
  return pane;
 }
-function driveCard(n,vehicle,tag){
+function renderGuided(){
+ const step=Number.isInteger(state.guideStep)?clamp(state.guideStep,0,starter.length):0;
+ const done=step===starter.length;
+ const lhs=el('div'),side=el('section',undefined,'eg-card'),preview=el('div',undefined,'eg-model');
+ preview.innerHTML=model(0,state.paint,state.style,Math.floor(step*10/starter.length),{});
+ const title=heading('Guided dirt bike');
+ const bar=el('progress');bar.max=starter.length;bar.value=step;bar.setAttribute('aria-label','Guided parts installed');
+ append(side,title,el('p',step+' of '+starter.length+' parts installed. Take your time.','eg-buildnote'),bar,preview);
+ append(lhs,side,helperCard());
+ const rhs=el('div');
+ if(done){rhs.append(driveCard(0,'Dirt bike','Guided dirt bike',true));}
+ else {
+  const q=starter[step],pane=el('section',undefined,'eg-card eg-task');
+  const intro=el('p','Read one step. Try it. You can retry without losing a part. There’s no timer.','eg-caption');
+  const choices=el('div',undefined,'eg-answers'),feedback=el('p','','eg-feedback'),hintList=el('ol',undefined,'eg-hints'),actions=el('div',undefined,'eg-row');
+  feedback.setAttribute('role','status');
+  let selected=-1,hinted=0,solved=false;
+  const hint=bt('Hint 1 of 2',()=>{
+   if(solved||hinted>=2)return;
+   hintList.append(el('li',q.hints[hinted++]));hint.textContent=hinted===2?'2 hints used':'Hint 2 of 2';hint.disabled=hinted===2;
+  });
+  let submit=bt('Check my answer',()=>{
+   if(selected<0||solved||!permitted())return;
+   if(selected!==q.key){feedback.className='eg-feedback bad';feedback.textContent=q.fixes[selected]+' Try again.';return;}
+   solved=true;feedback.className='eg-feedback good';feedback.textContent=q.check;
+   choices.querySelectorAll('button').forEach(x=>x.disabled=true);hint.disabled=true;
+   const install=bt('Install part',()=>{if(!permitted())return;state.guideStep=step+1;save();focusHeading=true;render()},'eg-go');
+   submit.replaceWith(install);install.focus();
+  },'eg-go');
+  submit.disabled=true;
+  q.choices.forEach((x,i)=>{const button=bt(x,()=>{
+   selected=i;submit.disabled=false;
+   [...choices.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+  },'eg-choice');button.setAttribute('aria-pressed','false');choices.append(button)});
+  const sample=append(el('details',undefined,'eg-worked'),el('summary','Show me an example'),el('p',q.example));
+  pane.append(heading('Part '+(step+1)+': '+q.part),intro,el('p',q.tip,'eg-caption'),sample,el('p',q.prompt,'eg-prompt'),choices,append(actions,submit,hint),hintList,feedback);
+  rhs.append(pane);
+ }
+ body.append(append(el('div',undefined,'eg-layout'),lhs,rhs),el('p','Guided Garage is optional practice. You can switch to regular builds anytime.','eg-help'));
+}
+function driveCard(n,vehicle,tag,guided=false){
  const pane=el('section',undefined,'eg-card eg-track'),h=heading('Build complete. Hit the trail.'),st=el('p','','eg-feedback');st.setAttribute('role','status');
  const controls=el('div',undefined,'eg-row'),canvasWrap=el('div');let runStatus='';
+ const runs=()=>guided?state.guideRuns:state.run;
+ const limit=guided?1:3;
  function options(){
   controls.replaceChildren();canvasWrap.replaceChildren();h.textContent='Build complete. Hit the trail.';
-  append(controls,state.run<3?bt('Start test drive '+(state.run+1)+' of 3',start,'eg-go'):null,bt(n===53?'Finish my garage':'Next build',()=>{
+  append(controls,runs()<limit?bt(guided?'Test drive your guided bike':'Start test drive '+(runs()+1)+' of 3',start,'eg-go'):null,bt(guided?'Try the regular builds':n===53?'Finish my garage':'Next build',()=>{
+   if(guided){if(!permitted())return;endDrive();state.guideMode=false;save();focusHeading=true;render();return;}
    if(!permitted())return;endDrive();state.garage.push({paint:state.paint,style:state.style,runs:state.run,parts:{...state.parts}});state.run=0;state.parts={};state.editPart=null;state.paint=bodyColors[(n+1)%bodyColors.length];save();focusHeading=true;render();
   }));
-  st.textContent=runStatus||'Take up to three drives, or roll straight into your next build.';
+  st.textContent=runStatus||(guided?'You earned this ride. You can also go straight to the regular builds.':'Take up to three drives, or roll straight into your next build.');
  }
  function start(){
-  if(!permitted()||state.run>=3)return;
+  if(!permitted()||runs()>=limit)return;
   if(!window.EmeryTrack?.start){st.textContent='The track did not load. Refresh and reopen the game to try again.';return;}
-  h.textContent='Test drive '+(state.run+1)+' of 3 • '+tag;
+  h.textContent=guided?'Guided dirt bike test drive':'Test drive '+(runs()+1)+' of 3 • '+tag;
   const cvs=el('canvas');cvs.setAttribute('aria-label','Off-road course');cvs.tabIndex=0;
   const help=el('p','Arrow keys or W/A/S/D to drive. Space to jump. On a touch screen, press and hold the controls below.','eg-caption');
   const pad=el('div',undefined,'eg-pad');
@@ -252,9 +336,9 @@ function driveCard(n,vehicle,tag){
   st.textContent='Follow the dirt track. Look for jumps, mud and creek crossings.';
   canvasWrap.replaceChildren(cvs,help,pad);controls.replaceChildren(bt('End this drive',()=>{endDrive();options()}));
   drive=true;
-  try{track=window.EmeryTrack.start(cvs,{color:state.paint,vehicle,parts:{...state.parts,style:state.style},run:state.run+1,onFinish(stats){
-   if(!drive)return;const sec=Number(stats?.time);const j=Number(stats?.jumps);endDrive();state.run++;save();
-   runStatus='Drive '+state.run+' finished'+(Number.isFinite(sec)?' in '+sec.toFixed(1)+' seconds':'')+(Number.isFinite(j)?' with '+j+' jumps':'')+'.';options();
+  try{track=window.EmeryTrack.start(cvs,{color:state.paint,vehicle,parts:{...state.parts,style:state.style},run:runs()+1,onFinish(stats){
+   if(!drive)return;const sec=Number(stats?.time);const j=Number(stats?.jumps);endDrive();if(guided)state.guideRuns++;else state.run++;save();
+   runStatus='Drive '+runs()+' finished'+(Number.isFinite(sec)?' in '+sec.toFixed(1)+' seconds':'')+(Number.isFinite(j)?' with '+j+' jumps':'')+'.';options();
   }});}catch{endDrive();runStatus='The track couldn’t load in this browser. You can keep building.';options()}
   cvs.focus();
  }
