@@ -1,6 +1,6 @@
-#emery-tile{padding:0;background:linear-gradient(115deg,#16243f,#23445b);color:#fff;border:3px solid #adf643;border-radius:15px;margin:1rem 0;box-shadow:0 8px 22px #19284935}
-#emery-tile button{display:block;text-align:left;color:inherit;background:transparent;border:0;width:100%;padding:1rem;cursor:pointer;font:700 1.16rem system-ui}
-#emery-tile small{display:block;color:#ddffae;font-size:.88rem;margin-top:.3rem}
+:is(#emery-tile,#emery-preview){padding:0;background:linear-gradient(115deg,#16243f,#23445b);color:#fff;border:3px solid #adf643;border-radius:15px;margin:1rem 0;box-shadow:0 8px 22px #19284935}
+:is(#emery-tile,#emery-preview) button{display:block;text-align:left;color:inherit;background:transparent;border:0;width:100%;padding:1rem;cursor:pointer;font:700 1.16rem system-ui}
+:is(#emery-tile,#emery-preview) small{display:block;color:#ddffae;font-size:.88rem;margin-top:.3rem}
 #emery-dialog{max-width:none;width:min(1110px,96vw);max-height:96dvh;border:0;padding:0;border-radius:19px;background:#f3f7fc;color:#14243b;box-shadow:0 20px 70px #0006;font:400 16px/1.46 system-ui;overscroll-behavior:contain}
 #emery-dialog::backdrop{background:#101b31de}#emery-dialog:fullscreen{width:100%;height:100%;max-width:none;max-height:none;border-radius:0}
 .eg-bar{position:sticky;top:0;z-index:2;background:#101b31;color:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.8rem 1rem;border-bottom:3px solid #b5ff57}
@@ -28,3 +28,4 @@
 #emery-log table{border-collapse:collapse;width:100%;margin-top:.65rem}#emery-log th,#emery-log td{text-align:left;padding:.35rem;border-bottom:1px solid #b4c9ac}
 @media(max-width:720px){.eg-layout{grid-template-columns:1fr}.eg-content{padding:.6rem}.eg-card{padding:.75rem}.eg-model svg{max-height:180px}.eg-track canvas{height:clamp(230px,40vh,350px)}}
 @media(prefers-reduced-motion:reduce){#emery-dialog *{scroll-behavior:auto!important}}
+#emery-tile,#emery-preview{box-sizing:border-box;width:min(calc(100% - 2rem),1120px);margin:.85rem auto;scroll-margin-top:80px} #emery-tile button:disabled{opacity:.85;cursor:not-allowed} #emery-tile button:focus-visible,#emery-preview button:focus-visible{outline:3px solid #feff9f;outline-offset:-6px}

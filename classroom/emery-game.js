@@ -40,6 +40,10 @@ function select(label,values,value,onchange){const l=el('label',label+' '),s=el(
 const time=t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(t));
 window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  if(!host||document.getElementById('emery-log'))return;
+ const toolbar=document.querySelector('header.teacher-dashboard-header')||document.querySelector('body>header');
+ const preview=el('section');preview.id='emery-preview';preview.setAttribute('aria-label','Emery’s Game teacher preview');
+ if(toolbar)toolbar.insertAdjacentElement('afterend',preview);else host.prepend(preview);
+ mountGame(preview,true);
  const pane=el('details');pane.id='emery-log';const sum=el('summary','Emery’s Game · Departures');
  const text=el('p','Last 30 days. Leaving the tab does not lock students out or change their grades.');
  const out=el('div');out.setAttribute('role','status');
@@ -58,22 +62,28 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  const names=['All classes','Block 1','Block 3','Block 4','TCT'];const pick=select('Class',names,names[0],v=>{scope=scopes[names.indexOf(v)-1]??null;run()});
  append(pane,sum,text,append(el('div',undefined,'eg-row'),pick,bt('Refresh',run)),out);
  host.prepend(pane);pane.addEventListener('toggle',run);
+ const purge=()=>{if(!signedIn()){req++;pane.open=false;out.replaceChildren();}};
+ document.getElementById('lock')?.addEventListener('click',()=>setTimeout(purge,0));
+ new MutationObserver(purge).observe(host,{attributes:true,attributeFilter:['hidden']});
 };
-const host=document.getElementById('emery-tile'),auth=window.tomcatStudent;
-if(!host||!auth)return;
+function mountGame(host,preview=false){
+const auth=window.tomcatStudent;
+if(!host||(!preview&&!auth))return;
+if(!preview){const signIn=document.getElementById('student-account');if(signIn)signIn.insertAdjacentElement('afterend',host);}
 const block=Number(new URLSearchParams(location.search).get('block')||1);
 const bank=window.EmeryQuestions?.bank;
 const ready=Array.isArray(bank)&&bank.length===540;
 const root=document.documentElement,games=document.getElementById('game-cards');
-const account=()=>{const a=auth.account?.();return a?.id&&!a.needsPassword&&Number(a.block)===block&&scopes.includes(block)?a:null};
-const actions=()=>auth.sessionHeaders?.()||{};
-const permitted=()=>Boolean(account())&&!(games?.hidden)&&!root.hasAttribute('data-bellwork-first');
+const account=()=>{if(preview)return {id:'teacher-preview'};const a=auth?.account?.();return a?.id&&!a.needsPassword&&Number(a.block)===block&&scopes.includes(block)?a:null};
+const actions=()=>auth?.sessionHeaders?.()||{};
+const permitted=()=>preview||(Boolean(account())&&!(games?.hidden)&&!root.hasAttribute('data-bellwork-first'));
 const dialog=el('dialog'),bar=el('header',undefined,'eg-bar'),body=el('div',undefined,'eg-content');
 dialog.id='emery-dialog';dialog.setAttribute('aria-labelledby','eg-title');
 const title=el('h2','Emery’s Game');title.id='eg-title';const top=append(el('section'),title,el('small','ALGEBRA I • OFF-ROAD BUILD LAB'));
 const focusBtn=bt('Full screen',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(dialog.requestFullscreen)await dialog.requestFullscreen();}catch{}});
-const launch=bt('🏍️ Emery’s Game',()=>{if(!permitted())return;switchAccount();dialog.showModal();render();});
-launch.append(el('small','Build it. Prove it. Ride it. • 54 builds · 540 challenges'));host.append(launch);
+const launch=bt(preview?'🏍️ Play Emery’s Game (teacher preview)':'🏍️ Emery’s Game',()=>{if(!permitted())return;switchAccount();dialog.showModal();render();});
+launch.setAttribute('aria-haspopup','dialog');
+const launchHelp=el('small');launch.append(launchHelp);host.append(launch);
 const close=()=>{if(dialog.open)dialog.close()};
 append(dialog,append(bar,top,append(el('div'),document.fullscreenEnabled?focusBtn:null,bt('Back to dashboard',close))),body);document.body.append(dialog);
 let person='',storeKey='',state=null,track=null,drive=false,oneDeparture=false,flushing=false,displayError='';
@@ -86,7 +96,15 @@ function switchAccount(){
  state=id?{...blank(),...read()}:null;displayError='';oneDeparture=false;
  if(state){state.idx=clamp(Number.isInteger(state.idx)?state.idx:0,0,540);state.events=Array.isArray(state.events)?state.events:[];state.garage=Array.isArray(state.garage)?state.garage:[];}
 }
-function gate(){switchAccount();host.hidden=!permitted();if(host.hidden)close();}
+function gate(){
+ switchAccount();host.hidden=false;
+ const canPlay=permitted();launch.disabled=!canPlay;
+ const hint=preview?'Open the same garage and track students use. No grades or departures are logged in preview.'
+  :canPlay?'Build it. Prove it. Ride it. • 54 builds · 540 challenges'
+  :!account()?'Sign in above to play.':root.hasAttribute('data-bellwork-first')?'Finish your bellwork to play.':'Waiting for class games to open.';
+ if(launchHelp.textContent!==hint)launchHelp.textContent=hint;
+ if(!canPlay)close();
+}
 function endDrive(){track?.destroy?.();track=null;drive=false;}
 function queued(){
  const cutoff=Date.now()-7*86400000+60000;
@@ -97,12 +115,12 @@ function removeEvents(ids){
 }
 function flush(force=false){
  const current=person,ev=queued(),headers=actions();
- if((flushing&&!force)||!current||!ev.length||!account()||!(headers.Authorization||headers.authorization||headers['x-student-session']))return;
+ if(preview||(flushing&&!force)||!current||!ev.length||!account()||!(headers.Authorization||headers.authorization||headers['x-student-session']))return;
  flushing=true;
  http(headers,{action:'record',events:ev},force).then(x=>{if(current===person&&Array.isArray(x.accepted))removeEvents(x.accepted)}).catch(()=>{}).finally(()=>{flushing=false});
 }
 function departure(){
- if(!dialog.open||!state||!account()||state.garage.length>=54||oneDeparture||!crypto.randomUUID)return;
+ if(preview||!dialog.open||!state||!account()||state.garage.length>=54||oneDeparture||!crypto.randomUUID)return;
  oneDeparture=true;state.events.push({id:crypto.randomUUID(),level:Math.min(54,Math.floor(state.idx/10)+(state.idx%10===0&&state.idx>0&&state.garage.length<state.idx/10?0:1)),phase:drive?'test-drive':'build',at:new Date().toISOString()});
  state.events=state.events.filter(x=>Date.parse(x.at)>Date.now()-7*86400000+60000).slice(-180);save();flush(true);
 }
@@ -142,7 +160,7 @@ function render(){
  append(lhs,side,helperCard(),buildHistory());
  const rhs=el('div');
  if(complete)rhs.append(driveCard(n,vehicle,tag));else rhs.append(questionCard(n,earned));
- body.append(append(el('div',undefined,'eg-layout'),lhs,rhs),el('p','Practice only • No grades are written. Leaving this tab while playing is logged for your teacher, but does not lock your screen. Progress saves in this browser.','eg-help'));
+ body.append(append(el('div',undefined,'eg-layout'),lhs,rhs),el('p',preview?'Teacher preview • Separate saved progress. No grades or departures are recorded here.':'Practice only • No grades are written. Leaving this tab while playing is logged for your teacher, but does not lock your screen. Progress saves in this browser.','eg-help'));
  reveal();
 }
 function buildHistory(){
@@ -234,4 +252,6 @@ function driveCard(n,vehicle,tag){
  }
  append(pane,h,el('p','Ride through mud, cross a creek and jump hills on the dirt track.'),st,controls,canvasWrap);options();return pane;
 }
+}
+mountGame(document.getElementById('emery-tile'));
 })();
