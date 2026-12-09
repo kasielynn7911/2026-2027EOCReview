@@ -48,6 +48,27 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  const games=findGames();
  const preview=el('section');preview.id='emery-preview';preview.setAttribute('aria-label','Emery’s Game teacher preview');
  games.prepend(preview);mountGame(preview,true);
+ const online=el('details');online.id='emery-online';
+ const onlineList=el('div');onlineList.setAttribute('role','status');
+ let onlineSequence=0;
+ const canReport=()=>online.open&&games.parentElement.open&&!document.hidden&&signedIn();
+ async function checkOnline(){
+  if(!canReport()){onlineSequence++;onlineList.replaceChildren();return;}
+  const current=++onlineSequence;
+  try{
+   const {players}=await http(headers(),{action:'who_online'});if(current!==onlineSequence||!canReport())return;
+   onlineList.replaceChildren();
+   if(!Array.isArray(players)||!players.length){onlineList.textContent='Nobody is online in a dashboard game right now.';return;}
+   const list=el('ul');
+   players.forEach(x=>list.append(el('li',String(x.name)+' · '+(x.block===5?'TCT':'Block '+x.block)+' · '+String(x.game))));
+   append(onlineList,el('p',players.length+' online across all classes'),list);
+  }catch(e){if(current===onlineSequence)onlineList.textContent=e.status===403?'Owner sign-in is required.':'Couldn’t refresh the online list. Try again.';}
+ }
+ append(online,el('summary','Online in Games'),el('p','All classes, including TCT. Shows students with a dashboard game open in the foreground in the last three minutes, even after school.'),bt('Refresh online list',checkOnline),onlineList);
+ preview.after(online);online.addEventListener('toggle',checkOnline);games.parentElement.addEventListener('toggle',checkOnline);
+ document.addEventListener('visibilitychange',checkOnline);setInterval(checkOnline,20000);
+ const showOnline=()=>{if(location.hash==='#emery-online'&&signedIn()){games.parentElement.open=true;online.open=true;requestAnimationFrame(()=>online.scrollIntoView({block:'nearest'}));}};
+ showOnline();
  if(location.hash==='#emery-preview'&&signedIn()){
   games.parentElement.open=true;
   requestAnimationFrame(()=>preview.scrollIntoView({block:'nearest'}));
@@ -69,8 +90,8 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  };
  const names=['All classes','Block 1','Block 3','Block 4','TCT'];const pick=select('Class',names,names[0],v=>{scope=scopes[names.indexOf(v)-1]??null;run()});
  append(pane,sum,text,append(el('div',undefined,'eg-row'),pick,bt('Refresh',run)),out);
- preview.after(pane);pane.addEventListener('toggle',run);
- const purge=()=>{if(!signedIn()){req++;pane.open=false;out.replaceChildren();}};
+ online.after(pane);pane.addEventListener('toggle',run);
+ const purge=()=>{if(!signedIn()){req++;pane.open=false;out.replaceChildren();online.open=false;checkOnline();}else if(!online.open)showOnline();};
  document.getElementById('lock')?.addEventListener('click',()=>setTimeout(purge,0));
  new MutationObserver(purge).observe(host,{attributes:true,attributeFilter:['hidden']});
 };
