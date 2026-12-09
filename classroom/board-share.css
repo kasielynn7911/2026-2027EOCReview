@@ -1,0 +1,8 @@
+#ttd-share-board{background:#bfff4f;color:#24152c;border:1px solid #342644;font-weight:750;min-height:44px;border-radius:.5rem;max-width:100%}
+#ttd-share-board:focus-visible,#ttd-board-sharing :is(a,button):focus-visible{outline:2px solid #24152c;outline-offset:2px}
+#ttd-board-sharing{box-sizing:border-box;width:min(36rem,calc(100% - 2rem));max-height:85vh;overflow:auto;padding:clamp(.9rem,4vw,1.5rem);color:#24152c;background:#fff;border:2px solid #24152c;border-radius:1rem}
+#ttd-board-sharing::backdrop{background:#170e28a6}
+#ttd-board-sharing h2{margin-top:0}
+#ttd-board-sharing li{margin-block:.75rem}
+#ttd-board-sharing a{color:#4e2263;text-decoration:underline}
+#ttd-board-sharing form{display:flex;justify-content:flex-end}

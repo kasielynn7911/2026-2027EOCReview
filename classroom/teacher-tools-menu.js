@@ -18,6 +18,36 @@
   item.classList.add('ttd-tool-shortcut');panel.append(item);
   item.addEventListener('click',()=>{menu.open=false;});
  }
+ const branded='https://www.theteachersdashboard.com/classroom-edition/teacher.html';
+ const tools=[
+  ['Edit assignment questions','#question-editor-shortcut',branded+'?view=student-assignment'],
+  ['Teacher Uploads','.ttd-upload-shortcut',branded+'?teacherTool=uploads'],
+  ['Share to Board','#ttd-share-board',branded+'?teacherTool=board'],
+ ];
+ for(const [label,selector,fallback] of tools){
+  const shortcut=node('a',label);shortcut.href=fallback;shortcut.className='ttd-tool-shortcut';
+  shortcut.addEventListener('click',event=>{
+   if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   const control=root.querySelector(selector);
+   menu.open=false;
+   if(!control||control.hidden||control.disabled)return;
+   event.preventDefault();control.click();
+  });
+  panel.append(shortcut);
+ }
+ const requested=new URLSearchParams(location.search).get('teacherTool');
+ const target=requested==='uploads'?'.ttd-upload-shortcut':requested==='board'?'#ttd-share-board':'';
+ if(target){
+  const openRequested=()=>{
+   const control=root.querySelector(target);
+   if(app.hidden||!control||control.hidden||control.disabled)return;
+   requestedObserver.disconnect();control.click();
+  };
+  const requestedObserver=new MutationObserver(openRequested);
+  requestedObserver.observe(app,{attributes:true,attributeFilter:['hidden']});
+  requestedObserver.observe(root,{childList:true,subtree:true});
+  openRequested();
+ }
  let oldObserver;
  function moveExistingToggle(){
   const more=document.getElementById('more-dashboard-tools');

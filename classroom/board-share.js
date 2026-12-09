@@ -1,0 +1,28 @@
+'use strict';
+(() => {
+ const header=document.querySelector('.teacher-dashboard-header .dashboard-header-actions');
+ if(!header)return;
+ const make=(tag,value)=>{const e=document.createElement(tag);if(value)e.textContent=value;return e};
+ const button=make('button','Share to board');
+ button.id='ttd-share-board';button.type='button';
+ button.setAttribute('aria-haspopup','dialog');
+ const dialog=make('dialog');dialog.id='ttd-board-sharing';
+ dialog.setAttribute('aria-labelledby','ttd-board-sharing-title');
+ dialog.setAttribute('aria-describedby','ttd-board-sharing-description');
+ const title=make('h2','Share your whole screen to the board');title.id='ttd-board-sharing-title';
+ const description=make('p','Mirror your Mac display to keep showing the lesson when you switch tabs or apps.');
+ description.id='ttd-board-sharing-description';
+ const link=(href,label)=>Object.assign(make('a',label),{href,target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'});
+ const steps=make('ol');
+ const cabled=make('li','Connected by cable: on the Mac, open System Settings → Displays, select the board, then choose to mirror your Mac display instead of extending it. ');
+ cabled.append(link('https://support.apple.com/guide/mac-help/extend-mirror-mac-desktop-multiple-displays-mchlb5f905a1/mac','Apple’s mirroring steps'));
+ const wireless=make('li','Wireless: open Screen Share on the Promethean board. Open the Mac sender, enter the board’s Panel ID, and select your whole display if prompted. ');
+ wireless.append(link('https://share.one.prometheanworld.com/','Open Promethean Screen Share'));
+ steps.append(cabled,wireless);
+ const reminder=make('p','Close grades, messages, and other private windows first. Turn on Do Not Disturb if you don’t want notifications to show.');
+ const form=make('form');form.method='dialog';const close=make('button','Done');close.type='submit';form.append(close);
+ dialog.append(title,description,steps,reminder,form);
+ button.addEventListener('click',()=>{if(!dialog.open)dialog.showModal()});
+ dialog.addEventListener('close',()=>button.focus());
+ document.body.append(dialog);header.append(button);
+})();
