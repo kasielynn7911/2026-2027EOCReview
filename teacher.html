@@ -33,7 +33,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <link rel="stylesheet" href="./classroom/lesson-neon-tiles-v2.css">
 <link rel="stylesheet" href="./classroom/emery.css?v=4"><script src="./classroom/emery-questions.js?v=1"></script><script src="./classroom/emery-track.js?v=1"></script><script src="./classroom/emery-game.js?v=5"></script>
 <link rel="stylesheet" href="./classroom/teacher-tools-menu.css?v=1"><script defer src="./classroom/teacher-tools-menu.js?v=1"></script>
-</head>
+<link rel="stylesheet" href="./parent/student-spotlight.css?v=1"><link rel="stylesheet" href="./parent/spotlight-questionnaire.css?v=1"><script type="module" src="./parent/spotlight-questionnaire-teacher.js?v=1"></script></head>
 <body class="dashboard-neon"><header class="teacher-dashboard-header"><div class="dashboard-heading"><div class="dashboard-title-block"><div>ALGEBRA I • PRIVATE RESULTS</div><h1>Ms. Young's Dashboard</h1><div>Blocks 1, 3, 4 &amp; TCT · EOC Review</div></div>
 <img id="dashboard-banner" alt="" hidden></div><div class="dashboard-header-actions"><button id="teacher-settings-toggle" type="button" aria-haspopup="dialog">Teacher Settings</button> <button id="standards-summary-shortcut" type="button" data-open-standards aria-controls="standards-summary">Standards summary</button> <button id="teacher-grades-shortcut" type="button" data-open-teacher-grades aria-controls="teacher-grades" hidden>Grades</button></div></header>
 <main>
@@ -94,7 +94,7 @@ dialog{width:min(850px,92vw);max-height:85vh;border:1px solid #b8a8c4;border-rad
 <p id="sign-in-status">Open your private setup link once to remember this browser.</p>
 <p id="login-error" class="error" role="alert"></p>
 </section>
-<section id="app" hidden>
+<section id="app" hidden><section id="dashboard-student-spotlight" class="ttd-student-award" aria-label="Student of the Week"><div class="ttd-student-award-art" aria-hidden="true"></div><div class="ttd-student-award-content"><h2>Student of the Week</h2><p class="ttd-student-award-name">Make their week.</p><p class="ttd-student-award-note">The approved spotlight will appear here.</p><a class="ttd-student-award-link" href="https://www.theteachersdashboard.com/classroom-edition/parent/editor.html#student-of-the-week">Manage Student of the Week</a></div></section>
 <div id="dashboard-tools" class="dashboard-tools" aria-label="Classroom tools"></div>
 <details id="tct-race" class="panel">
   <summary><strong>Class Races · Packet and TCT</strong></summary>

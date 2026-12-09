@@ -1,0 +1,18 @@
+.ttd-student-award{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(120px,30%) 1fr;gap:clamp(1rem,4vw,2.25rem);align-items:center;overflow:hidden;min-height:15rem;padding:clamp(1.15rem,4vw,2.6rem);border-radius:1.35rem;background:radial-gradient(ellipse at 12% 42%,#6b2046,transparent 56%),linear-gradient(125deg,#180e32,#2c164c 75%,#123951);border:2px solid #ffd87a;box-shadow:0 0 0 3px #f479d8,0 16px 28px #1a103831;color:#fff6e7!important}
+.ttd-student-award::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle,#fff3ac 0 1px,transparent 2px) 4px 11px/31px 31px,radial-gradient(circle,#82fff4 0 1px,transparent 2px) 12px 8px/53px 53px;opacity:.27;mask-image:linear-gradient(110deg,#000,transparent 82%);pointer-events:none}
+.ttd-student-award .ttd-student-award-art{aspect-ratio:1;background:center/contain no-repeat url("./student-spotlight-award.svg");filter:drop-shadow(0 0 1rem #ff7adb8a);min-width:0;max-height:15rem}
+.ttd-student-award-content{min-width:0;overflow-wrap:anywhere}
+.ttd-student-award .ttd-student-award-badge{display:inline-block;margin:0 0 .6rem;padding:.25rem .65rem;border:1px solid #ffd87a;border-radius:1rem;color:#210f39;background:#ffe4a2;font-size:.79rem;font-weight:850;letter-spacing:.055em}
+.ttd-student-award h2{margin:0!important;font-size:clamp(.98rem,2.1vw,1.42rem)!important;font-weight:850!important;color:#acfff0!important;letter-spacing:.07em;line-height:1.15;text-transform:uppercase}
+.ttd-student-award .ttd-student-award-name{margin:.3rem 0 .5rem;color:#ffdf89!important;font-family:Fraunces,Georgia,serif;font-size:clamp(1.95rem,5.9vw,4.15rem);font-weight:900;letter-spacing:-.035em;line-height:1;text-shadow:1px 2px #401a50}
+.ttd-student-award .ttd-student-award-note{margin:.7rem 0 0;color:#fff6ec!important;font-size:clamp(.97rem,2vw,1.12rem);white-space:pre-wrap}
+.ttd-student-award-empty{padding:1rem 1.3rem;border-radius:1rem;background:#fff7df;color:#342043;border:1px solid #d9a340}
+.ttd-student-award-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+#student-of-the-week form{display:grid;gap:1rem;margin-top:1.4rem}
+#student-of-the-week .ttd-student-award-verify{display:flex;gap:.55rem;align-items:flex-start}
+#student-of-the-week .ttd-student-award-verify input{width:auto;min-height:0;margin-top:.3em}
+.teacher-dashboard-header .dashboard-header-actions > #student-spotlight-shortcut{display:inline-flex;gap:.55rem;align-items:center;min-height:44px;border:2px solid #ffedb0;border-radius:.72rem;background:linear-gradient(115deg,#ff6ecd,#ffe279 48%,#7effea)!important;color:#251639!important;padding:.55rem .8rem;font-weight:900;text-decoration:none;box-shadow:0 3px 0 #82476d}
+.teacher-dashboard-header .dashboard-header-actions > #student-spotlight-shortcut:focus-visible{outline:3px solid #21122b;outline-offset:3px}
+@media(max-width:520px){.ttd-student-award{grid-template-columns:4.7rem 1fr;gap:.85rem;min-height:0}.ttd-student-award .ttd-student-award-art{align-self:start}}
+
+#dashboard-student-spotlight{margin:0 .15rem 1.2rem;scroll-margin-top:1rem}.ttd-student-award .ttd-student-award-link{display:inline-flex;align-items:center;margin-top:.95rem;padding:.6rem 1rem;min-height:44px;border-radius:.65rem;text-decoration:none;font-weight:900;background:#85ffed;color:#211537}.ttd-student-award .ttd-student-award-link:focus-visible{outline:3px solid #fff3ae;outline-offset:4px}
