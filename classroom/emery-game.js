@@ -112,35 +112,46 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  const scoreSummary=el('summary','Emery’s Game · Answer Tracking');
  const scoreStatus=el('p');scoreStatus.setAttribute('role','status');
  const scoreRows=el('div',undefined,'eg-answer-report-scroll');scoreRows.tabIndex=0;scoreRows.setAttribute('role','region');scoreRows.setAttribute('aria-label','Emery’s Game score table');
- let scoreScope=null,scoreRequest=0,chosen='',historyRequest=0,cursor=null,isLatest=true;
+ let scoreScope=null,scoreRequest=0,chosen='',historyRequest=0,historyBusy=false,cursor=null,isLatest=true;
  const history=el('section',undefined,'eg-history');
  const historyPick=el('select');historyPick.setAttribute('aria-label','Student answer history');
  const historyLabel=append(el('label','Student answer history '),historyPick);
  const historyStatus=el('p');historyStatus.setAttribute('role','status');
+ const livePick=el('p');livePick.setAttribute('aria-label','In-progress answer selection');
+ livePick.style.cssText='padding:.65rem .8rem;background:#fff6d8;color:#2a1a05!important;border-radius:8px;font-weight:750';livePick.hidden=true;
+ function clearLivePick(){livePick.hidden=true;livePick.textContent='';}
  const historyList=el('ol',undefined,'eg-history-list');historyList.setAttribute('aria-label','Submitted answers');
  const older=bt('Load older answers',()=>{if(cursor)checkHistory(true);});
  const latest=bt('Return to live answers',()=>checkHistory());
  older.hidden=latest.hidden=true;
- append(history,historyLabel,latest,older,historyStatus,historyList);history.hidden=true;
+ append(history,historyLabel,livePick,latest,older,historyStatus,historyList);history.hidden=true;
  function clearHistory(){
    historyRequest++;chosen='';cursor=null;isLatest=true;older.hidden=latest.hidden=true;
-   historyStatus.textContent='';historyList.replaceChildren();history.hidden=true;
+   historyStatus.textContent='';historyList.replaceChildren();clearLivePick();history.hidden=true;
  }
  async function checkHistory(previous=false,quiet=false){
-   if(!chosen||!score.open||!signedIn()||host.hidden||document.hidden)return;
-   const n=++historyRequest, selected=chosen, key=previous?cursor:null;
+   if(!chosen||!score.open||!signedIn()||host.hidden||document.hidden||(quiet&&historyBusy))return;
+   const n=++historyRequest, selected=chosen, key=previous?cursor:null;historyBusy=true;
    if(!quiet)historyStatus.textContent=previous?'Checking earlier answers…':'Checking live answers…';
    try{
-    const {answers,more}=await http(headers(),{action:'answer_history',student:selected,before:key});
+    const {answers,more,draft}=await http(headers(),{action:'answer_history',student:selected,before:key});
     if(n!==historyRequest||selected!==chosen||!score.open||host.hidden||!signedIn())return;
     if(!Array.isArray(answers))throw Error('No answer report.');
     isLatest=!previous;
+    clearLivePick();
+    if(!previous&&draft){
+      const item=draft.mode==='guided'?starter[draft.question_index]:window.EmeryQuestions?.bank?.[draft.question_index];
+      if(item?.choices?.[draft.selection]){
+        livePick.textContent='Live pick · not checked yet: '+item.prompt+' → '+item.choices[draft.selection];
+        livePick.hidden=false;
+      }
+    }
     latest.hidden=isLatest;older.hidden=!more;cursor=null;
     if(answers.length){
      const end=answers.at(-1);cursor={id:end.event_id,at:end.received_at};
     }
     historyStatus.textContent=!answers.length?'No saved answers in this view.':
-      previous?'Showing older answers. Use Return to live answers for updates.':'Live view: most recent '+answers.length+' checks. Refreshes every 10 seconds.';
+      previous?'Showing older answers. Use Return to live answers for updates.':'Live view: most recent '+answers.length+' checks. Refreshes every few seconds.';
     const entries=answers.map(x=>{
       const guided=x.play_mode==='guided',i=Number(x.question_index);
       const item=guided?starter[i]:window.EmeryQuestions?.bank?.[i];
@@ -151,16 +162,17 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
        el('p',item?.prompt||'Question text unavailable.'),el('p','Selected: '+(item?.choices?.[x.selection]??'Choice '+(Number(x.selection)+1))));
     });
     historyList.replaceChildren(...entries);
-   }catch(e){if(n===historyRequest)historyStatus.textContent='Couldn’t refresh answers. Return to live answers to retry.'; if(n===historyRequest)latest.hidden=false;}
+   }catch(e){if(n===historyRequest)historyStatus.textContent='Couldn’t refresh answers. Return to live answers to retry.'; if(n===historyRequest){latest.hidden=false;clearLivePick();}}
+   finally{historyBusy=false;}
  }
- historyPick.onchange=()=>{chosen=historyPick.value;historyList.replaceChildren();if(chosen)checkHistory();else{historyRequest++;older.hidden=latest.hidden=true;historyStatus.textContent='Choose a student to view their answers.';}};
+ historyPick.onchange=()=>{chosen=historyPick.value;historyList.replaceChildren();clearLivePick();if(chosen)checkHistory();else{historyRequest++;older.hidden=latest.hidden=true;historyStatus.textContent='Choose a student to view their answers.';}};
  function updateHistoryOptions(students){
    const options=new Map(students.map(x=>[x.student_id,x.student_name+' · '+(x.class_block===5?'TCT':'Block '+x.class_block)]));
    if(!options.size){clearHistory();return;}
    history.hidden=false;
    historyPick.replaceChildren(new Option('Choose a student',''),...[...options].map(([id,label])=>new Option(label,id)));
    if(options.has(chosen))historyPick.value=chosen;
-   else {chosen='';historyList.replaceChildren();older.hidden=latest.hidden=true;historyStatus.textContent='Choose a student to view their answers.';}
+   else {chosen='';historyList.replaceChildren();clearLivePick();older.hidden=latest.hidden=true;historyStatus.textContent='Choose a student to view their answers.';}
  }
 
  async function scoreRefresh(){
@@ -168,11 +180,11 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
   if(!score.open||!signedIn()||host.hidden||document.hidden)return;
   scoreStatus.textContent='Checking saved answer records…';
   try{
-   const {students}=await http(headers(),{action:'answer_report',block:scoreScope});
+   const {students,roster}=await http(headers(),{action:'answer_report',block:scoreScope});
    if(n!==scoreRequest||!score.open||!signedIn()||host.hidden||document.hidden)return;
    scoreRows.replaceChildren();
-   updateHistoryOptions(Array.isArray(students)?students:[]);
-   if(!Array.isArray(students)||!students.length){scoreStatus.textContent='No answers have synced since tracking started. Earlier game progress was saved only on student devices.';return;}
+   updateHistoryOptions(Array.isArray(roster)?roster:Array.isArray(students)?students:[]);
+   if(!Array.isArray(students)||!students.length){scoreStatus.textContent='No checked answers yet. Choose a student to watch their live pick.';return;}
    const table=el('table'),head=el('thead'),hrow=el('tr'),body=el('tbody');
    for(const title of ['Student','Class','Mode','Questions answered','Questions correct','Checks submitted','Correct checks','Builds with every question correct']){
     const th=el('th',title);th.scope='col';hrow.append(th);
@@ -180,7 +192,7 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
    head.append(hrow);
    for(const x of students){
     const tr=el('tr'),guided=x.play_mode==='guided';
-    const showStudent=bt(x.student_name,()=>{chosen=x.student_id;historyPick.value=chosen;historyList.replaceChildren();checkHistory();history.scrollIntoView({block:'nearest'});historyPick.focus({preventScroll:true});});
+    const showStudent=bt(x.student_name,()=>{chosen=x.student_id;historyPick.value=chosen;historyList.replaceChildren();clearLivePick();checkHistory();history.scrollIntoView({block:'nearest'});historyPick.focus({preventScroll:true});});
    tr.append(append(el('td'),showStudent));
    for(const value of [x.class_block===5?'TCT':'Block '+x.class_block,guided?'Guided practice':'Regular build',x.questions_answered,x.questions_correct,x.checks_submitted,x.checks_correct,x.verified_builds])
      tr.append(el('td',String(value)));
@@ -194,10 +206,10 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  append(score,scoreSummary,el('p','Private practice report, not a grade. “Questions correct” counts each question solved at least once; “checks” includes retries. A math-verified build means all ten questions were recorded correct, not that a test drive or garage save was recorded. Guided Garage reports its practice bike separately. Earlier progress and answers are not estimated.'),
   append(el('div',undefined,'eg-row'),scoreClass,bt('Refresh answers',scoreRefresh)),scoreStatus,scoreRows,history);
  online.after(score);
- score.addEventListener('toggle',()=>{if(score.open)scoreRefresh();else scoreRequest++;});
+ score.addEventListener('toggle',()=>{if(score.open){scoreRefresh();if(chosen)checkHistory();}else{scoreRequest++;historyRequest++;clearLivePick();}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)scoreRefresh();});
  setInterval(()=>{if(score.open)scoreRefresh();},20000);
- setInterval(()=>{if(score.open&&isLatest&&chosen)checkHistory(false,true);},10000);
+ setInterval(()=>{if(score.open&&isLatest&&chosen)checkHistory(false,true);},3000);
  const showScores=()=>{if(location.hash==='#emery-answer-report'&&signedIn()&&!host.hidden){
   score.open=true;requestAnimationFrame(()=>{score.scrollIntoView({block:'start'});scoreSummary.focus({preventScroll:true});});
  }};
@@ -308,7 +320,32 @@ function validCheck(x){
   &&['standard','guided'].includes(x.mode)&&Number.isInteger(x.question)&&x.question>=0&&x.question<(x.mode==='guided'?starter.length:540)
   &&Number.isInteger(x.choice)&&x.choice>=0&&x.choice<=3&&Date.parse(x.at)>Date.now()-30*86400000+60000;
 }
+let pendingDraft=null,currentDraft=null,draftSending=false,draftWasSent=false;
+function sendDraft(mode,question,choice){
+ if(preview||!person||!account()||!permitted()||document.hidden)return;
+ draftWasSent=true;
+ currentDraft={mode,question,choice};
+ pendingDraft={person,body:{action:'answer_draft',mode,question,choice}};
+ flushDraft();
+}
+function clearDraft(){
+ if(preview||!draftWasSent||!person)return;
+ draftWasSent=false;currentDraft=null;pendingDraft={person,body:{action:'answer_draft',clear:true}};flushDraft();
+}
+async function flushDraft(){
+ if(draftSending)return;
+ draftSending=true;
+ try{
+  while(pendingDraft){
+   const p=pendingDraft;pendingDraft=null;
+   if(p.person!==person||account()?.id!==person)continue;
+   const h=actions();if(!(h.Authorization||h.authorization||h['x-student-session']))continue;
+   try{await http(h,p.body,true);}catch{}
+  }
+ } finally {draftSending=false;}
+}
 function recordCheck(mode,question,choice){
+ clearDraft();
  if(preview||!state||!account()||!crypto.randomUUID)return;
  state.answerQueue.push({id:crypto.randomUUID(),mode,question,choice,at:new Date().toISOString()});
  save();flushChecks();
@@ -316,7 +353,7 @@ function recordCheck(mode,question,choice){
 function updateQueuedCheckMessage(){
  const view=dialog.querySelector('.eg-sync-note');
  if(!view||preview||!state)return;
- view.textContent=state.answerQueue.length?'Answers waiting to sync: '+state.answerQueue.length+'. Keep this browser and reopen when connected.':'New answer checks are saved for your teacher. Practice only; no grades are written.';
+ view.textContent=state.answerQueue.length?'Answers waiting to sync: '+state.answerQueue.length+'. Keep this browser and reopen when connected.':'Your teacher can see your current pick and checked answers. Practice only; no grades are written.';
 }
 function flushChecks(force=false){
  const current=person, headers=actions();
@@ -335,16 +372,18 @@ function departure(){
  oneDeparture=true;state.events.push({id:crypto.randomUUID(),level:Math.min(54,Math.floor(state.idx/10)+(state.idx%10===0&&state.idx>0&&state.garage.length<state.idx/10?0:1)),phase:drive?'test-drive':'build',at:new Date().toISOString()});
  state.events=state.events.filter(x=>Date.parse(x.at)>Date.now()-7*86400000+60000).slice(-180);save();flush(true);
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)departure();else{oneDeparture=false;flush();flushChecks()}});
-window.addEventListener('pagehide',()=>{departure();flushChecks(true);});window.addEventListener('online',()=>{flush();flushChecks();});
-dialog.addEventListener('close',()=>{endDrive();if(document.fullscreenElement===dialog)document.exitFullscreen().catch(()=>{});oneDeparture=false;flush();flushChecks();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearDraft();departure();}else{oneDeparture=false;flush();flushChecks()}});
+window.addEventListener('pagehide',()=>{clearDraft();departure();flushChecks(true);});window.addEventListener('online',()=>{flush();flushChecks();});
+dialog.addEventListener('close',()=>{clearDraft();endDrive();if(document.fullscreenElement===dialog)document.exitFullscreen().catch(()=>{});oneDeparture=false;flush();flushChecks();});
 new MutationObserver(gate).observe(root,{attributes:true,attributeFilter:['data-bellwork-first','data-student-account']});
 if(games)new MutationObserver(gate).observe(games,{attributes:true,attributeFilter:['hidden']});
 document.addEventListener('tomcatstudentchange',gate);gate();setInterval(()=>{gate();flush();flushChecks()},5000);
+setInterval(()=>{if(currentDraft&&dialog.open&&!document.hidden&&document.hasFocus()&&permitted())sendDraft(currentDraft.mode,currentDraft.question,currentDraft.choice);},22000);
 let focusHeading=false;
 function heading(t){const h=el('h3',t);h.tabIndex=-1;return h}
 function reveal(){if(!focusHeading)return;focusHeading=false;body.querySelector('.eg-task h3,.eg-track h3')?.focus()}
 function render(){
+ clearDraft();
  if(!dialog.open||!state)return;
  guideToggle.textContent=state.guideMode?'Back to regular builds':'Guided Garage';
  guideToggle.setAttribute('aria-pressed',String(Boolean(state.guideMode)));
@@ -408,7 +447,7 @@ function questionCard(n,earned){
  function show(){
   choices.replaceChildren();pick=-1;submit.disabled=true;submit.textContent=stage?'Check reasoning':'Check answer';
   (stage?q.reasoningChoices:q.choices).forEach((label,i)=>{
-   const b=bt(label,()=>{pick=i;submit.disabled=false;[...choices.children].forEach((x,j)=>x.setAttribute('aria-pressed',String(i===j)));},'eg-choice');
+   const b=bt(label,()=>{pick=i;submit.disabled=false;if(!stage)sendDraft('standard',state.idx,i);[...choices.children].forEach((x,j)=>x.setAttribute('aria-pressed',String(i===j)));},'eg-choice');
    b.setAttribute('aria-pressed','false');choices.append(b);
   });
  }
@@ -464,7 +503,7 @@ function renderGuided(){
   },'eg-go');
   submit.disabled=true;
   q.choices.forEach((x,i)=>{const button=bt(x,()=>{
-   selected=i;submit.disabled=false;
+   selected=i;submit.disabled=false;sendDraft('guided',step,i);
    [...choices.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
   },'eg-choice');button.setAttribute('aria-pressed','false');choices.append(button)});
   const sample=append(el('details',undefined,'eg-worked'),el('summary','Show me an example'),el('p',q.example));
