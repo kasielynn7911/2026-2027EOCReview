@@ -215,6 +215,15 @@
     return Object.assign(el('button',label),{type});
   }
   function install() {
+    // Keep active sessions in place. The legacy public entry uses the same roster;
+    // a new sign-in belongs on the PIN-enabled classroom domain.
+    if(required&&!session?.token&&location.hostname==='kasielynn7911.github.io'&&
+       location.pathname.startsWith('/2026-2027EOCReview/classroom/')){
+      const signIn=new URL('https://www.theteachersdashboard.com/classroom-edition/classroom/');
+      signIn.searchParams.set('block',String(block));
+      location.replace(signIn.href);
+      return;
+    }
     const host=document.getElementById('student-account')||document.querySelector('main');
     if(!host)return;
     const needsSignIn=signInRequired();
