@@ -38,3 +38,22 @@
 
 #emery-dialog .eg-guide-switch{background:#cbff9b;border-color:#396822;color:#172a13;font-weight:850}
 .eg-worked{padding:.55rem .75rem;background:#eaf7ff;color:#173556;border:1px solid #a3c8e3;border-radius:8px;margin-bottom:.75rem}.eg-worked summary{cursor:pointer;font-weight:800}.eg-worked p{margin:.4rem 0 .1rem}.eg-card progress{display:block;width:100%;height:.9rem;margin:0 0 .75rem;accent-color:#317323}
+
+#app > #emery-answer-report{border:2px solid #217c59;border-radius:15px;background:#eefcf4;color:#15352c;padding:.65rem 1rem;margin:0 0 1rem;scroll-margin-top:1rem}
+#app.dashboard-organized:not([data-show-more]) > #emery-answer-report{display:block!important}
+#emery-answer-report > summary{cursor:pointer;font-weight:850;color:#143327!important;background:#c3ffb5!important;padding:.55rem .75rem;border-radius:8px}
+#emery-answer-report .eg-answer-report-scroll{overflow:auto;max-height:27rem}
+#emery-answer-report table{border-collapse:collapse;width:100%;min-width:44rem;font-size:.9rem}
+#emery-answer-report th,#emery-answer-report td{padding:.5rem .55rem;border-bottom:1px solid #add1bf;text-align:left}
+#emery-answer-report th{background:#d6efdf;position:sticky;top:0;color:#12362b!important}
+#emery-answer-report td:not(:first-child){white-space:nowrap}
+#emery-online a[href='#emery-answer-report']{display:inline-block;margin:.6rem .15rem 0;font-weight:800;color:#0d5940!important}
+#emery-dialog .eg-sync-note{margin:0 0 .65rem;color:#cfebd6;font-size:.88rem}
+#emery-answer-report .eg-history{margin-top:1rem;padding:.7rem;background:#fff;border:1px solid #a0d0bd;border-radius:10px}
+#emery-answer-report .eg-history-list{list-style:none;padding:0;display:grid;gap:.55rem}
+#emery-answer-report .eg-history-list li{border:1px solid #afd9c9;border-radius:8px;padding:.55rem .65rem;background:#f7fffa}
+#emery-answer-report .eg-history-list li p{margin:.25rem 0}
+#emery-answer-report .eg-history-meta{font-size:.85rem;color:#273c38!important}
+#emery-answer-report .eg-answer-correct{color:#0c6034!important}
+#emery-answer-report .eg-answer-wrong{color:#9a1f29!important}
+#emery-answer-report .eg-history button{margin:.25rem}

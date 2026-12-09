@@ -17,10 +17,20 @@ function model(n,paint,style,earned,parts){
  const type=n%rides.length,cycle=Math.floor(n/rides.length),bike=type===0||type===3,roof=[2,5,6,7,8].includes(type);
  const at=(i)=>i<earned, p=color(paint), shift=styles.indexOf(style)*4, big=parts.Wheels==='Rock tread'?44:parts.Wheels==='Mud tread'?39:34;
  const left=bike?89:78,right=bike?278:282, ax=151+([0,5,2,9,4,6][cycle]||0);
- const wheel=(x,y,r)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#131a24" stroke="#616d79" stroke-width="4"/><circle cx="'+x+'" cy="'+y+'" r="'+(r*.59)+'" fill="url(#egsteel)" stroke="#121b28" stroke-width="3"/><path d="M '+(x-r*.42)+' '+y+'h'+(r*.84)+' M '+x+' '+(y-r*.42)+'v'+(r*.84)+'" stroke="#304756" stroke-width="3"/><circle cx="'+x+'" cy="'+y+'" r="6" fill="#f4fafb"/>';
+ const wheel=(x,y,r)=>{
+  const radial=(theta,distance)=>[x+Math.cos(theta)*distance,y+Math.sin(theta)*distance];
+  let knobs='',spokes='';
+  for(let j=0;j<24;j++){
+   const theta=j*Math.PI/12,p0=radial(theta,r*.94),p1=radial(theta+.052,r*.94);
+   const p2=radial(theta+.054,r*1.02),p3=radial(theta-.042,r*1.02);
+   knobs+='<polygon points="'+[p0,p1,p2,p3].map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ')+'" fill="'+(j%2?'#364452':'#273441')+'"/>';
+   if(j<16){const angle=j*Math.PI/8, hub=radial(angle+.27,r*.19),rim=radial(angle,r*.61);spokes+='<path d="M'+hub.join(' ')+' L'+rim.join(' ')+'" stroke="#c4d5e1" stroke-width="1.1" opacity=".81"/>';}
+  }
+  return '<g><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="url(#egrubber)" stroke="#0e161c" stroke-width="1.8"/>'+knobs+'<circle cx="'+x+'" cy="'+y+'" r="'+(r*.67)+'" fill="#101d28" stroke="url(#egsteel)" stroke-width="2.5"/>'+spokes+'<circle cx="'+x+'" cy="'+y+'" r="'+(r*.2)+'" fill="url(#egsteel)" stroke="#8497a3" stroke-width="1.5"/><circle cx="'+x+'" cy="'+y+'" r="'+(r*.065)+'" fill="#d8e5ed"/></g>';
+ };
  const partsSvg=[
   '<path d="M '+left+' '+ax+' L 147 97 L 200 103 L '+right+' '+ax+' L 130 150 Z" fill="none" stroke="url(#egsteel)" stroke-width="11" stroke-linejoin="round"/>',
-  '<path d="M145 113h53l9 36h-65z" fill="url(#egsteel)" stroke="#172234" stroke-width="4"/><path d="M153 121h41m-42 8h43m-35 9h34" stroke="#24354b" stroke-width="3"/>',
+  '<path d="M149 114l31-12 28 12-10 23-12 18-38-8-9-18z" fill="url(#egsteel)" stroke="#15212b" stroke-width="3"/><path d="M151 115l42 2m-44 5 44 2m-45 5 42 2m-35 6 28 3" stroke="#253746" stroke-width="2.5"/><circle cx="176" cy="141" r="12" fill="url(#egsteel)" stroke="#36485c" stroke-width="2"/><circle cx="176" cy="141" r="4" fill="#c5d6df"/><path d="M194 117q33 4 15 25l-13 8h-40l-14-12" fill="none" stroke="#182935" stroke-width="6" stroke-linecap="round"/><path d="M194 115q29 5 14 24l-13 8h-39l-12-9" fill="none" stroke="#a1bac7" stroke-width="2.4" stroke-linecap="round"/>',
   (roof?wheel(left+15,ax-10,big-4)+wheel(right+15,ax-10,big-4):'')+wheel(left,ax,big)+wheel(right,ax,big),
   '<path d="M '+left+' '+(ax-8)+'l55-48m130 51 -38-53" fill="none" stroke="#e6f5ff" stroke-width="6" stroke-linecap="round"/><path d="M111 133l-12-9 23-3-6-10 23-4m104 18 22-6-23-6 15-6" fill="none" stroke="#ffb62d" stroke-width="3"/>',
   '<path d="M '+left+' '+ax+' L176 '+(ax-6)+'" stroke="#d7dfeb" stroke-width="4" stroke-dasharray="4 3"/>',
@@ -30,7 +40,7 @@ function model(n,paint,style,earned,parts){
   (bike?'<path d="M 164 90q32-18 57 6l-12 17h-54z M 67 112q26-15 51 1l-3 7H67z M 260 112q31-13 54 12l-3 5q-26-13-51-10z"':'<path d="M43 112l56-21 28 13 102-5 43-20 51 25 11 23-22 4-20-21-26 4-14 25H117l-15-24-27-2-18 22-17-5z"')+' fill="url(#egpaint)" stroke="#101b2f" stroke-width="3"/>'+(parts['Body & paint']==='Side stripe'?'<path d="M163 100l32-3" stroke="#fff" stroke-width="4"/>':parts['Body & paint']==='Racing number'?'<text x="176" y="106" font-size="12" font-weight="900" fill="#182033">'+(n+1)+'</text>':''),
   parts['Trail kit']==='Trail light'?'<path d="M246 81h19l7 13h-23z" fill="#fff2a0" stroke="#6e5530" stroke-width="3"/>':parts['Trail kit']==='Skid plate'?'<path d="M147 156h68l-11 9h-51z" fill="#c9d7df"/>':'<path d="M61 132l-9 21h9l13-21" fill="#32475a"/>'
  ];
- return '<svg viewBox="0 0 360 218" role="img" aria-label="Vehicle assembly preview"><defs><linearGradient id="egsteel" x2="0" y2="1"><stop stop-color="#f0faff"/><stop offset=".5" stop-color="#899fb3"/><stop offset="1" stop-color="#415466"/></linearGradient><linearGradient id="egpaint" x2="0" y2="1"><stop stop-color="#f4fbff"/><stop offset=".36" stop-color="'+p+'"/><stop offset="1" stop-color="'+p+'"/></linearGradient></defs><ellipse cx="183" cy="190" rx="139" ry="12" fill="#080e19" opacity=".55"/><path d="M49 172l45-88 166-11 55 98" fill="none" stroke="#8cd0de" stroke-width="1" stroke-dasharray="5 5" opacity=".6"/>'+partsSvg.filter((_,i)=>at(i)).join('')+'</svg>';
+ return '<svg viewBox="0 0 360 218" role="img" aria-label="Vehicle assembly preview"><defs><radialGradient id="egrubber" cx=".43" cy=".3" r=".75"><stop stop-color="#4c5b66"/><stop offset=".65" stop-color="#212c35"/><stop offset="1" stop-color="#0d131b"/></radialGradient><linearGradient id="egsteel" x2="0" y2="1"><stop stop-color="#f0faff"/><stop offset=".5" stop-color="#899fb3"/><stop offset="1" stop-color="#415466"/></linearGradient><linearGradient id="egpaint" x2="0" y2="1"><stop stop-color="#f4fbff"/><stop offset=".36" stop-color="'+p+'"/><stop offset="1" stop-color="'+p+'"/></linearGradient></defs><ellipse cx="183" cy="190" rx="139" ry="12" fill="#080e19" opacity=".55"/><path d="M49 172l45-88 166-11 55 98" fill="none" stroke="#8cd0de" stroke-width="1" stroke-dasharray="5 5" opacity=".6"/>'+partsSvg.filter((_,i)=>at(i)).join('')+'</svg>';
 }
 function helper(face){
  const girl=face==='Girl',boy=face==='Boy';
@@ -51,10 +61,11 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  const online=el('details');online.id='emery-online';
  const onlineList=el('div');onlineList.setAttribute('role','status');
  let onlineSequence=0;
- const canReport=()=>online.open&&games.parentElement.open&&!document.hidden&&signedIn();
+ const canReport=()=>online.open&&!host.hidden&&!document.hidden&&signedIn();
  async function checkOnline(){
   if(!canReport()){onlineSequence++;onlineList.replaceChildren();return;}
   const current=++onlineSequence;
+  if(!onlineList.textContent)onlineList.textContent='Checking all classes…';
   try{
    const {players}=await http(headers(),{action:'who_online'});if(current!==onlineSequence||!canReport())return;
    onlineList.replaceChildren();
@@ -65,9 +76,15 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
   }catch(e){if(current===onlineSequence)onlineList.textContent=e.status===403?'Owner sign-in is required.':'Couldn’t refresh the online list. Try again.';}
  }
  append(online,el('summary','Online in Games'),el('p','All classes, including TCT. Shows students with a dashboard game open in the foreground in the last three minutes, even after school.'),bt('Refresh online list',checkOnline),onlineList);
- preview.after(online);online.addEventListener('toggle',checkOnline);games.parentElement.addEventListener('toggle',checkOnline);
+ const lockstep=host.querySelector('#classroom-focus');
+ if(lockstep)lockstep.after(online);else host.prepend(online);
+ const onlineShortcut=el('a','See who’s online across all classes');onlineShortcut.href='#emery-online';preview.after(onlineShortcut);
+ online.addEventListener('toggle',checkOnline);
  document.addEventListener('visibilitychange',checkOnline);setInterval(checkOnline,20000);
- const showOnline=()=>{if(location.hash==='#emery-online'&&signedIn()){games.parentElement.open=true;online.open=true;requestAnimationFrame(()=>online.scrollIntoView({block:'nearest'}));}};
+ const showOnline=()=>{if(location.hash==='#emery-online'&&signedIn()&&!host.hidden){online.open=true;requestAnimationFrame(()=>{online.scrollIntoView({block:'start'});online.querySelector('summary')?.focus({preventScroll:true});});}};
+ window.addEventListener('hashchange',showOnline);
+ document.getElementById('ttd-online-games-shortcut')?.addEventListener('click',e=>{if(location.hash==='#emery-online'&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey)showOnline();});
+ onlineShortcut.addEventListener('click',e=>{if(location.hash==='#emery-online'&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey)showOnline();});
  showOnline();
  if(location.hash==='#emery-preview'&&signedIn()){
   games.parentElement.open=true;
@@ -90,8 +107,106 @@ window.mountEmeryDepartureLog=({host,headers,signedIn})=>{
  };
  const names=['All classes','Block 1','Block 3','Block 4','TCT'];const pick=select('Class',names,names[0],v=>{scope=scopes[names.indexOf(v)-1]??null;run()});
  append(pane,sum,text,append(el('div',undefined,'eg-row'),pick,bt('Refresh',run)),out);
- online.after(pane);pane.addEventListener('toggle',run);
- const purge=()=>{if(!signedIn()){req++;pane.open=false;out.replaceChildren();online.open=false;checkOnline();}else if(!online.open)showOnline();};
+ onlineShortcut.after(pane);pane.addEventListener('toggle',run);
+ const score=el('details');score.id='emery-answer-report';
+ const scoreSummary=el('summary','Emery’s Game · Answer Tracking');
+ const scoreStatus=el('p');scoreStatus.setAttribute('role','status');
+ const scoreRows=el('div',undefined,'eg-answer-report-scroll');scoreRows.tabIndex=0;scoreRows.setAttribute('role','region');scoreRows.setAttribute('aria-label','Emery’s Game score table');
+ let scoreScope=null,scoreRequest=0,chosen='',historyRequest=0,cursor=null,isLatest=true;
+ const history=el('section',undefined,'eg-history');
+ const historyPick=el('select');historyPick.setAttribute('aria-label','Student answer history');
+ const historyLabel=append(el('label','Student answer history '),historyPick);
+ const historyStatus=el('p');historyStatus.setAttribute('role','status');
+ const historyList=el('ol',undefined,'eg-history-list');historyList.setAttribute('aria-label','Submitted answers');
+ const older=bt('Load older answers',()=>{if(cursor)checkHistory(true);});
+ const latest=bt('Return to live answers',()=>checkHistory());
+ older.hidden=latest.hidden=true;
+ append(history,historyLabel,latest,older,historyStatus,historyList);history.hidden=true;
+ function clearHistory(){
+   historyRequest++;chosen='';cursor=null;isLatest=true;older.hidden=latest.hidden=true;
+   historyStatus.textContent='';historyList.replaceChildren();history.hidden=true;
+ }
+ async function checkHistory(previous=false,quiet=false){
+   if(!chosen||!score.open||!signedIn()||host.hidden||document.hidden)return;
+   const n=++historyRequest, selected=chosen, key=previous?cursor:null;
+   if(!quiet)historyStatus.textContent=previous?'Checking earlier answers…':'Checking live answers…';
+   try{
+    const {answers,more}=await http(headers(),{action:'answer_history',student:selected,before:key});
+    if(n!==historyRequest||selected!==chosen||!score.open||host.hidden||!signedIn())return;
+    if(!Array.isArray(answers))throw Error('No answer report.');
+    isLatest=!previous;
+    latest.hidden=isLatest;older.hidden=!more;cursor=null;
+    if(answers.length){
+     const end=answers.at(-1);cursor={id:end.event_id,at:end.received_at};
+    }
+    historyStatus.textContent=!answers.length?'No saved answers in this view.':
+      previous?'Showing older answers. Use Return to live answers for updates.':'Live view: most recent '+answers.length+' checks. Refreshes every 10 seconds.';
+    const entries=answers.map(x=>{
+      const guided=x.play_mode==='guided',i=Number(x.question_index);
+      const item=guided?starter[i]:window.EmeryQuestions?.bank?.[i];
+      const result=el('strong',x.correct?'Correct':'Incorrect',x.correct?'eg-answer-correct':'eg-answer-wrong');
+      const detail=guided?'Guided Garage · part '+(i+1):'Regular · build '+(Math.floor(i/10)+1)+' · question '+(i%10+1);
+      const li=el('li');
+      return append(li,append(el('p',undefined,'eg-history-meta'),result,el('span',' · '+detail+' · '+time(x.occurred_at)+' CT')),
+       el('p',item?.prompt||'Question text unavailable.'),el('p','Selected: '+(item?.choices?.[x.selection]??'Choice '+(Number(x.selection)+1))));
+    });
+    historyList.replaceChildren(...entries);
+   }catch(e){if(n===historyRequest)historyStatus.textContent='Couldn’t refresh answers. Return to live answers to retry.'; if(n===historyRequest)latest.hidden=false;}
+ }
+ historyPick.onchange=()=>{chosen=historyPick.value;historyList.replaceChildren();if(chosen)checkHistory();else{historyRequest++;older.hidden=latest.hidden=true;historyStatus.textContent='Choose a student to view their answers.';}};
+ function updateHistoryOptions(students){
+   const options=new Map(students.map(x=>[x.student_id,x.student_name+' · '+(x.class_block===5?'TCT':'Block '+x.class_block)]));
+   if(!options.size){clearHistory();return;}
+   history.hidden=false;
+   historyPick.replaceChildren(new Option('Choose a student',''),...[...options].map(([id,label])=>new Option(label,id)));
+   if(options.has(chosen))historyPick.value=chosen;
+   else {chosen='';historyList.replaceChildren();older.hidden=latest.hidden=true;historyStatus.textContent='Choose a student to view their answers.';}
+ }
+
+ async function scoreRefresh(){
+  const n=++scoreRequest;
+  if(!score.open||!signedIn()||host.hidden||document.hidden)return;
+  scoreStatus.textContent='Checking saved answer records…';
+  try{
+   const {students}=await http(headers(),{action:'answer_report',block:scoreScope});
+   if(n!==scoreRequest||!score.open||!signedIn()||host.hidden||document.hidden)return;
+   scoreRows.replaceChildren();
+   updateHistoryOptions(Array.isArray(students)?students:[]);
+   if(!Array.isArray(students)||!students.length){scoreStatus.textContent='No answers have synced since tracking started. Earlier game progress was saved only on student devices.';return;}
+   const table=el('table'),head=el('thead'),hrow=el('tr'),body=el('tbody');
+   for(const title of ['Student','Class','Mode','Questions answered','Questions correct','Checks submitted','Correct checks','Builds with every question correct']){
+    const th=el('th',title);th.scope='col';hrow.append(th);
+   }
+   head.append(hrow);
+   for(const x of students){
+    const tr=el('tr'),guided=x.play_mode==='guided';
+    const showStudent=bt(x.student_name,()=>{chosen=x.student_id;historyPick.value=chosen;historyList.replaceChildren();checkHistory();history.scrollIntoView({block:'nearest'});historyPick.focus({preventScroll:true});});
+   tr.append(append(el('td'),showStudent));
+   for(const value of [x.class_block===5?'TCT':'Block '+x.class_block,guided?'Guided practice':'Regular build',x.questions_answered,x.questions_correct,x.checks_submitted,x.checks_correct,x.verified_builds])
+     tr.append(el('td',String(value)));
+    body.append(tr);
+   }
+   append(scoreRows,append(table,head,body));
+   scoreStatus.textContent='Synced just now.';
+  }catch(e){if(n===scoreRequest){scoreRows.replaceChildren();scoreStatus.textContent=e.status===403?'Owner sign-in is required.':'Answers couldn’t be checked. Try Refresh.';}}
+ }
+ const scoreClass=select('Class',names,names[0],v=>{scoreScope=scopes[names.indexOf(v)-1]??null;scoreRows.replaceChildren();clearHistory();scoreRefresh();});
+ append(score,scoreSummary,el('p','Private practice report, not a grade. “Questions correct” counts each question solved at least once; “checks” includes retries. A math-verified build means all ten questions were recorded correct, not that a test drive or garage save was recorded. Guided Garage reports its practice bike separately. Earlier progress and answers are not estimated.'),
+  append(el('div',undefined,'eg-row'),scoreClass,bt('Refresh answers',scoreRefresh)),scoreStatus,scoreRows,history);
+ online.after(score);
+ score.addEventListener('toggle',()=>{if(score.open)scoreRefresh();else scoreRequest++;});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)scoreRefresh();});
+ setInterval(()=>{if(score.open)scoreRefresh();},20000);
+ setInterval(()=>{if(score.open&&isLatest&&chosen)checkHistory(false,true);},10000);
+ const showScores=()=>{if(location.hash==='#emery-answer-report'&&signedIn()&&!host.hidden){
+  score.open=true;requestAnimationFrame(()=>{score.scrollIntoView({block:'start'});scoreSummary.focus({preventScroll:true});});
+ }};
+ window.addEventListener('hashchange',showScores);
+ const scoreLink=el('a','Answer Tracking');scoreLink.href='#emery-answer-report';
+ online.querySelector('summary')?.after(scoreLink);
+ scoreLink.addEventListener('click',()=>{if(location.hash==='#emery-answer-report')showScores();});
+ showScores();
+ const purge=()=>{if(!signedIn()){scoreRequest++;score.open=false;scoreRows.replaceChildren();scoreStatus.textContent='';clearHistory();req++;pane.open=false;out.replaceChildren();online.open=false;checkOnline();}else {if(!online.open)showOnline();if(!score.open)showScores();}};
  document.getElementById('lock')?.addEventListener('click',()=>setTimeout(purge,0));
  new MutationObserver(purge).observe(host,{attributes:true,attributeFilter:['hidden']});
 };
@@ -153,15 +268,17 @@ const launchHelp=el('small');launch.append(launchHelp);host.append(launch);
 const close=()=>{if(dialog.open)dialog.close()};
 const guideToggle=bt('Guided Garage',()=>{if(!state)return;endDrive();state.guideMode=!state.guideMode;save();focusHeading=true;render()},'eg-guide-switch');
 append(dialog,append(bar,top,append(el('div'),guideToggle,document.fullscreenEnabled?focusBtn:null,bt('Back to dashboard',close))),body);document.body.append(dialog);
-let person='',storeKey='',state=null,track=null,drive=false,oneDeparture=false,flushing=false,displayError='';
-const blank=()=>({idx:0,run:0,paint:bodyColors[0],style:'Trail',parts:{},garage:[],name:'Torque',face:'Boy',events:[],guideMode:false,guideStep:0,guideRuns:0});
+let person='',storeKey='',state=null,track=null,drive=false,oneDeparture=false,flushing=false,checkingAccount='',displayError='';
+const blank=()=>({idx:0,run:0,paint:bodyColors[0],style:'Trail',parts:{},garage:[],name:'Torque',face:'Boy',events:[],answerQueue:[],guideMode:false,guideStep:0,guideRuns:0});
 function read(){try{return JSON.parse(localStorage.getItem(storeKey)||'null')}catch{return null}}
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(state))}catch{}}
 function switchAccount(){
  const a=account(),id=a?.id||'';if(id===person)return;
  endDrive();close();person=id;storeKey=id?'ttd-emery-v1:'+id+':'+block:'';
  state=id?{...blank(),...read()}:null;displayError='';oneDeparture=false;
- if(state){state.idx=clamp(Number.isInteger(state.idx)?state.idx:0,0,540);state.events=Array.isArray(state.events)?state.events:[];state.garage=Array.isArray(state.garage)?state.garage:[];}
+ if(state){state.idx=clamp(Number.isInteger(state.idx)?state.idx:0,0,540);state.events=Array.isArray(state.events)?state.events:[];state.garage=Array.isArray(state.garage)?state.garage:[];
+ state.answerQueue=Array.isArray(state.answerQueue)?state.answerQueue.filter(validCheck):[];
+ }
 }
 function gate(){
  switchAccount();host.hidden=false;
@@ -186,17 +303,44 @@ function flush(force=false){
  flushing=true;
  http(headers,{action:'record',events:ev},force).then(x=>{if(current===person&&Array.isArray(x.accepted))removeEvents(x.accepted)}).catch(()=>{}).finally(()=>{flushing=false});
 }
+function validCheck(x){
+ return /^(?:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(x?.id||'')
+  &&['standard','guided'].includes(x.mode)&&Number.isInteger(x.question)&&x.question>=0&&x.question<(x.mode==='guided'?starter.length:540)
+  &&Number.isInteger(x.choice)&&x.choice>=0&&x.choice<=3&&Date.parse(x.at)>Date.now()-30*86400000+60000;
+}
+function recordCheck(mode,question,choice){
+ if(preview||!state||!account()||!crypto.randomUUID)return;
+ state.answerQueue.push({id:crypto.randomUUID(),mode,question,choice,at:new Date().toISOString()});
+ save();flushChecks();
+}
+function updateQueuedCheckMessage(){
+ const view=dialog.querySelector('.eg-sync-note');
+ if(!view||preview||!state)return;
+ view.textContent=state.answerQueue.length?'Answers waiting to sync: '+state.answerQueue.length+'. Keep this browser and reopen when connected.':'New answer checks are saved for your teacher. Practice only; no grades are written.';
+}
+function flushChecks(force=false){
+ const current=person, headers=actions();
+ if(state){const usable=state.answerQueue.filter(validCheck);if(usable.length!==state.answerQueue.length){state.answerQueue=usable;save();updateQueuedCheckMessage();}}
+ const rows=state?.answerQueue.slice(0,25);
+ if(preview||(!force&&checkingAccount===current)||!current||!rows?.length||!account()||!(headers.Authorization||headers.authorization||headers['x-student-session']))return;
+ checkingAccount=current;
+ http(headers,{action:'answer_checks',checks:rows},force).then(x=>{
+  if(current!==person||!Array.isArray(x.accepted))return;
+  const received=new Set([...x.accepted,...(Array.isArray(x.rejected)?x.rejected:[])]);
+  state.answerQueue=state.answerQueue.filter(row=>!received.has(row.id));save();updateQueuedCheckMessage();
+ }).catch(()=>updateQueuedCheckMessage()).finally(()=>{if(checkingAccount===current)checkingAccount='';});
+}
 function departure(){
  if(preview||!dialog.open||!state||!account()||state.garage.length>=54||oneDeparture||!crypto.randomUUID)return;
  oneDeparture=true;state.events.push({id:crypto.randomUUID(),level:Math.min(54,Math.floor(state.idx/10)+(state.idx%10===0&&state.idx>0&&state.garage.length<state.idx/10?0:1)),phase:drive?'test-drive':'build',at:new Date().toISOString()});
  state.events=state.events.filter(x=>Date.parse(x.at)>Date.now()-7*86400000+60000).slice(-180);save();flush(true);
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)departure();else{oneDeparture=false;flush()}});
-window.addEventListener('pagehide',departure);window.addEventListener('online',()=>flush());
-dialog.addEventListener('close',()=>{endDrive();if(document.fullscreenElement===dialog)document.exitFullscreen().catch(()=>{});oneDeparture=false;flush();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)departure();else{oneDeparture=false;flush();flushChecks()}});
+window.addEventListener('pagehide',()=>{departure();flushChecks(true);});window.addEventListener('online',()=>{flush();flushChecks();});
+dialog.addEventListener('close',()=>{endDrive();if(document.fullscreenElement===dialog)document.exitFullscreen().catch(()=>{});oneDeparture=false;flush();flushChecks();});
 new MutationObserver(gate).observe(root,{attributes:true,attributeFilter:['data-bellwork-first','data-student-account']});
 if(games)new MutationObserver(gate).observe(games,{attributes:true,attributeFilter:['hidden']});
-document.addEventListener('tomcatstudentchange',gate);gate();setInterval(()=>{gate();flush()},5000);
+document.addEventListener('tomcatstudentchange',gate);gate();setInterval(()=>{gate();flush();flushChecks()},5000);
 let focusHeading=false;
 function heading(t){const h=el('h3',t);h.tabIndex=-1;return h}
 function reveal(){if(!focusHeading)return;focusHeading=false;body.querySelector('.eg-task h3,.eg-track h3')?.focus()}
@@ -205,6 +349,7 @@ function render(){
  guideToggle.textContent=state.guideMode?'Back to regular builds':'Guided Garage';
  guideToggle.setAttribute('aria-pressed',String(Boolean(state.guideMode)));
  body.replaceChildren();
+ if(!preview){const sync=el('p',undefined,'eg-sync-note');body.append(sync);updateQueuedCheckMessage();}
  if(state.guideMode){renderGuided();reveal();return;}
  if(!ready){body.append(el('p','The question bank did not load. Close the game and refresh your dashboard.'));return}
  if(displayError){body.append(el('p',displayError,null));displayError=''}
@@ -212,15 +357,15 @@ function render(){
  if(state.idx>=540&&!complete){const all=append(el('section',undefined,'eg-card eg-task'),heading('Garage complete!'),el('p','54 vehicles built. All 540 challenges completed.'),buildHistory());body.append(all);reveal();return;}
  const n=complete?Math.floor(state.idx/10)-1:Math.floor(state.idx/10),earned=complete?10:state.idx%10;
  const vehicle=rides[n%rides.length],build=builds[Math.floor(n/rides.length)],tag=vehicle+' · '+build;
- const lhs=el('div'),side=el('section',undefined,'eg-card'),preview=el('div',undefined,'eg-model'),buildTitle=heading(tag);
+ const lhs=el('div'),side=el('section',undefined,'eg-card'),previewNode=el('div',undefined,'eg-model'),buildTitle=heading(tag);
  const paint=el('input');paint.type='color';paint.setAttribute('aria-label','Vehicle color');paint.value=color(state.paint);
- const draw=()=>preview.innerHTML=model(n,state.paint,state.style,earned,state.parts);
+ const draw=()=>previewNode.innerHTML=model(n,state.paint,state.style,earned,state.parts);
  paint.addEventListener('input',()=>{state.paint=color(paint.value);save();draw()});
  const custom=select('Build style',styles,state.style,x=>{state.style=x;save();draw()});
  const list=el('ul',undefined,'eg-parts');
  partNames.forEach((p,i)=>list.append(el('li',(i<earned?'✓ ':'🔒 ')+p,i<earned?'done':null)));
  draw();
- append(side,el('span','Build '+(n+1)+' / 54','eg-pill'),buildTitle,preview,el('p',earned+' of 10 parts installed','eg-buildnote'),append(el('div',undefined,'eg-row'),append(el('label','Paint '),paint),custom),list);
+ append(side,el('span','Build '+(n+1)+' / 54','eg-pill'),buildTitle,previewNode,el('p',earned+' of 10 parts installed','eg-buildnote'),append(el('div',undefined,'eg-row'),append(el('label','Paint '),paint),custom),list);
  if(earned>0){
   const installed=partNames.slice(0,earned),desired=state.editPart&&installed.includes(state.editPart)?state.editPart:installed.at(-1);
   const settings=el('div',undefined,'eg-row');
@@ -230,7 +375,7 @@ function render(){
  append(lhs,side,helperCard(),buildHistory());
  const rhs=el('div');
  if(complete)rhs.append(driveCard(n,vehicle,tag));else rhs.append(questionCard(n,earned));
- body.append(append(el('div',undefined,'eg-layout'),lhs,rhs),el('p',preview?'Teacher preview • Separate saved progress. No grades or departures are recorded here.':'Practice only • No grades are written. Leaving this tab while playing is logged for your teacher, but does not lock your screen. Progress saves in this browser.','eg-help'));
+ body.append(append(el('div',undefined,'eg-layout'),lhs,rhs),el('p',preview?'Teacher preview • Separate local progress. No answers, grades, or departures are recorded here.':'Practice only • New answer checks are saved for your teacher. No grades are written. Leaving this tab while playing is logged for your teacher, but does not lock your screen. Progress saves in this browser.','eg-help'));
  reveal();
 }
 function buildHistory(){
@@ -269,6 +414,7 @@ function questionCard(n,earned){
  }
  const submit=bt('Check answer',()=>{
   if(pick<0||done||!permitted())return;
+  if(!stage)recordCheck('standard',state.idx,pick);
   const correct=stage?q.reasoningCorrect:q.correct;
   if(pick!==correct){st.className='eg-feedback bad';st.textContent='Not quite. Check your reasoning and try again.';return;}
   if(!stage&&q.reasoningPrompt&&Array.isArray(q.reasoningChoices)&&Number.isInteger(q.reasoningCorrect)){
@@ -309,6 +455,7 @@ function renderGuided(){
   });
   let submit=bt('Check my answer',()=>{
    if(selected<0||solved||!permitted())return;
+   recordCheck('guided',step,selected);
    if(selected!==q.key){feedback.className='eg-feedback bad';feedback.textContent=q.fixes[selected]+' Try again.';return;}
    solved=true;feedback.className='eg-feedback good';feedback.textContent=q.check;
    choices.querySelectorAll('button').forEach(x=>x.disabled=true);hint.disabled=true;
@@ -324,7 +471,7 @@ function renderGuided(){
   pane.append(heading('Part '+(step+1)+': '+q.part),intro,el('p',q.tip,'eg-caption'),sample,el('p',q.prompt,'eg-prompt'),choices,append(actions,submit,hint),hintList,feedback);
   rhs.append(pane);
  }
- body.append(append(el('div',undefined,'eg-layout'),lhs,rhs),el('p','Guided Garage is optional practice. You can switch to regular builds anytime.','eg-help'));
+ body.append(append(el('div',undefined,'eg-layout'),lhs,rhs),el('p','Guided Garage is optional practice. The practice bike is separate from your regular garage.','eg-help'));
 }
 function driveCard(n,vehicle,tag,guided=false){
  const pane=el('section',undefined,'eg-card eg-track'),h=heading('Build complete. Hit the trail.'),st=el('p','','eg-feedback');st.setAttribute('role','status');
@@ -368,3 +515,4 @@ function driveCard(n,vehicle,tag,guided=false){
 }
 mountGame(document.getElementById('emery-tile'));
 })();
+
