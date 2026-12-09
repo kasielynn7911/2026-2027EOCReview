@@ -30,7 +30,23 @@
     try { if (value===null) sessionStorage.removeItem(key); else sessionStorage.setItem(key,JSON.stringify(value)); }
     catch {}
   };
-  let session = stored(sessionKey);
+  // Persist only an opaque server-issued sign-in token, never a password or student work.
+  const deviceKey=sessionKey+':remembered-v1';
+  const deviceToken=()=>{
+    try{
+      const token=localStorage.getItem(deviceKey);
+      return /^[a-f0-9]{64}$/.test(token||'')?token:null;
+    }catch{return null;}
+  };
+  function rememberDevice(token){
+    try{
+      if(token)localStorage.setItem(deviceKey,token);
+      else localStorage.removeItem(deviceKey);
+    }catch{}
+  }
+  const tabSession=stored(sessionKey);
+  const returningToken=!tabSession?deviceToken():null;
+  let session=tabSession||(returningToken?{token:returningToken}:null);
   let items = new Map();
   let pending = session?.account?.id ? stored(sessionKey+':pending:'+session.account.id)||{} : {};
   let saving, timer, alertText = '';
@@ -58,6 +74,7 @@
     return data;
   }
   function resetSession(value) {
+    if(!value&&session?.token&&deviceToken()===session.token)rememberDevice(null);
     session=value;
     remember(sessionKey,value);
     items.clear();
@@ -69,6 +86,9 @@
     try{
       const data=await call('load');
       session.account=data.account;
+      if(returningToken===session.token&&!Object.keys(pending).length){
+        pending=stored(sessionKey+':pending:'+data.account.id)||{};
+      }
       remember(sessionKey,session);
       items=new Map(data.items.map(item=>[item.slot,item]));
     }catch(error){
@@ -231,7 +251,7 @@
           out.disabled=true;
           try{
             if(Object.keys(pending).length&&!await flush())return;
-            await call('logout');
+            try{await call('logout');}catch(error){if(error.status!==401)throw error;}
             resetSession(null);
             notice('Signed out.');
             location.reload();
@@ -254,7 +274,14 @@
       const password=field(form,change?'Choose a new password':'Password','password',
         {type:'password',minLength:10,maxLength:128,placeholder:'At least 10 characters',autocomplete:change?'new-password':'current-password'});
       const submit=button(change?'Save new password':'Sign in','submit');
-      form.append(submit);
+      const rememberLabel=el('label',' Keep me signed in on this device');
+      rememberLabel.style.cssText='display:flex;align-items:center;gap:.45rem';
+      const rememberInput=Object.assign(document.createElement('input'),{type:'checkbox',checked:true,defaultChecked:true});
+      rememberInput.setAttribute('aria-describedby','student-remember-device-help');
+      rememberLabel.prepend(rememberInput);
+      const rememberHelp=el('p','Uncheck this if you share this browser with someone else.');
+      rememberHelp.id='student-remember-device-help';
+      form.append(rememberLabel,rememberHelp,submit);
       let modes=[];
       if(!change){
         const choices=el('div');
@@ -284,9 +311,12 @@
       form.addEventListener('submit',async event=>{
         event.preventDefault();
         submit.disabled=true;
+        const rememberHere=rememberInput.checked;
+        rememberInput.disabled=true;
         for(const control of modes)control.disabled=true;
         try{
           const data=await call(change?'change_password':creating?'register':'login',Object.fromEntries(new FormData(form)));
+          rememberDevice(rememberHere&&!data.account.needsPassword?data.token:null);
           resetSession(data);
           await load();
           form.reset();
@@ -310,7 +340,7 @@
           }
           render();
         }catch(error){notice(error.message);}
-        finally{submit.disabled=false;for(const control of modes)control.disabled=false;}
+        finally{submit.disabled=false;rememberInput.disabled=false;for(const control of modes)control.disabled=false;}
       });
     };
     render();
@@ -320,7 +350,13 @@
   void import(new URL('active-time.mjs?v=1',script.src).href).then(({trackClassroomTime})=>{
     trackClassroomTime({eligible:()=>Boolean(account()),send:()=>call('activity_tick')});
   }).catch(()=>{});
-  addEventListener('online',()=>void flush());
+  addEventListener('storage',event=>{
+    if(event.key!==deviceKey||!session?.token||event.oldValue!==session.token||event.newValue===session.token)return;
+    resetSession(null);
+    if(required)access.studentAccess='required';
+    location.reload();
+  });
+  addEventListener('online',()=>{if(session?.token&&!session.account)location.reload();else void flush();});
   addEventListener('pagehide',()=>{if(Object.keys(pending).length)void flush();});
   setInterval(()=>{if(Object.keys(pending).length)void flush();},5000);
   addEventListener('DOMContentLoaded',()=>void ready.then(install),{once:true});
