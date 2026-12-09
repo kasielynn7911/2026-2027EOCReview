@@ -1,4 +1,4 @@
-import {displayFeature,mountCheerControls} from "./spotlight-questionnaire.js?v=8";
+import {displayFeature,mountCheerControls} from "./spotlight-questionnaire.js?v=9";
 const api="https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/ttd-parent-portal";
 const card=document.getElementById("dashboard-student-spotlight");
 const app=document.getElementById("app");

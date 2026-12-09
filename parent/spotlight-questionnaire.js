@@ -30,12 +30,65 @@ async function encode(file){
  }finally{URL.revokeObjectURL(url);}
 }
 export const CHEER_OPTIONS=["Congratulations! You earned it.","Keep up the great work!","Your hard work is paying off!","Way to go, Student of the Week!"];
+function familyInviteInstructions(url,invite){
+ return [
+  "Hi! Here’s your private Family Portal link. Please don’t forward it.",
+  url,
+  invite?"1. Open the link in Safari on your iPhone. Your one-time invite code is already filled in. Tap Continue. The invite expires after 48 hours.":"1. Open the link in Safari on your iPhone. Paste your returning sign-in key and tap Continue. Don’t use your original invite code.",
+  invite?"2. Save the returning sign-in key the portal shows you. The invite works only once; the returning key is your backup.":"2. Keep your returning key somewhere private as a backup.",
+  "3. Once you’re signed in, tap Set up Face ID or device passcode, then Set up a passkey. Follow your phone’s prompt. If Face ID isn’t available, use your phone’s passcode. You don’t need a separate portal PIN.",
+  "4. Next time, open the Family Portal and tap Sign in with Face ID or device passcode.",
+  "To leave a note, go to Class updates → Student of the Week → Send congratulations, type a personal comment, and tap Send to the honoree. I’ll review it before it’s shared privately with your child."
+ ].join("\n\n");
+}
+function ownerSpotlightTools(host,api,week){
+ const menu=el("details");menu.className="ttd-spotlight-questionnaire";menu.append(el("summary","Student of the Week Tools"));host.append(menu);
+ const studentReview=el("details"),studentStatus=status(),list=el("ul");
+ async function checkStudent(){
+  studentStatus.textContent="Checking student congratulations…";list.replaceChildren();
+  try{
+   const {counts}=await api("owner_questionnaire_student-review",{week});
+   if(!studentReview.isConnected)return;
+   const total=(counts||[]).reduce((a,b)=>a+b,0);
+   studentStatus.textContent=total?(total===1?"1 student congratulations received.":total+" student congratulations received."):"No student congratulations yet.";
+   for(const [i,choice] of CHEER_OPTIONS.entries())if(counts?.[i])list.append(el("li",choice+" ("+counts[i]+")"));
+  }catch(e){studentStatus.textContent=e.message;}
+ }
+ studentReview.append(el("summary","Review Student Congratulations"),el("p","Students choose from prewritten messages. This shows the choices they sent."),button("Refresh student congratulations",()=>void checkStudent()),studentStatus,list);
+ studentReview.addEventListener("toggle",()=>{if(studentReview.open)void checkStudent();});
+ const share=el("details"),shareStatus=status(),confirm=target("checkbox"),output=el("textarea");
+ output.rows=10;output.readOnly=true;output.setAttribute("aria-label","Private message and setup instructions");
+ const returning="https://www.theteachersdashboard.com/classroom-edition/parent/?sign-in=1";
+ const copied=button("Copy link and steps",async()=>{
+  try{await navigator.clipboard.writeText(output.value);shareStatus.textContent="Copied. Send it only to the verified guardian.";}
+  catch{output.focus();output.select();shareStatus.textContent="Text selected. Copy it and send it privately.";}
+ });
+ const generate=button("Generate private family link",async()=>{
+  if(generate.disabled||!confirm.checked){shareStatus.textContent="Confirm you’ve verified the guardian before generating a link.";return;}
+  generate.disabled=true;shareStatus.textContent="Generating a one-time link…";
+  try{
+   const r=await api("owner_questionnaire_share-invite",{week,confirm:true});
+   if(!/^[a-f0-9]{64}$/.test(r?.code||""))throw Error("The link could not be generated.");
+   output.value=familyInviteInstructions(returning+"#invite="+r.code,true);
+   shareStatus.textContent="Private link ready. It is for the verified guardian only and works once.";
+   confirm.checked=false;
+  }catch(e){shareStatus.textContent=e.message;}
+  finally{generate.disabled=false;}
+ });
+ output.value=familyInviteInstructions(returning,false);
+ share.append(el("summary","Share Private Family Link"),el("p","If the family has already joined, copy the returning sign-in steps below. Generate a one-time link only for a verified guardian who needs an invitation."),
+  field("I’ve verified that this is the honoree’s guardian.",confirm),generate,
+  button("Use returning sign-in steps",()=>{output.value=familyInviteInstructions(returning,false);shareStatus.textContent="Returning sign-in steps ready. No new invite created.";}),output,copied,shareStatus);
+ menu.append(studentReview,share);
+ return menu;
+}
 export function mountCheerControls(host,api,role,feature){
  if(!host||!/^\d{4}-\d{2}-\d{2}$/.test(feature?.week||""))return;
  const week=feature.week;
  const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const weekday=new Date(day+"T12:00:00Z").getUTCDay();
- if(!weekday||weekday===6||(week==="2026-12-07"&&day>"2026-12-10"))return;
+ const accepting=weekday!==0&&weekday!==6&&(week!=="2026-12-07"||day<="2026-12-10");
+ if(accepting){
  const form=el("details");form.append(el("summary","Send congratulations"));
  const select=el("select");select.setAttribute("aria-label","Choose a congratulations message");
  CHEER_OPTIONS.forEach((message,i)=>select.append(new Option(message,String(i))));
@@ -53,9 +106,11 @@ export function mountCheerControls(host,api,role,feature){
  });
  form.append(select);if(note)form.append(el("p","Or write a personal comment for Ms. Young to review."),note);
  form.append(send,msg);host.append(form);
+ }
  if(role!=="owner")return;
- const review=el("details"),heading=el("summary","Review family congratulations"),list=el("div");
- review.append(heading,list);host.append(review);
+ const menu=ownerSpotlightTools(host,api,week);
+ const review=el("details"),heading=el("summary","Review Family Congratulations"),list=el("div");
+ review.append(heading,list);menu.prepend(review);menu.prepend(menu.querySelector("summary"));
  let rseq=0;
  async function reviewNotes(){
   const seq=++rseq;list.replaceChildren(el("p","Checking for notes…"));
