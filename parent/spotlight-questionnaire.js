@@ -29,6 +29,58 @@ async function encode(file){
   return data;
  }finally{URL.revokeObjectURL(url);}
 }
+const CHEER_WEEK="2026-12-07";
+export const CHEER_OPTIONS=["Congratulations! You earned it.","Keep up the great work!","Your hard work is paying off!","Way to go, Student of the Week!"];
+export function mountCheerControls(host,api,role,feature){
+ if(!host||feature?.week!==CHEER_WEEK)return;
+ const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ if(day>"2026-12-10")return;
+ const form=el("details");form.append(el("summary","Send congratulations"));
+ const select=el("select");select.setAttribute("aria-label","Choose a congratulations message");
+ CHEER_OPTIONS.forEach((message,i)=>select.append(new Option(message,String(i))));
+ const msg=el("p");msg.setAttribute("role","status");
+ let note;
+ if(role==="family"){note=el("textarea");note.maxLength=240;note.rows=3;note.placeholder="Optional: write a personal note, up to 240 characters. No contact details or links.";note.setAttribute("aria-label","Personal note for teacher review");}
+ const send=button("Send to the honoree",async()=>{
+  send.disabled=true;msg.textContent="Sending…";
+  try{
+   const personal=note?.value.trim();
+   const r=await api(role+"_questionnaire_cheer-send",{week:CHEER_WEEK,...(personal?{note:personal}:{choice:Number(select.value)})});
+   msg.textContent=r.already?"You’ve already sent congratulations.":r.review?"Note sent to Ms. Young for review.":"Congratulations sent.";
+   select.disabled=true;if(note)note.disabled=true;
+  }catch(e){msg.textContent=e.message;send.disabled=false;}
+ });
+ form.append(select);if(note)form.append(el("p","Or write a personal note for Ms. Young to review."),note);
+ form.append(send,msg);host.append(form);
+ if(role!=="owner")return;
+ const review=el("details"),heading=el("summary","Review family congratulations"),list=el("div");
+ review.append(heading,list);host.append(review);
+ let rseq=0;
+ async function reviewNotes(){
+  const seq=++rseq;list.replaceChildren(el("p","Checking for notes…"));
+  try{
+   const result=await api("owner_questionnaire_cheer-review",{week:CHEER_WEEK});
+   if(seq!==rseq||!review.isConnected)return;
+   const rows=result.pending||[];list.replaceChildren();
+   if(!rows.length){list.append(el("p","No family notes waiting."));return;}
+   for(const row of rows){
+    const item=el("div");item.append(el("p",row.note));
+    const controls=[];
+    for(const [label,decision] of [["Approve for Bellwork","approved"],["Don’t share","hidden"]]){
+     const b=button(label,async()=>{
+      controls.forEach(x=>x.disabled=true);
+      try{await api("owner_questionnaire_cheer-moderate",{week:CHEER_WEEK,id:row.id,decision});await reviewNotes();}
+      catch(e){item.append(el("p",e.message));controls.forEach(x=>x.disabled=false);}
+     });
+     controls.push(b);item.append(b);
+    }
+    list.append(item);
+   }
+  }catch(e){if(seq===rseq)list.replaceChildren(el("p",e.message));}
+ }
+ review.addEventListener("toggle",()=>{if(review.open)void reviewNotes();});
+}
+
 export function displayFeature(feature){
  const box=el("article");box.className="ttd-questionnaire-feature";
  const kicker=el("p","🏆 Student of the Week"),head=el("h2",feature.name),img=photo(feature.portrait,"Approved portrait of "+feature.name);
@@ -94,7 +146,7 @@ export function mountQuestionnaireAudience(host,api,role){
  Promise.allSettled([api(role+"_questionnaire_featured"),api(role+"_questionnaire_inbox")]).then(([a,b])=>{
   if(!host.isConnected)return;
   host.replaceChildren();
-  if(a.status==="fulfilled"&&a.value.feature)host.append(displayFeature(a.value.feature));
+  if(a.status==="fulfilled"&&a.value.feature){host.append(displayFeature(a.value.feature));mountCheerControls(host,api,role,a.value.feature);}
   if(b.status==="fulfilled")for(const entry of b.value.entries||[])host.append(questionnaire(entry,api,role));
   if(role==="family")void mountLatePortrait(host,api).catch(()=>{});
   if(!host.childNodes.length&&role==="family")host.append(el("p",a.status==="rejected"?"The spotlight couldn’t be checked right now.":"Student of the Week · No spotlight posted yet."));

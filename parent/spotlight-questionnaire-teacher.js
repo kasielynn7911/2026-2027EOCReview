@@ -1,4 +1,4 @@
-import {displayFeature} from "./spotlight-questionnaire.js?v=6";
+import {displayFeature,mountCheerControls} from "./spotlight-questionnaire.js?v=7";
 const api="https://iqwrrqptdvzthshrqasa.supabase.co/functions/v1/ttd-parent-portal";
 const card=document.getElementById("dashboard-student-spotlight");
 const app=document.getElementById("app");
@@ -19,13 +19,15 @@ if(card&&app&&intro&&note){
   controller?.abort();
   const attempt=new AbortController();controller=attempt;stale=false;last=auth;
   try{
-   const r=await fetch(api,{method:"POST",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:attempt.signal,
-    headers:{"Content-Type":"application/json","X-Teacher-Browser":auth},body:JSON.stringify({action:"owner_questionnaire_featured"})});
+   const request=(action,args={})=>fetch(api,{method:"POST",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:attempt.signal,
+    headers:{"Content-Type":"application/json","X-Teacher-Browser":auth},body:JSON.stringify({action,...args})});
+   const r=await request("owner_questionnaire_featured");
    if(attempt.signal.aborted||app.hidden||token()!==auth)return;
    if(!r.ok){clear();return;}
    const out=await r.json();
    if(attempt.signal.aborted||app.hidden||token()!==auth)return;
-   if(out.feature){region.replaceChildren(displayFeature(out.feature));intro.hidden=note.hidden=true;}
+   if(out.feature){region.replaceChildren(displayFeature(out.feature));intro.hidden=note.hidden=true;
+    mountCheerControls(region,async(action,args)=>{const rr=await request(action,args);const data=await rr.json();if(!rr.ok)throw Error(data.error||"Could not complete this action.");return data;},"owner",out.feature);}
    else{region.replaceChildren();intro.hidden=note.hidden=false;}
   }catch{if(attempt===controller&&!attempt.signal.aborted)stale=true;}
  }
@@ -33,6 +35,6 @@ if(card&&app&&intro&&note){
  new MutationObserver(()=>{if(app.hidden)clear();else refresh();}).observe(app,{attributes:true,attributeFilter:["hidden"]});
  window.addEventListener("pageshow",refresh);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
  window.addEventListener("storage",event=>{if(event.key==="tomcat-teacher-browser-v1")refresh();});
- setInterval(()=>{if(!document.hidden)refresh();},45000);
+ setInterval(()=>{if(!document.hidden&&!region.querySelector("details[open]"))refresh();},45000);
  void render();
 }
